@@ -507,7 +507,9 @@ jobs:
     needs: publish
     outputs:
       page_url: ${{ steps.deployment.outputs.page_url }}
-    if: ${{ needs.publish.outputs.published == 'true' }}
+    # The publish call skips build/prepare on purpose, and a skipped ancestor
+    # makes the implicit success() false, so check the status explicitly.
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.published == 'true' }}
     runs-on: ubuntu-24.04
     concurrency:
       group: flatpak-repo-pages-deploy
@@ -526,6 +528,7 @@ jobs:
   verify-pages:
     name: Verify published Flatpak refs (${{ matrix.arch }})
     needs: [publish, deploy]
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:

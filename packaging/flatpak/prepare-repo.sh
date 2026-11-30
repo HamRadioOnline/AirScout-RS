@@ -129,6 +129,12 @@ state=$(signing_state)
 # Work on a copy so a failed export leaves the original base repository intact.
 repo="$work/repo"
 cp -a -- "$base_repo" "$repo"
+# The base comes from `git archive` of the flatpak-repo branch, and Git keeps
+# no empty directories. OSTree needs them back before it lists or prunes refs.
+if [[ -f "$repo/config" ]]; then
+    mkdir -p -- "$repo/refs/heads" "$repo/refs/mirrors" "$repo/refs/remotes" \
+        "$repo/objects" "$repo/tmp" "$repo/extensions" "$repo/state"
+fi
 
 sign_arg=""
 homedir_arg=""

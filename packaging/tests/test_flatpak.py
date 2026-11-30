@@ -149,6 +149,13 @@ case "$cmd" in
     repo="${positionals[0]:-}"
     [ -n "$repo" ] || { echo "flatpak: build-update-repo usage" >&2; exit 2; }
     if [ -n "$sign" ] && [ -z "$homedir" ]; then echo "flatpak: build-update-repo requires --gpg-homedir when --gpg-sign is used" >&2; exit 2; fi
+    # Real OSTree lists refs/heads, refs/mirrors and refs/remotes while pruning
+    # and fails when an existing repository (one with a config) lacks them.
+    if [ -n "$prune" ] && [ -f "$repo/config" ]; then
+      for d in heads mirrors remotes; do
+        [ -d "$repo/refs/$d" ] || { echo "error: Listing refs: opendir(refs/$d): No such file or directory" >&2; exit 1; }
+      done
+    fi
     mkdir -p "$repo"
     : > "$repo/summary"
     [ -z "$sign" ] || : > "$repo/summary.sig"
@@ -559,6 +566,22 @@ class FlatpakTests(unittest.TestCase):
             self.assertEqual(len(archives), 1, name)
             self.assertEqual(archives[0]["url"], pin["url"], name)
             self.assertEqual(archives[0]["sha256"], pin["sha256"], name)
+            self.assertEqual(archives[0].get("mirror-urls", []),
+                             pin.get("mirror-urls", []), name)
+
+    def test_sources_avoid_stalling_launchpad_redirect(self):
+        # launchpad.net's +download redirect for intltool stalled the beta
+        # release build; the primary URL is Debian's byte-identical orig tarball
+        # and launchpad stays only as a fallback mirror.
+        manifest = parse_manifest()
+        intltool = next(m for m in manifest["modules"] if m["name"] == "intltool")
+        archive = next(s for s in intltool["sources"] if s["type"] == "archive")
+        self.assertTrue(archive["url"].startswith("https://deb.debian.org/"))
+        self.assertTrue(all("launchpad" in u for u in archive["mirror-urls"]))
+        # No module downloads from launchpad.net's +download redirect first.
+        for mod in manifest["modules"]:
+            for source in mod.get("sources", []):
+                self.assertNotIn("//launchpad.net/", source.get("url", ""), mod["name"])
 
     def test_workflow_call_secrets(self):
         workflow = WORKFLOW.read_text()
@@ -643,6 +666,27 @@ class FlatpakTests(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), "signed")
         for value in ("TE1ST", "-----END PGP PRIVATE KEY BLOCK-----"):
             self.assertNotIn(value, result.stdout + result.stderr)
+
+    def test_prepare_restores_empty_ostree_dirs_dropped_by_git(self):
+        # The base comes from `git archive` of the flatpak-repo branch, and Git
+        # keeps no empty directories, so refs/mirrors and refs/remotes are gone.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "base-repo"
+            ref = base / "refs" / "heads" / "app" / APP_ID / "x86_64" / "beta"
+            ref.parent.mkdir(parents=True)
+            ref.touch()
+            (base / "config").write_text("[core]\nrepo_version=1\nmode=archive-z2\n")
+            candidate = root / "candidate"
+            flatpak_build_artifacts(candidate)
+            env = flatpak_toolchain(root)
+            output = root / "merged-repo"
+            result = run("bash", FLATPAK / "prepare-repo.sh", base, candidate, "beta",
+                         output, env=env, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for d in ("heads", "mirrors", "remotes"):
+                self.assertTrue((output / "refs" / d).is_dir(), d)
+            self.assertFalse((base / "refs" / "remotes").exists())
 
     def test_unsigned_prepare_omits_descriptors(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1023,7 +1067,19 @@ class FlatpakTests(unittest.TestCase):
         # `published` output, which publish-repo.sh sets false for unsigned.
         self.assertIn("published: ${{ steps.publish.outputs.published }}", workflow)
         self.assertIn("if: ${{ steps.publish.outputs.published == 'true' }}", workflow)
-        self.assertIn("if: ${{ needs.publish.outputs.published == 'true' }}", workflow)
+        # build/prepare are skipped on purpose in the publish call, and a skipped
+        # ancestor makes the implicit success() false, so the Pages jobs need an
+        # explicit status check or they never run.
+        deploy = workflow.split("\n  deploy:\n", 1)[1].split("\n  verify-pages:\n", 1)
+        self.assertIn(
+            "    if: ${{ !cancelled() && needs.publish.result == 'success'"
+            " && needs.publish.outputs.published == 'true' }}\n",
+            deploy[0],
+        )
+        self.assertIn(
+            "    if: ${{ !cancelled() && needs.deploy.result == 'success' }}\n",
+            deploy[1],
+        )
 
 
     def test_workflow_publish_result_signed(self):
@@ -1153,6 +1209,33 @@ class FlatpakTests(unittest.TestCase):
                          env=env, check=False)
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(output.exists())
+
+    def test_stage_prints_redacted_tail_of_failed_build_log(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stage = root / "stage"
+            flatpak_stage_fixture(stage, target="x86_64-unknown-linux-gnu",
+                                  slug="linux-x86_64")
+            env = flatpak_toolchain(root)
+            builder = Path(env["PATH"].split(":")[0]) / "flatpak-builder"
+            builder.write_text(
+                '#!/usr/bin/env bash\n'
+                'for i in $(seq 1 200); do echo "progress line $i"; done\n'
+                'echo "token=$GITHUB_TOKEN"\n'
+                'echo "Failed to download sources: module intltool"\n'
+                'exit 1\n'
+            )
+            builder.chmod(0o755)
+            env["GITHUB_TOKEN"] = "stage-secret-token-4b"
+            result = run("bash", FLATPAK / "stage.sh", stage, "beta", root / "out",
+                         env=env, check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("stage.sh: command failed: flatpak-builder", result.stderr)
+            self.assertIn("Failed to download sources: module intltool", result.stderr)
+            self.assertIn("progress line 200", result.stderr)
+            self.assertNotIn("progress line 100\n", result.stderr)
+            self.assertIn("token=[redacted]", result.stderr)
+            self.assertNotIn("stage-secret-token-4b", result.stderr)
 
     def test_stage_builds_one_arch(self):
         version = re.search(r'(?m)^\[workspace\.package\]\nversion = "([^"]+)"',

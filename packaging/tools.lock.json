@@ -105,17 +105,17 @@
   "rpm-version-check": {
     "linux-x86_64": {
       "version": "44",
-      "url": "quay.io/fedora/fedora:44",
-      "digest": "sha256:6bb66dcc2bbdd683cd2dce170f5696e1e7544b863d6d9391e5348f2c908f7dfa",
+      "url": "docker.io/library/fedora:44",
+      "digest": "sha256:b189269dfee735c54ebcd3b4e43ff2dc0d4a4b07855468970217c9df57968eb0",
       "platform": "linux/amd64",
-      "source": "https://quay.io/v2/fedora/fedora/manifests/sha256:6bb66dcc2bbdd683cd2dce170f5696e1e7544b863d6d9391e5348f2c908f7dfa"
+      "source": "https://registry-1.docker.io/v2/library/fedora/manifests/sha256:b189269dfee735c54ebcd3b4e43ff2dc0d4a4b07855468970217c9df57968eb0"
     },
     "linux-arm64": {
       "version": "44",
-      "url": "quay.io/fedora/fedora:44",
-      "digest": "sha256:03b5a2ac9c7da231fa65a94b888539a7d6ed033e236a557fc4f2cc9ff747da0b",
+      "url": "docker.io/library/fedora:44",
+      "digest": "sha256:4388ba9b8c96a9c1af4026220ac17ea7a577c1352cc8855409e4615b9f1843f9",
       "platform": "linux/arm64",
-      "source": "https://quay.io/v2/fedora/fedora/manifests/sha256:03b5a2ac9c7da231fa65a94b888539a7d6ed033e236a557fc4f2cc9ff747da0b"
+      "source": "https://registry-1.docker.io/v2/library/fedora/manifests/sha256:4388ba9b8c96a9c1af4026220ac17ea7a577c1352cc8855409e4615b9f1843f9"
     }
   },
   "package-smoke-base": {
@@ -284,7 +284,10 @@
   "flatpak-modules": {
     "intltool": {
       "version": "0.51.0",
-      "url": "https://launchpad.net/intltool/trunk/0.51.0/+download/intltool-0.51.0.tar.gz",
+      "url": "https://deb.debian.org/debian/pool/main/i/intltool/intltool_0.51.0.orig.tar.gz",
+      "mirror-urls": [
+        "https://launchpad.net/intltool/trunk/0.51.0/+download/intltool-0.51.0.tar.gz"
+      ],
       "sha256": "67c74d94196b153b774ab9f89b2fa6c6ba79352407037c8c14d5aeb334e959cd",
       "source": "https://launchpad.net/intltool/trunk/0.51.0/+download/intltool-0.51.0.tar.gz"
     },
@@ -296,7 +299,10 @@
     },
     "dbusmenu": {
       "version": "16.04.0",
-      "url": "https://launchpad.net/dbusmenu/16.04/16.04.0/+download/libdbusmenu-16.04.0.tar.gz",
+      "url": "https://launchpadlibrarian.net/243440794/libdbusmenu-16.04.0.tar.gz",
+      "mirror-urls": [
+        "https://launchpad.net/dbusmenu/16.04/16.04.0/+download/libdbusmenu-16.04.0.tar.gz"
+      ],
       "sha256": "b9cc4a2acd74509435892823607d966d424bd9ad5d0b00938f27240a1bfa878a",
       "source": "https://launchpad.net/dbusmenu/16.04/16.04.0/+download/libdbusmenu-16.04.0.tar.gz"
     },
