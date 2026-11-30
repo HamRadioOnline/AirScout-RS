@@ -3,6 +3,7 @@
 
 mod gui_ref;
 
+use airscout::ui::dialogs::wizard::port_terms_text;
 use airscout::ui::forms::trace::{self, Entry, Kind};
 use airscout::ui::options::{OptionsDlg, OptionsTab, ViewRequest};
 use as_elevation::ElevationModel;
@@ -5017,11 +5018,12 @@ const INFO_LINKS: [(&str, &str, &str); 6] = [
 ];
 
 /// The Rust-only port block after the Designer controls (D-042).
-const INFO_PORT_BLOCK: [&str; 4] = [
+const INFO_PORT_BLOCK: [&str; 5] = [
     "lbl_Options_Info_PortName",
     "lbl_Options_Info_PortLicense",
     "lbl_Options_Info_PortCredit",
     "tb_Options_Info_Notice",
+    "tb_Options_Info_PortTerms",
 ];
 
 /// The Rust-only donation links at the top right of the page (D-064): name and text.
@@ -5123,6 +5125,32 @@ fn info_donate_links_open_on_click_only() {
         h.run();
         assert_eq!(*urls.borrow(), vec![PORT_DONATE_URL.to_string()]);
     }
+}
+
+/// The port block shows the AirScout-RS terms and privacy addendum in its own scroll area
+/// below the NOTICE text (D-042).
+#[test]
+fn info_shows_the_port_terms_addendum() {
+    let addendum = port_terms_text();
+    assert!(addendum.starts_with("+++ AIRSCOUT-RS"), "{addendum:?}");
+    for (size, ppp) in RENDER_SETTINGS {
+        let at = format!("Info at {size:?} ppp {ppp}");
+        let trace = trace_options_with_ppp(OptionsTab::Info, size, ppp, |_| {});
+        assert_eq!(
+            rect_text(&trace, "tb_Options_Info_PortTerms"),
+            addendum,
+            "{at}"
+        );
+        let notice = rect_of(&trace, "tb_Options_Info_Notice");
+        let terms = rect_of(&trace, "tb_Options_Info_PortTerms");
+        assert!(terms.top() >= notice.bottom(), "{terms:?} {notice:?} {at}");
+    }
+    let (mut h, urls) = url_harness_on(OptionsTab::Info, &Settings::default());
+    for _ in 0..3 {
+        h.run();
+    }
+    assert!(h.query_by_label(addendum).is_some(), "addendum drawn");
+    assert!(urls.borrow().is_empty(), "opened {:?}", urls.borrow());
 }
 
 #[test]

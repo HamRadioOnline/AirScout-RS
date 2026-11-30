@@ -3,7 +3,7 @@
 //! page through [`super::coverage`], the model pages through [`super::models`], the user
 //! details page through [`super::user`] and the plane feeds page through [`super::feeds`].
 
-use super::{coverage, feeds, models, terms_text, user, WizardPage, WizardState};
+use super::{coverage, feeds, models, terms_page_text, user, WizardPage, WizardState};
 use crate::tiles::MapTiles;
 use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::trace::{self, Kind};
@@ -85,14 +85,15 @@ pub(super) fn show(
     }
 }
 
-/// The bundled terms, read once.
+/// The bundled terms followed by the AirScout-RS addendum, built once.
 fn terms() -> &'static str {
     static TEXT: OnceLock<String> = OnceLock::new();
-    TEXT.get_or_init(terms_text)
+    TEXT.get_or_init(terms_page_text)
 }
 
-/// `wp_TermsAndConditions`: the terms docked Top, the check box (enabled only with a terms
-/// text, `FirstRunWizard.cs:205-208`) and the port note below it.
+/// `wp_TermsAndConditions`: the terms docked Top with the AirScout-RS addendum after them
+/// (D-044), the check box (enabled only with a terms text, `FirstRunWizard.cs:205-208`) and
+/// the port note below it.
 fn terms_page(ui: &mut Ui, st: &mut WizardState, page: Rect) {
     let text = terms();
     // `BorderStyle` default (`Fixed3D`): bordered.
@@ -108,7 +109,7 @@ fn terms_page(ui: &mut Ui, st: &mut WizardState, page: Rect) {
         "cb_TermsAndConditions",
         TERMS_CHECK,
         &mut st.terms_accepted,
-        !text.is_empty(),
+        !super::TERMS.trim_start_matches('\u{feff}').is_empty(),
         designer_rect(page, [15, 373], [260, 19]),
     );
     fitted_wrapped_label(

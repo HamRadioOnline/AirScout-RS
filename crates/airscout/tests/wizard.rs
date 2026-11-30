@@ -3,13 +3,16 @@ use airscout::app::{AppState, Services};
 use airscout::jobs::JobEvent;
 use airscout::maintenance::MaintenanceJob;
 use airscout::services::{PathRequest, ServiceEvent};
-use airscout::ui::dialogs::wizard::{terms_text, wizard_title, WizardPage, WizardState};
+use airscout::ui::dialogs::wizard::{
+    port_terms_text, terms_page_text, terms_text, wizard_title, WizardPage, WizardState,
+};
 use airscout::ui::options::stations::Who;
 use as_aircraft::PlaneInfoCache;
 use as_elevation::ElevationModel;
 use as_geo::latlon::GPoint;
 use as_settings::Settings;
 use std::cell::RefCell;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -118,6 +121,158 @@ fn terms_text_has_no_bom() {
     let t = terms_text();
     assert!(!t.starts_with('\u{feff}'));
     assert!(!t.trim().is_empty());
+}
+
+/// DL2ALF's terms file, byte for byte as taken from upstream.
+const UPSTREAM_TERMS: &[u8] = include_bytes!("../assets/TERMSANDCONDITIONS");
+
+/// FNV-1a (64 bit): a fixed checksum without a hashing crate.
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// The upstream terms stay frozen: the addendum is shown in addition, never edited into them.
+#[test]
+fn upstream_terms_file_is_unchanged() {
+    assert_eq!(UPSTREAM_TERMS.len(), 7132);
+    assert_eq!(fnv1a(UPSTREAM_TERMS), 0xff61_5372_974b_57f2);
+    assert!(UPSTREAM_TERMS.starts_with("\u{feff}+++ TERMS AND CONDITIONS +++".as_bytes()));
+}
+
+/// The Terms page text: the upstream terms unchanged, then the addendum under its own heading.
+#[test]
+fn terms_page_text_appends_the_port_addendum() {
+    let page = terms_page_text();
+    let upstream = terms_text();
+    assert!(page.starts_with(&upstream));
+    let rest = &page[upstream.len()..];
+    assert!(rest.starts_with("\n\n\n+++ AIRSCOUT-RS"), "{rest:?}");
+    assert_eq!(rest.trim(), port_terms_text().trim());
+    let addendum = port_terms_text();
+    assert!(!addendum.contains('\r') && !addendum.starts_with('\u{feff}'));
+    assert!(addendum.ends_with('\n') && !addendum.ends_with("\n\n"));
+}
+
+/// Every server AirScout-RS contacts on its own or by a preset address (the plane feeds' preset
+/// URLs included); user-configured servers are described, not named.
+const CONTACTED_HOSTS: [&str; 11] = [
+    "tile.openstreetmap.org",
+    "tile.opentopomap.org",
+    "tile.thunderforest.com",
+    "www.airscout.eu",
+    "airscout.eu",
+    "opensky-network.org",
+    "auth.opensky-network.org",
+    "api.adsb.one",
+    "airscout.hamradio4.me",
+    "44.149.131.185",
+    "www.qrz.com",
+];
+
+/// Hosts in the code that AirScout-RS never contacts itself: attribution and information links
+/// that open in the browser on a click, and texts naming a source.
+const NOT_CONTACTED: [(&str, &str); 11] = [
+    ("www.openstreetmap.org", "map attribution link"),
+    ("www.opentopomap.org", "web page map attribution text"),
+    ("www.thunderforest.com", "map attribution link"),
+    ("github.com", "Info tab link"),
+    (
+        "www.ngdc.noaa.gov",
+        "Info tab link, elevation-tile-gen header text",
+    ),
+    ("srtm.usgs.gov", "Info tab link"),
+    ("asterweb.jpl.nasa.gov", "Info tab link"),
+    ("www.movable-type.co.uk", "Info tab link"),
+    ("greatmaps.codeplex.com", "map provider dialog text"),
+    ("lpdaac.usgs.gov", "elevation-tile-gen header text"),
+    ("www.adsbsupport.com", "ADSBSupport feed info text"),
+];
+
+/// Hosts that stay on this machine, are test placeholders or a runtime `format!` argument
+/// (the PlaneServer's own listen address in its start message).
+fn is_local(host: &str) -> bool {
+    matches!(host, "localhost" | "127.0.0.1" | "0.0.0.0" | "")
+        || host.starts_with('{')
+        || host.ends_with(".invalid")
+        || host.ends_with(".test")
+}
+
+fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            rust_files(&path, out);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            out.push(path);
+        }
+    }
+}
+
+/// The hosts of the `http://` and `https://` addresses in the non-test, non-comment source of
+/// every workspace crate, with the first file naming each. A leading `{s}.` subdomain
+/// placeholder is dropped.
+fn source_hosts() -> Vec<(String, PathBuf)> {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut files = Vec::new();
+    for krate in std::fs::read_dir(&crates).unwrap() {
+        let src = krate.unwrap().path().join("src");
+        if src.is_dir() {
+            rust_files(&src, &mut files);
+        }
+    }
+    files.sort();
+    let mut hosts: Vec<(String, PathBuf)> = Vec::new();
+    for file in files {
+        let text = std::fs::read_to_string(&file).unwrap();
+        let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+        for line in code.lines().filter(|l| !l.trim_start().starts_with("//")) {
+            for (i, _) in line.match_indices("://") {
+                if !(line[..i].ends_with("http") || line[..i].ends_with("https")) {
+                    continue;
+                }
+                let rest = &line[i + 3..];
+                let end = rest
+                    .find(|c: char| !(c.is_ascii_alphanumeric() || ".-{}".contains(c)))
+                    .unwrap_or(rest.len());
+                let host = rest[..end].trim_start_matches("{s}.").to_ascii_lowercase();
+                if !is_local(&host) && !hosts.iter().any(|(h, _)| *h == host) {
+                    hosts.push((host, file.clone()));
+                }
+            }
+        }
+    }
+    hosts
+}
+
+/// The addendum names every server the port contacts (the scan finds them all), and a new
+/// address in the code fails until the addendum names it or it is listed as not contacted.
+#[test]
+fn port_terms_name_every_contacted_host() {
+    let addendum = port_terms_text();
+    let found = source_hosts();
+    for host in CONTACTED_HOSTS {
+        assert!(addendum.contains(host), "the addendum does not name {host}");
+        assert!(
+            found.iter().any(|(h, _)| h == host),
+            "{host} is no longer in the code; drop it from CONTACTED_HOSTS"
+        );
+    }
+    for (host, file) in &found {
+        assert!(
+            addendum.contains(host.as_str()) || NOT_CONTACTED.iter().any(|(h, _)| h == host),
+            "{host} ({}) is neither named in assets/TERMS-AIRSCOUT-RS nor listed as not \
+             contacted",
+            file.display()
+        );
+    }
+    for (host, why) in NOT_CONTACTED {
+        assert!(
+            found.iter().any(|(h, _)| h == host),
+            "{host} ({why}) is no longer in the code; drop it from NOT_CONTACTED"
+        );
+    }
 }
 
 #[test]

@@ -20,7 +20,7 @@
   {
     "name": "rb_TermsAndConditions",
     "what": "text",
-    "reason": "Runtime text: wp_TermsAndConditions_Enter loads the bundled TERMSANDCONDITIONS file in place of the older Designer text (FirstRunWizard.cs:189-210).",
+    "reason": "Runtime text: wp_TermsAndConditions_Enter loads the bundled TERMSANDCONDITIONS file in place of the older Designer text (FirstRunWizard.cs:189-210), followed by the Rust-only AirScout-RS terms and privacy addendum (TERMS-AIRSCOUT-RS).",
     "deviation": "D-044"
   },
   {

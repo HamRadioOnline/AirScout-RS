@@ -2,3 +2,6 @@
 # no line-end conversion on checkout.
 crates/as-web/assets/** -text
 tests/golden/web_json.json -text
+# The bundled terms files are shown and tested byte for byte.
+crates/airscout/assets/TERMSANDCONDITIONS -text
+crates/airscout/assets/TERMS-AIRSCOUT-RS -text

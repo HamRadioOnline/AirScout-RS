@@ -1,0 +1,36 @@
++++ AIRSCOUT-RS ADDENDUM: TERMS AND PRIVACY +++
+
+This addendum applies to AirScout-RS, the Rust port of AirScout provided by HamRadioOnline. It is shown in addition to the terms of DL2ALF above, which apply to AirScout itself and are not changed by it. The AirScout server, the station upload and the AirScout ID described above are not part of AirScout-RS.
+
+License and warranty
+
+AirScout-RS is free software, a derived work of AirScout by DL2ALF, distributed under the GNU General Public License, Version 3 only (GPL-3.0-only). See the files LICENSE and NOTICE, also shown in "Options/Info". AirScout-RS comes WITHOUT ANY WARRANTY, to the extent permitted by applicable law (sections 15 and 16 of the license).
+
+Privacy
+
+AirScout-RS runs no server of its own and receives no data from you; HamRadioOnline receives no data from the program. AirScout-RS uploads no station data. Your call sign, locator, position and station details stay on your computer, except for the requests listed below.
+
+Each request below reveals your IP address and the requested address to the server, and AirScout-RS identifies itself with the User-Agent "AirScout-RS/<version>". The servers are run by third parties; their own terms and privacy policies apply, for example the OpenStreetMap tile usage policy (https://operations.osmfoundation.org/policies/tiles/). Requests to http:// addresses (airscout.eu, www.qrz.com, the BinCraft preset) are not encrypted.
+
+Servers AirScout-RS contacts, and when:
+
+  - Maps: while a map is shown, the visible tiles that are not yet stored on your computer are loaded from the selected map provider: tile.openstreetmap.org (OpenStreetMap, the default), tile.opentopomap.org with the subdomains a, b and c (OpenTopoMap, if selected) or tile.thunderforest.com (OCM Landscape, only with your own Thunderforest API key, which is sent with each request). The tile coordinates show the provider which area you look at.
+  - Map mirror: the map preloader (off by default) and "Download data for the area" (on your click) load the OpenStreetMap tiles of your covered area from www.airscout.eu.
+  - Database updates: by default at each program start (Options, Database: "On Program Startup", "Periodically" or "Never"), the station and aircraft data from www.airscout.eu.
+  - Elevation data: the catalogues and tiles of the enabled elevation models (GLOBE by default) for your covered area from www.airscout.eu: with the database updates and when a path is calculated (both unless "Download missing elevation data" is off), the catalogue on your click on "Show coverage", and with "Download data for the area". The requests name the model and the grid squares.
+  - Plane feeds: only after you press Play, repeatedly while it runs. OpenSky (the default feed): opensky-network.org with the bounds of your covered area, and auth.opensky-network.org if you enter OpenSky API client credentials. ADSBOne: api.adsb.one with your station's latitude and longitude. ADSBSupport: airscout.hamradio4.me with the bounds of your covered area and the credentials you enter. BinCraft: 44.149.131.185 (preset address). The other feeds (Readsb, Dump1090, VRSWebServer, AirScoutServer, PublicBinCraft, RTL1090, FlexJSON) contact only the server you configure (preset: this computer).
+  - Website news check (off by default): airscout.eu, to read the date of the news page.
+  - QRZ lookup, only on your click: www.qrz.com with the call sign you look up.
+  - History download, SpecLab and CAT through rigctld: only the address you configure, only when you start or enable them (SpecLab and rigctld preset: this computer).
+
+Local network (off by default): with "Activate Network Server" (Options, Network), AirScout-RS listens on all network interfaces for HTTP (web page and JSON API, port 9880) and Win-Test UDP messages (port 9872) and answers with UDP broadcasts; the UDP track output sends rotator positions as UDP broadcasts. Others on your network can reach these services. The web page loads its map tiles in your browser from tile.openstreetmap.org or tile.opentopomap.org. AirScout-RS PlaneServer listens on all network interfaces (port 9872) while it runs.
+
+Links: the Donate buttons, the news page and the links on the Info tab and in the map attributions open your web browser, only on your click. The donation links lead to external sites (www.airscout.eu for DL2ALF, Ko-fi at ko-fi.com for HamRadioOnline) whose own terms and privacy policies apply.
+
+Data on your computer: AirScout-RS stores its settings (settings.toml; planeserver.toml for PlaneServer) in its configuration directory, and its data in its data directory: station, aircraft and plane position databases, elevation data, map tiles (maptiles.gmdb and the tiles cache) and temporary files. API keys and feed credentials you enter are saved in the settings file as plain text. None of this is uploaded. To delete it, close AirScout-RS and delete both directories, usually:
+
+  - Linux: ~/.config/airscout-rs and ~/.local/share/airscout-rs
+  - macOS: ~/Library/Application Support/eu.airscout.AirScout-RS
+  - Windows: %APPDATA%\airscout\AirScout-RS
+
+Files you export or save elsewhere stay where you saved them.

@@ -28,9 +28,23 @@ use std::sync::Arc;
 /// The upstream terms file, byte for byte (it begins with a UTF-8 BOM).
 const TERMS: &str = include_str!("../../../../assets/TERMSANDCONDITIONS");
 
+/// The AirScout-RS terms and privacy addendum, shown in addition to [`TERMS`] (D-044) and on
+/// the Options Info tab (D-042).
+const PORT_TERMS: &str = include_str!("../../../../assets/TERMS-AIRSCOUT-RS");
+
 /// The terms for display: no BOM, no carriage returns.
 pub fn terms_text() -> String {
     TERMS.trim_start_matches('\u{feff}').replace('\r', "")
+}
+
+/// The AirScout-RS addendum; it starts with its own `+++` heading.
+pub fn port_terms_text() -> &'static str {
+    PORT_TERMS
+}
+
+/// The text of `rb_TermsAndConditions`: DL2ALF's terms unchanged, then the addendum.
+pub fn terms_page_text() -> String {
+    format!("{}\n\n\n{}", terms_text(), PORT_TERMS.trim_end())
 }
 
 /// The window title while the wizard shows: the C# caption (`FirstRunWizard.cs:54`) with the

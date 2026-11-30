@@ -2,10 +2,11 @@
 //! at runtime (`tab_Options_Info_Enter`, `OptionsDlg.cs:3089-3118`), the link labels with their
 //! C# character ranges and the license button. `lbl_Options_Map` credits walkers instead of
 //! GMap.NET (Decision 13, D-041). The Rust-only port block (name, license, port credit and the
-//! NOTICE text) follows the license button (D-042). The Rust-only donation links sit in the
-//! free space at the top right (D-064).
+//! NOTICE text, then the AirScout-RS terms and privacy addendum) follows the license button
+//! (D-042). The Rust-only donation links sit in the free space at the top right (D-064).
 
 use super::fields::fitted_button;
+use crate::ui::dialogs::wizard::port_terms_text;
 use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::trace::{self, Kind};
 use crate::ui::forms::widgets;
@@ -225,7 +226,7 @@ fn labels() -> Vec<InfoLabel> {
 
 /// Gap between the license button and the port block, and between the block's lines.
 const BLOCK_GAP: f32 = 8.0;
-/// Height of the NOTICE text area.
+/// Height of the NOTICE text area and of the addendum's text area.
 const NOTICE_HEIGHT: f32 = 200.0;
 
 /// The Rust-only donation links (D-064) in the free space right of `label19`, above
@@ -387,8 +388,9 @@ fn layout(
     job
 }
 
-/// The Rust-only lines below the license button (D-042): name, license, port credit and the
-/// NOTICE text in a scroll area. Returns the rect they cover.
+/// The Rust-only lines below the license button (D-042): name, license, port credit, the
+/// NOTICE text and the AirScout-RS terms and privacy addendum, each text in its own read-only
+/// scroll area. Returns the rect they cover.
 fn port_block(ui: &mut Ui, button: Rect) -> Rect {
     let width = button.width();
     let mut top = button.bottom() + BLOCK_GAP;
@@ -420,14 +422,26 @@ fn port_block(ui: &mut Ui, button: Rect) -> Rect {
     }
     let notice = Rect::from_min_size(pos2(button.left(), top), vec2(width, NOTICE_HEIGHT));
     trace::record(ui, "tb_Options_Info_Notice", Kind::Text, "", notice);
-    ui.scope_builder(egui::UiBuilder::new().max_rect(notice), |ui| {
+    text_area(ui, "opt_notice", NOTICE, notice);
+    let terms = Rect::from_min_size(
+        pos2(button.left(), notice.bottom() + BLOCK_GAP),
+        vec2(width, NOTICE_HEIGHT),
+    );
+    let addendum = port_terms_text();
+    trace::record(ui, "tb_Options_Info_PortTerms", Kind::Text, addendum, terms);
+    text_area(ui, "opt_port_terms", addendum, terms);
+    covered.union(terms)
+}
+
+/// `text` in a read-only vertical scroll area filling `rect`.
+fn text_area(ui: &mut Ui, id: &str, text: &str, rect: Rect) {
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
         ScrollArea::vertical()
-            .id_salt("opt_notice")
-            .max_height(notice.height())
+            .id_salt(id)
+            .max_height(rect.height())
             .auto_shrink(false)
             .show(ui, |ui| {
-                ui.label(NOTICE);
+                ui.label(text);
             });
     });
-    covered.union(notice)
 }

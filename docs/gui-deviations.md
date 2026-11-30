@@ -298,9 +298,9 @@ Approved: 2026-11-28 (plan Decision 13); owner 2026-11-28
 ## D-042 Info tab Rust-only port block
 
 Window: OptionsDlg
-Differs: Below `btn_Options_License` the Info tab shows the port's name "AirScout-RS", "License: GPL-3.0-only", the credit "Port of AirScout by DL2ALF (https://github.com/dl2alf/AirScout)." and the NOTICE text in a scroll area (`lbl_Options_Info_PortName`, `lbl_Options_Info_PortLicense`, `lbl_Options_Info_PortCredit`, `tb_Options_Info_Notice`). `btn_Options_License` opens the license window (the GPL-3.0 text of the port).
+Differs: Below `btn_Options_License` the Info tab shows the port's name "AirScout-RS", "License: GPL-3.0-only", the credit "Port of AirScout by DL2ALF (https://github.com/dl2alf/AirScout)." the NOTICE text in a scroll area and, below it, the AirScout-RS terms and privacy addendum (`assets/TERMS-AIRSCOUT-RS`) in a read-only scroll area (`lbl_Options_Info_PortName`, `lbl_Options_Info_PortLicense`, `lbl_Options_Info_PortCredit`, `tb_Options_Info_Notice`, `tb_Options_Info_PortTerms`). `btn_Options_License` opens the license window (the GPL-3.0 text of the port).
 Why: Decision 13. The port's license and attribution stay visible next to the original credits.
-Approved: 2026-11-28 (plan Decision 13); owner 2026-11-28
+Approved: 2026-11-28 (plan Decision 13); owner 2026-11-28; owner 2026-11-30 (port terms addendum)
 
 ## D-043 Wizard runtime status texts
 
@@ -312,9 +312,9 @@ Approved: 2026-11-28 (plan Decision 3); owner 2026-11-28
 ## D-044 Terms page port note
 
 Window: FirstRunWizard
-Differs: Below `cb_TermsAndConditions` the Terms page shows the Rust-only label `lbl_TermsAndConditions_Port`: "AirScout-RS uploads no station data. The upload and the AirScout ID described above are not part of this port." The page grows from 586×396 to 586×426 for it. The terms text itself is the bundled `TERMSANDCONDITIONS`, verbatim: like the C# `wp_TermsAndConditions_Enter` (`FirstRunWizard.cs:189-210`), `rb_TermsAndConditions` shows that file in place of its older Designer text.
+Differs: Below `cb_TermsAndConditions` the Terms page shows the Rust-only label `lbl_TermsAndConditions_Port`: "AirScout-RS uploads no station data. The upload and the AirScout ID described above are not part of this port." The page grows from 586×396 to 586×426 for it. The terms text itself is the bundled `TERMSANDCONDITIONS`, verbatim: like the C# `wp_TermsAndConditions_Enter` (`FirstRunWizard.cs:189-210`), `rb_TermsAndConditions` shows that file in place of its older Designer text. After it, in the same scrollable text area, follows the Rust-only AirScout-RS terms and privacy addendum `assets/TERMS-AIRSCOUT-RS` under its own heading "+++ AIRSCOUT-RS ADDENDUM: TERMS AND PRIVACY +++"; DL2ALF's file is not changed.
 Why: Decision 5. The privacy policy in the terms describes station uploads to the AirScout server; the port uploads nothing (upload and register are non-goals).
-Approved: 2026-11-28 (plan Decision 5); owner 2026-11-28
+Approved: 2026-11-28 (plan Decision 5); owner 2026-11-28; owner 2026-11-30 (port terms addendum)
 
 ## D-045 Wizard inside the main window
 

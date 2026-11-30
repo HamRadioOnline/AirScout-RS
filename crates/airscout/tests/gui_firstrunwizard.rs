@@ -33,6 +33,9 @@ const TERMS_CHECK_TEXT: &str = "I agree with the terms and conditions above.";
 /// the Designer text (`FirstRunWizard.cs:189-210`, D-044).
 const TERMS_FILE: &str = include_str!("../assets/TERMSANDCONDITIONS");
 
+/// The AirScout-RS terms and privacy addendum, shown after `TERMS_FILE` (D-044).
+const PORT_TERMS_FILE: &str = include_str!("../assets/TERMS-AIRSCOUT-RS");
+
 /// The five model check boxes of `wp_ElevationModel`, top to bottom.
 const MODEL_CHECKS: [(&str, &str); 5] = [
     (
@@ -463,8 +466,8 @@ fn designer_text(name: &str) -> String {
         .unwrap_or_default()
 }
 
-/// `rb_TermsAndConditions` shows the bundled terms file (not the older Designer text) and
-/// `richTextBox2` its Designer explanation, both traced and drawn.
+/// `rb_TermsAndConditions` shows the bundled terms file (not the older Designer text) followed by
+/// the AirScout-RS addendum, `richTextBox2` its Designer explanation, both traced and drawn.
 #[test]
 fn rich_text_boxes_show_their_texts() {
     let terms = TERMS_FILE.trim_start_matches('\u{feff}').replace('\r', "");
@@ -474,14 +477,22 @@ fn rich_text_boxes_show_their_texts() {
         designer_text("rb_TermsAndConditions"),
         "the runtime file replaces the Designer text"
     );
+    // DL2ALF's terms unchanged, then the AirScout-RS addendum under its own heading (D-044).
+    let addendum = PORT_TERMS_FILE.trim_end();
+    assert!(addendum.starts_with("+++ AIRSCOUT-RS"), "{addendum:?}");
+    let shown = format!("{terms}\n\n\n{addendum}");
     let elevation = designer_text("richTextBox2");
     assert!(elevation.starts_with("Elevation models are essential"));
     for (size, ppp) in RENDER_SETTINGS {
         let at = format!("{size:?} ppp {ppp}");
         let mut h = harness(WizardPage::Terms, size, ppp, |_| {});
         let t = settled_trace(&mut h);
-        assert_eq!(entry(&t, "rb_TermsAndConditions").text, terms, "{at}");
-        assert!(h.query_by_label(&terms).is_some(), "terms drawn {at}");
+        assert_eq!(entry(&t, "rb_TermsAndConditions").text, shown, "{at}");
+        assert!(h.query_by_label(&shown).is_some(), "terms drawn {at}");
+        assert!(
+            h.query_by_label(TERMS_PORT_TEXT).is_some(),
+            "port note kept {at}"
+        );
 
         let mut h = harness(WizardPage::Elevation, size, ppp, |_| {});
         let t = settled_trace(&mut h);
