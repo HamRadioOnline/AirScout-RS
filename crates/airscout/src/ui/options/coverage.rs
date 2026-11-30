@@ -10,15 +10,13 @@
 
 use super::general::padded_extent;
 use crate::coverage::{CoverState, CoverageData};
-use crate::tiles::{self, TileProvider};
+use crate::tiles::{self, MapTiles, TileProvider};
 use crate::ui::forms::{trace, widgets};
 use crate::ui::map_geom::{clamp_mercator_lat, fit_view};
 use as_elevation::ElevationModel;
 use as_geo::latlon::{GPoint, GRect};
-use as_maps::TileStore;
 use as_settings::Settings;
 use eframe::egui::{self, vec2, Color32, Pos2, Rect, Shape, Stroke, StrokeKind};
-use std::sync::Arc;
 use walkers::{lon_lat, Map, MapMemory, Projector, StyledSources};
 
 /// The area rectangle: magenta, width 3 (`:1371-1374`).
@@ -120,7 +118,7 @@ impl CoverageView {
         self.tiles_in_data
     }
 
-    /// Whether a basemap layer exists (only with a local tile store).
+    /// Whether a basemap layer exists (with a local tile store or the HTTP source).
     pub(crate) fn has_tile_layer(&self) -> bool {
         self.tiles.is_some()
     }
@@ -135,22 +133,28 @@ impl CoverageView {
 
     /// Draw the map of the entered model at `rect`, traced as `map_name` (`gm_Options_<M>`,
     /// docked Fill in the Info group; the wizard's `gm_<M>`) and, after it, the "Show coverage"
-    /// button `button_name` over its top-right corner. `store` is the local tile store; without
-    /// one the basemap stays blank, and the map never downloads a tile (Decision 2 of 3A).
+    /// button `button_name` over its top-right corner. `source` gives the basemap: the local tile
+    /// store first, then over HTTP like the main map unless it is cache-only (the first-run
+    /// wizard, or while the main map may not download); a cache-only map without a store stays
+    /// blank.
     pub(crate) fn show_inline(
         &mut self,
         ui: &mut egui::Ui,
         rect: Rect,
         s: &Settings,
-        store: Option<&Arc<TileStore>>,
+        source: &MapTiles,
         map_name: &str,
         button_name: &str,
     ) -> Option<CoverageAction> {
-        let provider = tiles::provider_by_name(&s.gui.map_provider, &s.gui.thunderforest_api_key);
+        let provider = source.provider_or(tiles::provider_by_name(
+            &s.gui.map_provider,
+            &s.gui.thunderforest_api_key,
+        ));
         if self.tiles.is_none() || self.provider.as_ref() != Some(&provider) {
-            self.tiles = store.map(|st| tiles::cached_tile_layer(&provider, st.clone(), ui.ctx()));
-            self.provider = Some(provider);
+            self.tiles = source.layer(&provider, ui.ctx());
+            self.provider = Some(provider.clone());
         }
+        tiles::record_map_probe(ui.ctx(), map_name, &provider, source.is_cache_only());
         let area = if self.inclusive {
             super::fields::covered_area_inclusive(&s.area)
         } else {

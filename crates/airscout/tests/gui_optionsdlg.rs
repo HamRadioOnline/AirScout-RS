@@ -835,7 +835,7 @@ fn tab_clicks_back_to_general_refit_the_preview_camera() {
 #[test]
 fn coverage_preview_is_local() {
     // No tile store: entering General and editing a bound must queue no view
-    // requests (no coverage/grid job) and download nothing (Decision 2).
+    // requests (no coverage/grid job) and download nothing (no `MapTiles` source: cache-only).
     let requests = Rc::new(RefCell::new(Vec::new()));
     let slot = requests.clone();
     let dlg = OptionsDlg::new(&Settings::default());

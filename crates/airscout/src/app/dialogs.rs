@@ -51,7 +51,10 @@ impl AppState {
         }
         let mut dlg = OptionsDlg::new(&self.settings)
             .with_tmp_dir(self.data_dir.as_ref().map(|dir| dir.join("Tmp")))
-            .with_map_store(self.map_store.clone())
+            .with_map_tiles(
+                self.dialog_map_tiles()
+                    .with_provider_override(self.tile_provider_override.clone()),
+            )
             .with_tile_provider(self.dialog_tile_provider());
         dlg.refresh_qrvs(&mut |call, loc| self.services.qrv_get_all(call, loc));
         // An export outlives the dialog that started it: the reopened one waits for its answer
@@ -310,7 +313,7 @@ impl AppState {
         self.horizon_dlg = Some(
             HorizonDlg::new(call.trim(), pos, height, who == Who::My, s)
                 .with_tile_provider(self.dialog_tile_provider())
-                .with_map_store(self.map_store.clone()),
+                .with_map_tiles(self.dialog_map_tiles()),
         );
     }
 

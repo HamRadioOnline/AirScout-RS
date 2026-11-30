@@ -181,10 +181,11 @@ pub struct MapView {
 }
 
 impl MapView {
-    /// Map that loads tiles into `<data_dir>/tiles`.
-    pub fn new(data_dir: &std::path::Path) -> Self {
+    /// Map that loads missing tiles over HTTP into `tile_dir` (`<data_dir>/tiles`); `None` gives
+    /// [`Self::without_tiles`].
+    pub fn new(tile_dir: Option<&std::path::Path>) -> Self {
         let mut v = Self::without_tiles();
-        v.tile_dir = Some(tiles::tiles_cache_dir(data_dir));
+        v.tile_dir = tile_dir.map(std::path::Path::to_path_buf);
         v
     }
 

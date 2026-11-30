@@ -864,6 +864,9 @@ fn run_for(sh: &mut Shell, secs: f32) {
     }
 }
 
+/// While the main map may not download tiles (no `AppState::tile_dir`, as in the test shell),
+/// no dialog contacts the network and every dialog map stays cache-only, even with a tile
+/// cache directory on disk.
 #[test]
 fn no_dialog_makes_network_requests() {
     let mut failures = Vec::new();
@@ -872,6 +875,7 @@ fn no_dialog_makes_network_requests() {
         let mut sh = shell((route.settings)(), SIZE);
         sh.state().tile_provider_override = Some(server.provider());
         assert!(airscout::tiles::tiles_cache_dir(sh.data_dir.path()).is_dir());
+        assert!(sh.state().tile_dir.is_none(), "the main map downloads");
         (route.open)(&mut sh);
         for _ in 0..10 {
             sh.harness.step();
@@ -951,4 +955,94 @@ fn no_dialog_makes_network_requests() {
     );
 
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// Let the main map download tiles (`AppState::tile_dir`, as the app shell sets it) and point
+/// every dialog map at a localhost tile server.
+fn allow_downloads(sh: &mut Shell, server: &gui_ref::shell::TileServer) {
+    // As `main` does before the first HTTP client.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let dir = airscout::tiles::tiles_cache_dir(sh.data_dir.path());
+    sh.state().tile_dir = Some(dir);
+    sh.state().tile_provider_override = Some(server.provider());
+}
+
+/// Run passes until `server` saw a connection or `secs` of wall time passed.
+fn wait_for_hits(sh: &mut Shell, server: &gui_ref::shell::TileServer, secs: f32) {
+    let until = Instant::now() + Duration::from_secs_f32(secs);
+    while server.hits() == 0 && Instant::now() < until {
+        sh.harness.step();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// While the main map may download tiles, every dialog map on a route draws with the main map's
+/// store-first + HTTP layer and fetches the missing tiles (owner 2026-11-30: online like the
+/// main map). Only localhost is contacted.
+#[test]
+fn dialog_maps_download_like_the_main_map() {
+    let mut failures = Vec::new();
+    for route in ROUTES {
+        let Some(name) = route.map else { continue };
+        let server = tile_server();
+        let mut sh = shell((route.settings)(), SIZE);
+        allow_downloads(&mut sh, &server);
+        (route.open)(&mut sh);
+        sh.settle();
+        let at = format!("{} ({})", route.window, route.caption);
+        run_for(&mut sh, 0.2);
+        let probes = airscout::tiles::take_map_probes(&sh.harness.ctx);
+        if !probes
+            .iter()
+            .any(|p| p.name == name && p.url == server.url && !p.cached_only)
+        {
+            failures.push(format!("{at}: no online probe of {name}: {probes:?}"));
+        }
+        wait_for_hits(&mut sh, &server, 5.0);
+        if server.hits() == 0 {
+            failures.push(format!("{at}: {name} fetched no tile"));
+        }
+        if sh.calls.borrow().since_mark().network() != 0 {
+            failures.push(format!("{at}: service network requests"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// The Options maps (`gm_Options_Coverage` on General, `gm_Options_GLOBE` on the GLOBE page)
+/// follow the main map: online with its layer while it may download, cache-only (no socket)
+/// while it may not.
+#[test]
+fn options_maps_follow_the_main_map_download() {
+    for online in [true, false] {
+        for (tab, name) in [
+            (OptionsTab::General, "gm_Options_Coverage"),
+            (OptionsTab::Globe, "gm_Options_GLOBE"),
+        ] {
+            let server = tile_server();
+            let mut sh = shell(stations(), SIZE);
+            if online {
+                allow_downloads(&mut sh, &server);
+            } else {
+                sh.state().tile_provider_override = Some(server.provider());
+            }
+            sh.open_options(tab);
+            run_for(&mut sh, 0.2);
+            let probes = airscout::tiles::take_map_probes(&sh.harness.ctx);
+            assert!(
+                probes
+                    .iter()
+                    .any(|p| p.name == name && p.url == server.url && p.cached_only != online),
+                "{name} online={online}: {probes:?}"
+            );
+            if online {
+                wait_for_hits(&mut sh, &server, 5.0);
+                assert!(server.hits() > 0, "{name} fetched no tile");
+            } else {
+                run_for(&mut sh, 0.5);
+                std::thread::sleep(Duration::from_millis(100));
+                assert_eq!(server.hits(), 0, "{name} opened a socket");
+            }
+        }
+    }
 }

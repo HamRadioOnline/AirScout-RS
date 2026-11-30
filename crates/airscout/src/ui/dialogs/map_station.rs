@@ -1,7 +1,8 @@
 //! `MapStationDlg` (`MapStationDlg.cs`): move a station on the shared station map, at its
 //! Designer layout on the shared dialog frame (D-051, D-061).
 //!
-//! The map is the [`StationMap`] of the wizard's user page: cache-only tiles, the magenta
+//! The map is the [`StationMap`] of the wizard's user page: the store-first + HTTP tiles of the
+//! main map while it may download, else cache-only (owner 2026-11-30), the magenta
 //! locator square, the needle that drags only with a valid call, the whole-step zoom and the
 //! scale info. `ValidateDetails` runs after each edit: the locator box follows the position and
 //! the map recentres on the locator. `tb_Elevation` shows the ground elevation of the position,
@@ -13,7 +14,7 @@
 
 use crate::app::ElevationRequests;
 use crate::coverage::{GridRequest, GridState};
-use crate::tiles::{self, TileProvider};
+use crate::tiles::{self, MapTiles, TileProvider};
 use crate::ui::control::{FLORAL_WHITE, PALE_GREEN};
 use crate::ui::forms::dialog::{self, DesignerDialog};
 use crate::ui::forms::geometry::designer_rect;
@@ -25,13 +26,11 @@ use crate::ui::station_map::StationMap;
 use as_elevation::ElevationModel;
 use as_geo::latlon::{GPoint, GRect};
 use as_geo::maidenhead::{self, PositionInRectangle};
-use as_maps::TileStore;
 use as_settings::{ElevationEnabled, Settings};
 use as_stations::callsign;
 use eframe::egui::{
     self, vec2, Align2, Color32, FontId, Pos2, Rect, Stroke, StrokeKind, TextEdit, Ui,
 };
-use std::sync::Arc;
 use walkers::{lon_lat, Projector};
 
 /// The modal id of the dialog.
@@ -116,7 +115,7 @@ pub struct MapStationDlg {
     /// `ValidateDetails` asked to recentre the map; done before the next draw.
     recentre: bool,
     provider: TileProvider,
-    store: Option<Arc<TileStore>>,
+    tiles: MapTiles,
     opacity: f32,
     enabled: ElevationEnabled,
     /// The point elevation lookups of `tb_Elevation`; the owner dispatches
@@ -165,7 +164,7 @@ impl MapStationDlg {
             map: StationMap::new(),
             recentre: false,
             provider: tiles::provider_by_name(&gui.map_provider, &gui.thunderforest_api_key),
-            store: None,
+            tiles: MapTiles::default(),
             opacity: gui.map_opacity,
             enabled: s.elevation_enabled,
             elevation: ElevationRequests::default(),
@@ -187,9 +186,10 @@ impl MapStationDlg {
         dlg
     }
 
-    /// The local tile store the map reads; `None` shows no tiles.
-    pub fn with_map_store(mut self, store: Option<Arc<TileStore>>) -> Self {
-        self.store = store;
+    /// The tiles of the map: the local store first, and over HTTP like the main map unless
+    /// `tiles` is cache-only (the default; without a store the map is then blank).
+    pub fn with_map_tiles(mut self, tiles: MapTiles) -> Self {
+        self.tiles = tiles;
         self
     }
 
@@ -455,7 +455,7 @@ impl MapStationDlg {
         let Self {
             map,
             provider,
-            store,
+            tiles,
             call,
             opacity,
             grid,
@@ -468,7 +468,7 @@ impl MapStationDlg {
             "gm_Callsign",
             designer_rect(r, [15, 87], [760, 617]),
             provider,
-            store.as_ref(),
+            tiles,
             call,
             *opacity,
             |ui, projector| elevation_grid(ui, projector, grid, grid_req, status),

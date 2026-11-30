@@ -183,6 +183,75 @@ pub fn tile_layer(
     )
 }
 
+/// Where a dialog map takes its tiles from (owner 2026-11-30: online like the main map).
+///
+/// The local `store` comes first. With `http_cache` (the main map's tile cache directory, set
+/// exactly while the main map may download: [`crate::app::AppState::tile_dir`]) a missing tile
+/// is fetched with the main map's layer ([`tile_layer`]: same provider URL, user agent,
+/// attribution and disk cache); without it the layer is the cache-only one
+/// ([`cached_tile_layer`]) and nothing is downloaded. The first-run wizard always uses
+/// [`Self::cache_only`].
+#[derive(Clone, Default)]
+pub struct MapTiles {
+    store: Option<Arc<TileStore>>,
+    http_cache: Option<PathBuf>,
+    /// The provider the Options maps use instead of the draft's one. Test seam
+    /// ([`crate::app::AppState::tile_provider_override`]).
+    provider_override: Option<TileProvider>,
+}
+
+impl MapTiles {
+    /// Tiles from `store` only; a missing tile stays blank.
+    pub fn cache_only(store: Option<Arc<TileStore>>) -> Self {
+        Self {
+            store,
+            ..Self::default()
+        }
+    }
+
+    /// Tiles as the main map loads them: `store` first, then over HTTP with the disk cache in
+    /// `http_cache`. `None` (the main map may not download) gives [`Self::cache_only`].
+    pub fn like_main_map(store: Option<Arc<TileStore>>, http_cache: Option<PathBuf>) -> Self {
+        Self {
+            store,
+            http_cache,
+            provider_override: None,
+        }
+    }
+
+    /// The provider the Options maps draw with instead of the draft's one.
+    #[doc(hidden)]
+    pub fn with_provider_override(mut self, provider: Option<TileProvider>) -> Self {
+        self.provider_override = provider;
+        self
+    }
+
+    /// Whether the layer stays cache-only (no HTTP fallback).
+    pub fn is_cache_only(&self) -> bool {
+        self.http_cache.is_none()
+    }
+
+    /// The override if set, else `configured`.
+    pub(crate) fn provider_or(&self, configured: TileProvider) -> TileProvider {
+        self.provider_override.clone().unwrap_or(configured)
+    }
+
+    /// The map layer of `p`; `None` for a cache-only layer without a store (a blank map).
+    pub(crate) fn layer(
+        &self,
+        p: &TileProvider,
+        ctx: &eframe::egui::Context,
+    ) -> Option<StyledSources> {
+        match &self.http_cache {
+            Some(dir) => Some(tile_layer(p, self.store.clone(), dir, ctx)),
+            None => self
+                .store
+                .as_ref()
+                .map(|st| cached_tile_layer(p, st.clone(), ctx)),
+        }
+    }
+}
+
 /// One pass of a dialog map: which provider it was drawn with, for the no-network tests.
 #[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -191,7 +260,8 @@ pub struct MapProbe {
     pub name: String,
     /// The provider's URL template (`{apikey}` is never substituted here).
     pub url: String,
-    /// Whether the layer is the cache-only one ([`cached_tile_layer`]).
+    /// Whether the layer is the cache-only one ([`cached_tile_layer`]); `false` for the main
+    /// map's store-first + HTTP layer ([`tile_layer`], see [`MapTiles`]).
     pub cached_only: bool,
 }
 
@@ -231,7 +301,7 @@ pub fn take_map_probes(ctx: &eframe::egui::Context) -> Vec<MapProbe> {
 }
 
 /// A tile source that never fetches: every tile is `Missing`, so the map shows
-/// only what is already in the local store (the Decision 2 cached basemap).
+/// only what is already in the local store (the cache-only layer of [`MapTiles::cache_only`]).
 struct MissingTiles {
     attribution: Attribution,
     max_zoom: u8,
@@ -263,7 +333,8 @@ impl TiledSource for MissingTiles {
 
 /// The map layer of provider `p` drawn only from the tiles already in `store`:
 /// on a cache miss the tile is left missing (blank) and nothing is downloaded.
-/// The General covered-area preview uses this (Decision 2).
+/// The dialog maps use it while the main map may not download, and the first-run wizard always
+/// ([`MapTiles`]).
 // `Style` is a unit struct only while the walkers `vector` feature is off; `default()` builds
 // in both cases.
 #[allow(clippy::default_constructed_unit_structs)]
@@ -598,6 +669,30 @@ mod tests {
             http.error_text("broken"),
             "map tile store: broken; tiles come from the tile server"
         );
+    }
+
+    #[test]
+    fn map_tiles_go_online_only_with_the_main_map_cache_dir() {
+        // As `main` does before the first HTTP client.
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let ctx = eframe::egui::Context::default();
+        let p = osm_provider();
+        let cache = tempfile::tempdir().unwrap();
+        // The main map may not download: cache-only, and blank without a store.
+        let off = MapTiles::like_main_map(None, None);
+        assert!(off.is_cache_only());
+        assert!(off.layer(&p, &ctx).is_none());
+        let (_dir, store) = store_with(DBID_OSM);
+        let off = MapTiles::like_main_map(Some(store.clone()), None);
+        assert!(off.is_cache_only());
+        assert!(off.layer(&p, &ctx).is_some());
+        // It may: the main map's store-first + HTTP layer, also without a store.
+        let on = MapTiles::like_main_map(None, Some(cache.path().to_path_buf()));
+        assert!(!on.is_cache_only());
+        let layer = on.layer(&p, &ctx).expect("an HTTP layer without a store");
+        let texts: Vec<&str> = layer.attributions().iter().map(|a| a.text).collect();
+        assert_eq!(texts, [p.attribution]);
+        assert!(MapTiles::cache_only(Some(store)).is_cache_only());
     }
 
     #[test]

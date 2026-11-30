@@ -50,10 +50,13 @@ pub struct Maps {
 }
 
 impl Maps {
-    pub fn new(data_dir: &std::path::Path) -> Self {
+    /// Maps that load missing tiles over HTTP into `tile_dir`
+    /// ([`AppState::tile_dir`](crate::app::AppState::tile_dir)); `None` gives
+    /// [`Self::without_tiles`].
+    pub fn new(tile_dir: Option<&std::path::Path>) -> Self {
         Self {
-            main: map::MapView::new(data_dir),
-            nearest: map::MapView::new(data_dir),
+            main: map::MapView::new(tile_dir),
+            nearest: map::MapView::new(tile_dir),
         }
     }
 

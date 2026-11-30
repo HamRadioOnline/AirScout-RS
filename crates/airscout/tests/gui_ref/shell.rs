@@ -622,7 +622,10 @@ pub struct Shell {
 
 /// The app shell around `settings` at a window of `size` points: an [`AirScoutApp::for_test`]
 /// with [`CountingServices`], a temp data directory with its tile cache directory, and a cold
-/// tile store as `map_store`, drawn with [`AirScoutApp::frame`] and the forms trace on.
+/// tile store as `map_store`, drawn with [`AirScoutApp::frame`] and the forms trace on. As in
+/// [`AirScoutApp::for_test`], the main map may not download (`state.tile_dir` stays `None`), so
+/// the dialog maps are cache-only; a test that sets `tile_dir` lets them download like the main
+/// map.
 pub fn shell(settings: Settings, size: Vec2) -> Shell {
     let data_dir = tempfile::tempdir().expect("temp data dir");
     let tile_dir = tiles::tiles_cache_dir(data_dir.path());
@@ -637,7 +640,6 @@ pub fn shell(settings: Settings, size: Vec2) -> Shell {
         Arc::new(PlaneInfoCache::new()),
     );
     state.data_dir = Some(data_dir.path().to_path_buf());
-    state.tile_dir = Some(tile_dir);
     let (store, error) = tiles::open_store(data_dir.path());
     assert!(error.is_none(), "tile store: {error:?}");
     state.map_store = store;

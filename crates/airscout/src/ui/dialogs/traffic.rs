@@ -3,11 +3,12 @@
 //! anchored layout (`TrafficDlg.Designer.cs`) and a client 8 pt taller than the Designer
 //! (Decision 11, D-062). The routes come from the `Traffic` job, which the dialog owns
 //! (`JobOwner::Traffic`), so closing the dialog cancels only its job; `tsl_Main` shows the texts
-//! of that job (D-052). The map draws only from the local tile store (Decision 10, D-061).
+//! of that job (D-052). The map draws from the local tile store first and, while the main map may
+//! download, over HTTP like it; else from the store only (Decision 10, D-061).
 
 use crate::analysis::AnalysisJob;
 use crate::app::{AppState, JobOwner};
-use crate::tiles::{self, TileProvider};
+use crate::tiles::{self, MapTiles, TileProvider};
 use crate::traffic::{route_alpha, traffic_range};
 use crate::ui::analysis::analysis_enabled;
 use crate::ui::forms::dialog::DesignerDialog;
@@ -17,12 +18,10 @@ use crate::ui::forms::{trace, widgets};
 use crate::ui::map_geom::{fit_view, thin};
 use crate::ui::options::fields::whole_number;
 use as_geo::latlon::{GPoint, GRect};
-use as_maps::TileStore;
 use as_settings::Area;
 use chrono::{DateTime, Utc};
 use eframe::egui::{self, pos2, vec2, Color32, Pos2, Rect, Shape, Stroke, Vec2};
 use std::ops::RangeInclusive;
-use std::sync::Arc;
 use walkers::{lon_lat, Map, MapMemory, StyledSources};
 
 /// The modal id of the dialog.
@@ -97,19 +96,20 @@ pub struct TrafficDlg {
     fitted: Option<Vec2>,
     /// The provider of the dialog maps when the dialog opened.
     provider: TileProvider,
-    /// The local tile store; without one the map has no layer.
-    store: Option<Arc<TileStore>>,
+    /// The tiles of the map: the local store first, and over HTTP like the main map unless
+    /// cache-only (then without a store the map has no layer).
+    tiles_source: MapTiles,
     tiles: Option<StyledSources>,
 }
 
 impl TrafficDlg {
-    /// The dialog over `area` for `from..to`, its map drawn from `store` with `provider`.
+    /// The dialog over `area` for `from..to`, its map drawn from `tiles_source` with `provider`.
     pub fn new(
         from: DateTime<Utc>,
         to: DateTime<Utc>,
         area: Area,
         provider: TileProvider,
-        store: Option<Arc<TileStore>>,
+        tiles_source: MapTiles,
     ) -> Self {
         Self {
             from: TimeField::new(from, MINUTES),
@@ -125,7 +125,7 @@ impl TrafficDlg {
             memory: MapMemory::default(),
             fitted: None,
             provider,
-            store,
+            tiles_source,
             tiles: None,
         }
     }
@@ -281,7 +281,7 @@ impl TrafficDlg {
         clicked
     }
 
-    /// `gm_Options_Traffic` at `rect`: the tiles of the local store only, the routes and the
+    /// `gm_Options_Traffic` at `rect`: the tiles of `tiles_source`, the routes and the
     /// area as a magenta 3 pt rectangle (:46-55), fitted to the area ±1° whenever its size
     /// changes (:57, :80-83).
     fn map(&mut self, ui: &mut egui::Ui, rect: Rect) {
@@ -299,12 +299,14 @@ impl TrafficDlg {
             self.fitted = Some(rect.size());
         }
         if self.tiles.is_none() {
-            self.tiles = self
-                .store
-                .as_ref()
-                .map(|st| tiles::cached_tile_layer(&self.provider, st.clone(), ui.ctx()));
+            self.tiles = self.tiles_source.layer(&self.provider, ui.ctx());
         }
-        tiles::record_map_probe(ui.ctx(), "gm_Options_Traffic", &self.provider, true);
+        tiles::record_map_probe(
+            ui.ctx(),
+            "gm_Options_Traffic",
+            &self.provider,
+            self.tiles_source.is_cache_only(),
+        );
         let Self {
             memory,
             tiles,
@@ -349,7 +351,8 @@ impl TrafficDlg {
 }
 
 /// Show All Traffic (MapDlg.cs:6688-6692): the dialog for the whole loaded history. Its map
-/// takes the dialog tile provider at open and the app's tile store.
+/// takes the dialog tile provider at open and the dialog map tiles
+/// ([`AppState::dialog_map_tiles`]).
 pub fn open(state: &mut AppState) {
     let Some(h) = &state.history else { return };
     let positions = &h.data.positions;
@@ -364,7 +367,7 @@ pub fn open(state: &mut AppState) {
         to,
         state.settings.area,
         provider,
-        state.map_store.clone(),
+        state.dialog_map_tiles(),
     );
     dlg.instance = state.analysis_ui.next_instance();
     dlg.status = START.into();

@@ -721,6 +721,39 @@ fn coverage_map_is_cache_only() {
     );
 }
 
+/// Before Finish the wizard's maps stay cache-only even while the main map may download
+/// (`AppState::tile_dir` set): network stays off until the wizard is finished (D-046).
+#[test]
+fn wizard_maps_stay_cache_only_while_the_main_map_downloads() {
+    use gui_ref::shell::{shell, tile_server};
+    for (page, name) in [
+        (WizardPage::Coverage, "gm_Coverage"),
+        (WizardPage::Globe, "gm_GLOBE"),
+        (WizardPage::User, "gm_Callsign"),
+    ] {
+        let server = tile_server();
+        let s = Settings {
+            elevation_enabled: all_models(),
+            ..Settings::default()
+        };
+        let mut sh = shell(s.clone(), egui::vec2(1366.0, 768.0));
+        sh.state().tile_dir = Some(airscout::tiles::tiles_cache_dir(sh.data_dir.path()));
+        sh.state().tile_provider_override = Some(server.provider());
+        let mut w = WizardState::new(&s);
+        w.page = page;
+        sh.state().wizard = Some(w);
+        sh.settle();
+        let probes = airscout::tiles::take_map_probes(&sh.harness.ctx);
+        let own: Vec<_> = probes.iter().filter(|p| p.name == name).collect();
+        assert!(
+            !own.is_empty() && own.iter().all(|p| p.cached_only),
+            "{name}: {probes:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert_eq!(server.hits(), 0, "{name} opened a socket");
+    }
+}
+
 /// The control the focused node is: one of the four `ud_*` boxes (by its caption) or
 /// `gm_Coverage` (by its rect `map`); `None` for anything else.
 fn focused_coverage_control(h: &Harness<'static, Wiz>, map: egui::Rect) -> Option<&'static str> {
@@ -3076,17 +3109,22 @@ fn identifiers(src: &str) -> Vec<&str> {
         .collect()
 }
 
-/// No wizard map can get an online tile layer: the wizard's map code, the shared station map and
-/// the two reused map constructors never name the online-capable layer or its HTTP options, and
-/// the three map construction sites build their layer with `cached_tile_layer` (plan Decision 2,
-/// D-046). `gm_Callsign` is the shared `StationMap`: the wizard page names it and builds no layer
-/// itself.
+/// No wizard map can get an online tile layer: the wizard's map code never names the online
+/// layer, its HTTP options or the switch that lets the dialog maps download like the main map
+/// (`MapTiles::like_main_map`, `AppState::dialog_map_tiles`, `tile_dir`), and the wizard hands
+/// its maps `MapTiles::cache_only` (D-046). The three shared map types build their layer only
+/// through the caller's `MapTiles` and never name the online layer themselves. `gm_Callsign` is
+/// the shared `StationMap`: the wizard page names it and builds no layer itself.
 #[test]
 fn wizard_maps_build_no_online_layer() {
-    const SOURCES: [(&str, &str); 7] = [
+    const WIZARD: [(&str, &str); 5] = [
         (
             "wizard/mod.rs",
             include_str!("../src/ui/dialogs/wizard/mod.rs"),
+        ),
+        (
+            "wizard/pages.rs",
+            include_str!("../src/ui/dialogs/wizard/pages.rs"),
         ),
         (
             "wizard/coverage.rs",
@@ -3100,6 +3138,10 @@ fn wizard_maps_build_no_online_layer() {
             "wizard/user.rs",
             include_str!("../src/ui/dialogs/wizard/user.rs"),
         ),
+    ];
+    // `gm_Callsign` (the `StationMap`), `gm_Coverage` (the `AreaPreview`) and `gm_<M>` (the
+    // `CoverageView`).
+    const SHARED: [(&str, &str); 3] = [
         (
             "ui/station_map.rs",
             include_str!("../src/ui/station_map.rs"),
@@ -3113,31 +3155,35 @@ fn wizard_maps_build_no_online_layer() {
             include_str!("../src/ui/options/coverage.rs"),
         ),
     ];
-    const FORBIDDEN: [&str; 4] = ["tile_layer", "http_options", "HttpOptions", "HttpTiles"];
-    for (file, src) in SOURCES {
+    const FORBIDDEN: [&str; 6] = [
+        "tile_layer",
+        "cached_tile_layer",
+        "http_options",
+        "HttpOptions",
+        "HttpTiles",
+        "HttpSource",
+    ];
+    for (file, src) in WIZARD.iter().chain(SHARED.iter()) {
         let ids = identifiers(src);
         for bad in FORBIDDEN {
             assert!(!ids.contains(&bad), "{file} names `{bad}`");
         }
     }
-    // `gm_Callsign` (the `StationMap`), `gm_Coverage` (the `AreaPreview`) and `gm_<M>` (the
-    // `CoverageView`).
-    const BUILDERS: [&str; 3] = [
-        "ui/station_map.rs",
-        "options/general.rs",
-        "options/coverage.rs",
-    ];
-    for (file, src) in SOURCES {
-        if BUILDERS.contains(&file) {
-            assert!(
-                identifiers(src).contains(&"cached_tile_layer"),
-                "{file} does not build its map with `cached_tile_layer`"
-            );
+    for (file, src) in WIZARD {
+        let ids = identifiers(src);
+        for bad in ["like_main_map", "dialog_map_tiles", "tile_dir"] {
+            assert!(!ids.contains(&bad), "{file} names `{bad}`");
         }
+    }
+    for (file, src) in SHARED {
+        assert!(
+            identifiers(src).contains(&"MapTiles"),
+            "{file} does not build its map from the caller's `MapTiles`"
+        );
     }
     let user = identifiers(include_str!("../src/ui/dialogs/wizard/user.rs"));
     assert!(
-        !user.contains(&"cached_tile_layer"),
+        !user.contains(&"layer"),
         "wizard/user.rs builds a map layer itself"
     );
     // On code, not on the doc comments: the page draws `gm_Callsign` through the wizard's
@@ -3155,6 +3201,11 @@ fn wizard_maps_build_no_online_layer() {
     assert!(
         code(include_str!("../src/ui/dialogs/wizard/mod.rs")).contains("user_map: StationMap,"),
         "the wizard's `user_map` is not a `StationMap`"
+    );
+    assert!(
+        code(include_str!("../src/ui/dialogs/wizard/pages.rs"))
+            .contains("MapTiles::cache_only(store.cloned())"),
+        "the wizard pages do not draw their maps cache-only"
     );
 }
 

@@ -1,7 +1,7 @@
 //! `wp_UserDetails`: the call sign, locator and position of My station and the `gm_Callsign`
 //! map with the locator square and the needle (`FirstRunWizard.cs:1127-1394`). The map is the
-//! shared [`StationMap`](crate::ui::station_map::StationMap), which draws only locally cached
-//! tiles (plan Decision 2, D-046).
+//! shared [`StationMap`](crate::ui::station_map::StationMap), which in the wizard draws only
+//! locally cached tiles (plan Decision 2, D-046).
 //!
 //! The fields edit the wizard draft through [`WizardState`]'s user methods, which run the C#
 //! `ValidateMyDetails` after each edit; a call that passes the check asks the app for its stored
@@ -9,7 +9,7 @@
 //! lookup ([`WizardState::take_qrz_request`]); nothing else starts it.
 
 use super::WizardState;
-use crate::tiles;
+use crate::tiles::{self, MapTiles};
 use crate::ui::control::FLORAL_WHITE;
 use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::trace::{self, Kind};
@@ -18,10 +18,8 @@ use crate::ui::options::stations::{loc_is_valid, station_coordinate, station_tex
 use crate::ui::options::{fitted_label, fitted_wrapped_label};
 use as_geo::latlon::GPoint;
 use as_geo::maidenhead::{self, PositionInRectangle};
-use as_maps::TileStore;
 use as_stations::callsign;
 use eframe::egui::{self, Color32, Rect, TextEdit, Ui};
-use std::sync::Arc;
 
 /// `label19` (`FirstRunWizard.resx`, `\r\n` normalised).
 const INTRO: &str = "Update your user details here. Exact lat/long values are essential for calculation of the radio horizon.\nStart with entering a valid callsign into the callsign box.\nUse the lat/lon textboxes for numeric input or enter a valid Maidenhead Locator.\nDrag the needle on the map for exact location. Use mouse wheel to zoom in and out.";
@@ -72,13 +70,8 @@ fn apply_recentre(st: &mut WizardState) {
 /// Draw the page in `page`, in Designer TabIndex order: `gm_Callsign` (0), `tb_Callsign` (1),
 /// `tb_Latitude` (2), `tb_Longitude` (3), `tb_Locator` (4), `btn_QRZ` (17), then `btn_Zoom_In`
 /// (24), `btn_Zoom_Out` (25) and `tb_Zoom` (26); the labels before the fields they caption.
-/// `store` is the local tile store of the map.
-pub(super) fn show(
-    ui: &mut Ui,
-    page: Rect,
-    st: &mut WizardState,
-    store: Option<&Arc<TileStore>>,
-) -> UserAction {
+/// `store` gives the tiles of the map (always cache-only in the wizard, D-046).
+pub(super) fn show(ui: &mut Ui, page: Rect, st: &mut WizardState, store: &MapTiles) -> UserAction {
     apply_recentre(st);
 
     // `gm_Callsign`: the needle drag's start, tooltip and stop are kept by the map.

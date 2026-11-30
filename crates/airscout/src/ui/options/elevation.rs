@@ -5,13 +5,12 @@
 
 use super::coverage::{CoverageAction, CoverageView};
 use super::fields::{fitted_checkbox, small_label};
+use crate::tiles::MapTiles;
 use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::widgets;
 use as_elevation::ElevationModel;
-use as_maps::TileStore;
 use as_settings::{ElevationEnabled, Settings};
 use eframe::egui::Ui;
-use std::sync::Arc;
 
 /// A button of the tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,14 +179,14 @@ fn model_flag(e: &mut ElevationEnabled, model: ElevationModel) -> &mut bool {
     }
 }
 
-/// The page of `model` with its coverage map `view` (tiles from `store` only); the button
-/// that was clicked.
+/// The page of `model` with its coverage map `view` (tiles from `source`); the button that was
+/// clicked.
 pub fn show(
     ui: &mut Ui,
     s: &mut Settings,
     model: ElevationModel,
     view: &mut CoverageView,
-    store: Option<&Arc<TileStore>>,
+    source: &MapTiles,
 ) -> Option<ElevationAction> {
     let body = ui.max_rect();
     let p = page(model);
@@ -252,7 +251,7 @@ pub fn show(
             ui,
             map,
             s,
-            store,
+            source,
             &format!("gm_Options_{name}"),
             &format!("btn_Options_{name}_ShowCoverage"),
         )

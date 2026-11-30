@@ -65,6 +65,8 @@ impl AirScoutApp {
             state.status = n;
         }
         state.settings_path = Some(settings_path.clone());
+        // The main map, the Spectrum map and the dialog maps download tiles exactly while
+        // `tile_dir` is set.
         state.tile_dir = Some(crate::tiles::tiles_cache_dir(data_dir));
         state.data_dir = Some(data_dir.to_path_buf());
         // Without the store the map loads every tile over HTTP, as before.
@@ -77,9 +79,10 @@ impl AirScoutApp {
                 format!("{}; {msg}", state.status)
             };
         }
+        let maps = crate::ui::Maps::new(state.tile_dir.as_deref());
         Self {
             state,
-            maps: crate::ui::Maps::new(data_dir),
+            maps,
             rx,
             map_capture: None,
         }

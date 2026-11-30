@@ -12,7 +12,7 @@
 
 use crate::app::ElevationRequests;
 use crate::horizon_service::HorizonRequest;
-use crate::tiles::{self, TileProvider};
+use crate::tiles::{self, MapTiles, TileProvider};
 use crate::ui::forms::dialog::DesignerDialog;
 use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::trace::{self, Kind};
@@ -21,7 +21,6 @@ use crate::ui::options::fields::read_only_text;
 use crate::ui::station_map::StationMap;
 use as_elevation::ElevationModel;
 use as_geo::latlon::{self, GPoint};
-use as_maps::TileStore;
 use as_propagation::{HorizonPoint, PropagationHorizon};
 use as_settings::{ElevationEnabled, Settings};
 use eframe::egui::{
@@ -30,7 +29,6 @@ use eframe::egui::{
 };
 use egui_plot::{Line, Plot, PlotPoint, PlotPoints, Text};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::Instant;
 use walkers::lon_lat;
 
@@ -281,7 +279,7 @@ pub struct HorizonDlg {
     started: Option<Instant>,
     map: StationMap,
     provider: TileProvider,
-    store: Option<Arc<TileStore>>,
+    tiles: MapTiles,
     /// New horizon points arrived: the map fits them on its next draw (`SetZoomToFitRect`).
     fit: bool,
     tip: Option<Tip>,
@@ -339,7 +337,7 @@ impl HorizonDlg {
             started: None,
             map,
             provider: tiles::provider_by_name(&gui.map_provider, &gui.thunderforest_api_key),
-            store: None,
+            tiles: MapTiles::default(),
             fit: false,
             tip: None,
         }
@@ -351,9 +349,10 @@ impl HorizonDlg {
         self
     }
 
-    /// The local tile store the map reads; `None` shows no tiles.
-    pub fn with_map_store(mut self, store: Option<Arc<TileStore>>) -> Self {
-        self.store = store;
+    /// The tiles of the map: the local store first, and over HTTP like the main map unless
+    /// `tiles` is cache-only (the default; without a store the map is then blank).
+    pub fn with_map_tiles(mut self, tiles: MapTiles) -> Self {
+        self.tiles = tiles;
         self
     }
 
@@ -728,8 +727,8 @@ impl HorizonDlg {
         );
     }
 
-    /// `gm_Horizon` at `rect`: the cache-only map with the station marker and the horizon
-    /// route; a press shows the tooltip of the point under the pointer.
+    /// `gm_Horizon` at `rect`: the map (tiles as [`Self::with_map_tiles`]) with the station
+    /// marker and the horizon route; a press shows the tooltip of the point under the pointer.
     fn draw_map(&mut self, ui: &mut Ui, rect: Rect) {
         let route = self.route();
         if std::mem::take(&mut self.fit) {
@@ -743,7 +742,7 @@ impl HorizonDlg {
         let Self {
             map,
             provider,
-            store,
+            tiles,
             call,
             ..
         } = self;
@@ -753,7 +752,7 @@ impl HorizonDlg {
             "gm_Horizon",
             rect,
             provider,
-            store.as_ref(),
+            tiles,
             call,
             1.0,
             |ui, projector| {

@@ -37,7 +37,6 @@ use crate::ui::forms::widgets::{self, tab_control_deferred};
 use crate::web_service::WebState;
 use as_elevation::ElevationModel;
 use as_geo::latlon::GRect;
-use as_maps::TileStore;
 use as_settings::Settings;
 use as_stations::{Location, Qrv};
 pub use cat::omnirig_rig_text;
@@ -56,7 +55,6 @@ pub use fields::{validate, validate_area};
 pub(crate) use general::AreaPreview;
 use stations::{StationAction, StationsState, Who};
 use std::path::PathBuf;
-use std::sync::Arc;
 
 /// What the user did with the dialog. Short-lived, so the size gap of the variants is harmless.
 #[allow(clippy::large_enum_variant)]
@@ -250,8 +248,10 @@ pub struct OptionsDlg {
     pub stations: StationsState,
     /// The station map, while it is open.
     map_dlg: Option<(Who, MapStationDlg)>,
-    /// Tile store the station map and the coverage view read first.
-    map_store: Option<Arc<TileStore>>,
+    /// The tiles of the General, model-page and station maps: the store first, and over HTTP
+    /// like the main map while it may download
+    /// ([`AppState::dialog_map_tiles`](crate::app::AppState::dialog_map_tiles)).
+    map_tiles: crate::tiles::MapTiles,
     /// The tile provider of the station map, given when Options opens
     /// ([`AppState::dialog_tile_provider`](crate::app::AppState::dialog_tile_provider)).
     tile_provider: Option<crate::tiles::TileProvider>,
@@ -340,7 +340,7 @@ impl OptionsDlg {
             map_provider_dlg: false,
             stations: StationsState::new(settings),
             map_dlg: None,
-            map_store: None,
+            map_tiles: crate::tiles::MapTiles::default(),
             tile_provider: None,
             request: None,
             disclaimer_dlg: None,
@@ -466,9 +466,9 @@ impl OptionsDlg {
             .validate_station_edits(&self.draft, self.tab == OptionsTab::Stations)
     }
 
-    /// Tile store for the station map and the coverage view.
-    pub fn with_map_store(mut self, store: Option<Arc<TileStore>>) -> Self {
-        self.map_store = store;
+    /// The tiles of the General, model-page and station maps (cache-only by default).
+    pub fn with_map_tiles(mut self, tiles: crate::tiles::MapTiles) -> Self {
+        self.map_tiles = tiles;
         self
     }
 
@@ -920,7 +920,7 @@ impl OptionsDlg {
                             maint_running,
                             web_state,
                             preview,
-                            map_store,
+                            map_tiles,
                             feed_file_status,
                             coverage,
                             coverage_status,
@@ -957,7 +957,7 @@ impl OptionsDlg {
                                     let page = OptionsTab::ALL[idx].0;
                                     match page {
                                         OptionsTab::General => {
-                                            general::show(ui, d, preview, map_store.as_ref())
+                                            general::show(ui, d, preview, map_tiles)
                                         }
                                         OptionsTab::Database => {
                                             database_action = database::show(
@@ -991,7 +991,7 @@ impl OptionsDlg {
                                                 d,
                                                 model,
                                                 &mut *coverage,
-                                                map_store.as_ref(),
+                                                map_tiles,
                                             )
                                         }
                                         OptionsTab::Path => {
@@ -1330,7 +1330,7 @@ impl OptionsDlg {
             Who::My => (&d.my_call, d.my_lat, d.my_lon),
             Who::Dx => (&d.dx_call, d.dx_lat, d.dx_lon),
         };
-        let mut dlg = MapStationDlg::new(call, lat, lon, d).with_map_store(self.map_store.clone());
+        let mut dlg = MapStationDlg::new(call, lat, lon, d).with_map_tiles(self.map_tiles.clone());
         if let Some(p) = &self.tile_provider {
             dlg = dlg.with_tile_provider(p.clone());
         }

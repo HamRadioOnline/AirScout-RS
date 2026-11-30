@@ -1,5 +1,6 @@
-//! `TrafficDlg` on the shared Designer frame with its anchored layout and a cache-only map
-//! (Phase 5 Task 20, Decisions 10 and 11).
+//! `TrafficDlg` on the shared Designer frame with its anchored layout and a map that loads
+//! tiles like the main map, cache-only while the main map may not download (Phase 5 Task 20,
+//! Decisions 10 and 11, owner 2026-11-30).
 //!
 //! The layout cases draw the dialog alone ([`observe_traffic_dlg`]); the behaviour cases open it
 //! through its Analysis tab opener in the app shell with `CountingServices`, and answer its job
@@ -206,7 +207,13 @@ fn traffic_dlg() -> TrafficDlg {
     let s = Settings::default();
     let provider =
         airscout::tiles::provider_by_name(&s.gui.map_provider, &s.gui.thunderforest_api_key);
-    let mut d = TrafficDlg::new(t0(), t0() + Duration::hours(1), s.area, provider, None);
+    let mut d = TrafficDlg::new(
+        t0(),
+        t0() + Duration::hours(1),
+        s.area,
+        provider,
+        Default::default(),
+    );
     d.status = START.into();
     d
 }
@@ -352,8 +359,8 @@ fn run_for(sh: &mut Shell, secs: f32) {
     }
 }
 
-/// Decision 10: the map draws only from the tile store; with the cache cold it stays blank and
-/// opens no socket, also while it is panned.
+/// While the main map may not download (no `tile_dir`) the map draws only from the tile store;
+/// with the cache cold it stays blank and opens no socket, also while it is panned.
 #[test]
 fn traffic_map_opens_no_socket() {
     let server = tile_server();

@@ -6,13 +6,12 @@
 //! (`super::WizardState::show_coverage`).
 
 use super::WizardState;
+use crate::tiles::MapTiles;
 use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::widgets;
 use crate::ui::options::{fitted_checkbox, fitted_label, CoverageAction};
 use as_elevation::ElevationModel;
-use as_maps::TileStore;
 use eframe::egui::{Rect, Ui};
-use std::sync::Arc;
 
 /// `cb_<M>_EnableCache` (`FirstRunWizard.Designer.cs:498-790`).
 const KEEP_TILES: &str = "Keep downloaded elevation tiles in cache";
@@ -104,14 +103,14 @@ pub(super) fn per_tile(model: ElevationModel) -> u64 {
 }
 
 /// Draw the page of `model` in `page` in Designer TabIndex order: `gm_<M>` (with the
-/// Rust-only button after it), then `cb_<M>_EnableCache`, then the labels. `store` is the
-/// local tile store of the map (cache-only layer, Decision 2). The click on "Show coverage".
+/// Rust-only button after it), then `cb_<M>_EnableCache`, then the labels. `store` gives the
+/// tiles of the map (always cache-only in the wizard, D-046). The click on "Show coverage".
 pub(super) fn show(
     ui: &mut Ui,
     page: Rect,
     model: ElevationModel,
     st: &mut WizardState,
-    store: Option<&Arc<TileStore>>,
+    store: &MapTiles,
 ) -> Option<CoverageAction> {
     let l = layout(model);
     let m = model.dir_name();

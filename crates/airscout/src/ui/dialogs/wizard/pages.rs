@@ -4,6 +4,7 @@
 //! details page through [`super::user`] and the plane feeds page through [`super::feeds`].
 
 use super::{coverage, feeds, models, terms_text, user, WizardPage, WizardState};
+use crate::tiles::MapTiles;
 use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::trace::{self, Kind};
 use crate::ui::forms::widgets;
@@ -45,8 +46,12 @@ pub(super) fn size(page: WizardPage) -> [i32; 2] {
     }
 }
 
-/// Draw the current page of `st` in `page`; `store` is the local tile store of the maps.
+/// Draw the current page of `st` in `page`; `store` is the local tile store of the maps. Before
+/// Finish the network stays off, so every wizard map is cache-only (D-046), also while the main
+/// map would download.
 pub(super) fn show(ui: &mut Ui, st: &mut WizardState, page: Rect, store: Option<&Arc<TileStore>>) {
+    let source = MapTiles::cache_only(store.cloned());
+    let store = &source;
     match st.page {
         WizardPage::Terms => terms_page(ui, st, page),
         WizardPage::Coverage => coverage::show(ui, page, st, store),

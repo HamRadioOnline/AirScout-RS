@@ -1,19 +1,19 @@
 //! The station map of the wizard's `gm_Callsign` (`FirstRunWizard.cs:1127-1394`), shared with
-//! the dialogs that place a station on a map: the camera, the cache-only basemap, the locator
-//! square, the needle and its drag, the whole-step zoom and the scale bars. The map draws only
-//! locally cached tiles (plan Decision 2, D-046); it opens no socket.
+//! the dialogs that place a station on a map: the camera, the basemap, the locator square, the
+//! needle and its drag, the whole-step zoom and the scale bars. The basemap comes from the
+//! caller's [`MapTiles`]: in the dialogs the main map's store-first + HTTP layer while the main
+//! map may download (owner 2026-11-30), else and in the first-run wizard only the locally cached
+//! tiles (D-046), opening no socket.
 
-use crate::tiles::{self, TileProvider};
+use crate::tiles::{self, MapTiles, TileProvider};
 use crate::ui::forms::trace;
 use crate::ui::forms::widgets;
 use as_geo::latlon::GPoint;
-use as_maps::TileStore;
 use as_stations::callsign;
 use eframe::egui::{
     self, Color32, DragPanButtons, FontId, MouseWheelUnit, PointerButton, Pos2, Rect, Sense, Shape,
     Stroke, Ui, Vec2, ViewportCommand,
 };
-use std::sync::Arc;
 use walkers::{lon_lat, Map, MapMemory, Projector, StyledSources};
 
 /// The needle's hover text without a valid call (`gm_Callsign_MouseMove`,
@@ -43,7 +43,7 @@ const NEEDLE_RED: Color32 = Color32::from_rgb(220, 40, 40);
 const NEEDLE_HEAD_R: f32 = 6.0;
 const NEEDLE_STEM: f32 = 14.0;
 
-/// A station map: the camera, the cache-only basemap and the needle drag.
+/// A station map: the camera, the basemap and the needle drag.
 pub(crate) struct StationMap {
     memory: MapMemory,
     tiles: Option<StyledSources>,
@@ -117,7 +117,7 @@ impl StationMap {
         self.dragging = false;
     }
 
-    /// Whether a basemap layer exists (only with a local tile store).
+    /// Whether a basemap layer exists (with a local tile store or the HTTP source).
     pub(crate) fn has_tile_layer(&self) -> bool {
         self.tiles.is_some()
     }
@@ -217,20 +217,16 @@ impl StationMap {
         }
     }
 
-    /// The layer of `provider` over the local tile store; nothing is downloaded.
-    fn ensure_tiles(
-        &mut self,
-        ctx: &egui::Context,
-        provider: &TileProvider,
-        store: Option<&Arc<TileStore>>,
-    ) {
+    /// The layer of `provider` from `source`: the local tile store, and over HTTP like the main
+    /// map unless `source` is cache-only.
+    fn ensure_tiles(&mut self, ctx: &egui::Context, provider: &TileProvider, source: &MapTiles) {
         if self.tiles.is_none() || self.provider.as_ref() != Some(provider) {
-            self.tiles = store.map(|st| tiles::cached_tile_layer(provider, st.clone(), ctx));
+            self.tiles = source.layer(provider, ctx);
             self.provider = Some(provider.clone());
         }
     }
 
-    /// The map `name` at `rect`: the cached basemap of `provider` over `store` at `opacity`,
+    /// The map `name` at `rect`: the basemap of `provider` from `source` at `opacity`,
     /// the locator square, the needle and the scale info. A left-button drag that starts on the
     /// needle moves it only with a valid `call` and sets its tooltip; meanwhile the map does not
     /// pan. The plain wheel zooms in whole steps within `0..=20` around the point under the
@@ -244,11 +240,11 @@ impl StationMap {
         name: &str,
         rect: Rect,
         provider: &TileProvider,
-        store: Option<&Arc<TileStore>>,
+        source: &MapTiles,
         call: &str,
         opacity: f32,
     ) -> NeedleDrag {
-        self.show_with(ui, name, rect, provider, store, call, opacity, |_, _| {})
+        self.show_with(ui, name, rect, provider, source, call, opacity, |_, _| {})
     }
 
     /// [`Self::show`] with an `overlay` painted over the needle, before the scale info, with the
@@ -261,7 +257,7 @@ impl StationMap {
         name: &str,
         rect: Rect,
         provider: &TileProvider,
-        store: Option<&Arc<TileStore>>,
+        source: &MapTiles,
         call: &str,
         opacity: f32,
         overlay: impl FnOnce(&Ui, &Projector<'_>),
@@ -271,7 +267,7 @@ impl StationMap {
             name,
             rect,
             provider,
-            store,
+            source,
             call,
             opacity,
             |_, _| {},
@@ -289,14 +285,14 @@ impl StationMap {
         name: &str,
         rect: Rect,
         provider: &TileProvider,
-        store: Option<&Arc<TileStore>>,
+        source: &MapTiles,
         call: &str,
         opacity: f32,
         underlay: impl FnOnce(&Ui, &Projector<'_>),
         overlay: impl FnOnce(&Ui, &Projector<'_>),
     ) -> NeedleDrag {
-        self.ensure_tiles(ui.ctx(), provider, store);
-        tiles::record_map_probe(ui.ctx(), name, provider, true);
+        self.ensure_tiles(ui.ctx(), provider, source);
+        tiles::record_map_probe(ui.ctx(), name, provider, source.is_cache_only());
         let drag = self.draw(ui, name, rect, call, opacity, underlay, overlay);
         if drag.started {
             self.dragging = true;

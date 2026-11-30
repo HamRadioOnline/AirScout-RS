@@ -771,8 +771,8 @@ fn enter_is_ok_with_the_typed_locator() {
     );
 }
 
-/// The dialog draws `gm_Callsign` with the shared, cache-only `StationMap` and never names the
-/// online-capable layer (Decision 10).
+/// The dialog draws `gm_Callsign` with the shared `StationMap` and never builds a layer itself:
+/// the layer comes from `MapTiles` (online like the main map, else cache-only; owner 2026-11-30).
 #[test]
 fn station_map_builds_no_online_layer() {
     let code: String = include_str!("../src/ui/dialogs/map_station.rs")

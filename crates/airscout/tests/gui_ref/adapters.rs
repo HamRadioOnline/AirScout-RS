@@ -456,7 +456,7 @@ pub fn observe_traffic_dlg_with(
         &settings.gui.map_provider,
         &settings.gui.thunderforest_api_key,
     );
-    let mut dlg = TrafficDlg::new(from, to, settings.area, provider, None);
+    let mut dlg = TrafficDlg::new(from, to, settings.area, provider, Default::default());
     dlg.status = traffic::START.into();
     setup(&mut dlg);
     let mut h = super::dialog::dialog_harness(dlg, size, ppp, |ctx, dlg| {

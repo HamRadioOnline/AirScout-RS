@@ -1,25 +1,24 @@
 //! General tab: the area of interest, laid out as the Designer does it — the four
 //! `tb_Coverage_*` bounds inside `groupBox25` ("Covered Area") and the
 //! `gm_Options_Coverage` map that draws them as a magenta rectangle over the
-//! locally cached tiles of the active provider (Decision 2).
+//! tiles of the active provider: the local store first, then over HTTP like the main map while
+//! it may download (owner 2026-11-30), else the cached tiles only.
 
 use super::coverage::area_rect;
 use super::fields::{covered_area, covered_area_inclusive};
-use crate::tiles::{self, TileProvider};
+use crate::tiles::{self, MapTiles, TileProvider};
 use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::trace::{self, Kind};
 use crate::ui::forms::widgets;
 use crate::ui::map_geom::fit_view;
 use as_geo::latlon::GRect;
-use as_maps::TileStore;
 use as_settings::Settings;
 use eframe::egui::{self, Rect, Ui};
 use std::ops::RangeInclusive;
-use std::sync::Arc;
 use walkers::{lon_lat, Map, MapMemory, StyledSources};
 
-/// The coverage map: a blank, navigable basemap drawn from the active provider's
-/// locally cached tiles, with the magenta area rectangle on top.
+/// The coverage map: a navigable basemap of the active provider (see [`MapTiles`]), with the
+/// magenta area rectangle on top.
 #[derive(Default)]
 pub(crate) struct AreaPreview {
     memory: MapMemory,
@@ -47,29 +46,34 @@ impl AreaPreview {
 
     /// Draw the map at its Designer rect (`gm_Options_Coverage`, `[9, 28]` ×
     /// `[476, 420]` within `groupBox25`); see [`Self::show_at`].
-    pub(super) fn show(&mut self, ui: &mut Ui, s: &Settings, store: Option<&Arc<TileStore>>) {
+    pub(super) fn show(&mut self, ui: &mut Ui, s: &Settings, source: &MapTiles) {
         let map_rect = designer_rect(ui.max_rect(), [9, 28], [476, 420]);
-        self.show_at(ui, "gm_Options_Coverage", map_rect, s, store);
+        self.show_at(ui, "gm_Options_Coverage", map_rect, s, source);
     }
 
     /// Draw the map as the control `name` at `map_rect` and refit the camera to the
     /// one-degree padded extent on entry and on valid bound changes. Invalid drafts draw no
-    /// rectangle; unchanged frames leave the camera alone. `store` is the local tile store;
-    /// without one the basemap stays blank. The layer is the cache-only one
-    /// ([`tiles::cached_tile_layer`]): nothing is downloaded.
+    /// rectangle; unchanged frames leave the camera alone. `source` gives the layer: the local
+    /// tile store first, then over HTTP like the main map unless it is cache-only (the
+    /// first-run wizard, or while the main map may not download); a cache-only map without a
+    /// store stays blank.
     pub(crate) fn show_at(
         &mut self,
         ui: &mut Ui,
         name: &str,
         map_rect: Rect,
         s: &Settings,
-        store: Option<&Arc<TileStore>>,
+        source: &MapTiles,
     ) {
-        let provider = tiles::provider_by_name(&s.gui.map_provider, &s.gui.thunderforest_api_key);
+        let provider = source.provider_or(tiles::provider_by_name(
+            &s.gui.map_provider,
+            &s.gui.thunderforest_api_key,
+        ));
         if self.tiles.is_none() || self.provider.as_ref() != Some(&provider) {
-            self.tiles = store.map(|st| tiles::cached_tile_layer(&provider, st.clone(), ui.ctx()));
-            self.provider = Some(provider);
+            self.tiles = source.layer(&provider, ui.ctx());
+            self.provider = Some(provider.clone());
         }
+        tiles::record_map_probe(ui.ctx(), name, &provider, source.is_cache_only());
 
         // Refit on entry (forced by `on_enter`) or when the (valid) bounds
         // actually changed; unchanged frames leave the camera alone.
@@ -122,7 +126,7 @@ impl AreaPreview {
         self.refit = true;
     }
 
-    /// Whether a basemap layer exists (only with a local tile store).
+    /// Whether a basemap layer exists (with a local tile store or the HTTP source).
     pub(crate) fn has_tile_layer(&self) -> bool {
         self.tiles.is_some()
     }
@@ -192,12 +196,7 @@ fn coverage_box(
     response.labelled_by(label.id);
 }
 
-pub fn show(
-    ui: &mut Ui,
-    s: &mut Settings,
-    preview: &mut AreaPreview,
-    store: Option<&Arc<TileStore>>,
-) {
+pub fn show(ui: &mut Ui, s: &mut Settings, preview: &mut AreaPreview, source: &MapTiles) {
     let body = ui.max_rect();
     let group = designer_rect(body, [6, 6], [659, 466]);
     widgets::group_box(ui, "groupBox25", "Covered Area", group, |ui| {
@@ -263,7 +262,7 @@ pub fn show(
             l_min_lon,
         );
 
-        preview.show(ui, s, store);
+        preview.show(ui, s, source);
     });
 }
 

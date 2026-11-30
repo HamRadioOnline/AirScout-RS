@@ -3,12 +3,11 @@
 //! Decision 2, D-046).
 
 use super::WizardState;
+use crate::tiles::MapTiles;
 use crate::ui::forms::geometry::designer_rect;
 use crate::ui::options::{fitted_label, fitted_wrapped_coloured_label, whole_number_on_commit};
-use as_maps::TileStore;
 use as_settings::Area;
 use eframe::egui::{Color32, Rect, Ui};
-use std::sync::Arc;
 
 /// `label17`.
 const INTRO: &str =
@@ -92,7 +91,7 @@ const BOXES: [(
 /// before the commands), as a `NumericUpDown` validates it, so the rule judges the typed
 /// number, never a partial one. The map is drawn before the edit is
 /// stored, so a stored edit asks for one more frame to redraw and refit it (`UpdateCoverage`).
-pub(super) fn show(ui: &mut Ui, page: Rect, st: &mut WizardState, store: Option<&Arc<TileStore>>) {
+pub(super) fn show(ui: &mut Ui, page: Rect, st: &mut WizardState, store: &MapTiles) {
     st.preview.show_at(
         ui,
         "gm_Coverage",

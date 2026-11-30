@@ -318,7 +318,11 @@ pub struct AppState {
     /// The data directory; `None` exports nowhere (tests).
     pub data_dir: Option<PathBuf>,
     horizon_seq: u64,
-    /// Tile cache directory of the station map in the Options dialog; `None` shows no tiles.
+    /// The HTTP disk cache of the map tiles, set by the app shell from the data directory. It
+    /// is the one switch for tile downloads: `Some` lets the main and Spectrum maps
+    /// ([`crate::ui::Maps::new`]) and, through [`Self::dialog_map_tiles`], the dialog maps fetch
+    /// missing tiles over HTTP; `None` (tests) downloads nothing and leaves the dialog maps
+    /// cache-only. The first-run wizard's maps are cache-only either way.
     pub tile_dir: Option<PathBuf>,
     /// The `as-maps` tile store (`<data>/maptiles.gmdb`) the map layers read first; `None`
     /// loads every tile over HTTP.
@@ -587,6 +591,13 @@ impl AppState {
                 &self.settings.gui.thunderforest_api_key,
             )
         })
+    }
+
+    /// The tiles of the dialog maps (Options, station, horizon and traffic maps; not the
+    /// wizard's): the store first, then over HTTP like the main map exactly while it may
+    /// download ([`Self::tile_dir`]), else cache-only (owner 2026-11-30).
+    pub fn dialog_map_tiles(&self) -> crate::tiles::MapTiles {
+        crate::tiles::MapTiles::like_main_map(self.map_store.clone(), self.tile_dir.clone())
     }
 
     /// Both locator fields and their station positions are valid.
