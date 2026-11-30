@@ -394,6 +394,25 @@ pub fn assert_overlay_group(trace: &[Entry]) {
 pub fn assert_info_window(trace: &[Entry]) {
     assert_subtree("OptionsDlg", "groupBox7", None, trace);
     assert_designer_rects("OptionsDlg", trace, &INFO_WINDOW_CONTROLS);
+    // `cb_Options_InfoWin_Speed` lies outside `groupBox7`'s Designer rect; it moves into
+    // the detailed-mode column, below Squint.
+    let speed = trace
+        .iter()
+        .find(|e| e.name == "cb_Options_InfoWin_Speed")
+        .expect("Plane Speed in trace");
+    assert_eq!(speed.text, "Plane Speed");
+    assert_eq!(speed.path.last().map(String::as_str), Some("groupBox33"));
+    let column = trace
+        .iter()
+        .find(|e| e.name == "groupBox33" && e.kind == Kind::Container)
+        .unwrap()
+        .rect;
+    assert_eq!(speed.rect.min - column.min, egui::vec2(11.0, 115.0));
+    assert!(
+        column.contains_rect(speed.rect),
+        "{:?} {column:?}",
+        speed.rect
+    );
 }
 
 /// The map and plane icon groups of the Map page match the Designer.

@@ -1349,25 +1349,6 @@ fn info_window_matches_designer() {
             let column = rect_of(&trace, column);
             assert_eq!(entry.rect.min.y - column.min.y, 136.0, "{name}");
         }
-        // `cb_Options_InfoWin_Speed` lies outside `groupBox7`'s Designer rect; it moves into
-        // the detailed-mode column, below Squint.
-        let speed = trace
-            .iter()
-            .find(|e| e.name == "cb_Options_InfoWin_Speed")
-            .expect("Plane Speed in trace");
-        assert_eq!(speed.text, "Plane Speed");
-        assert_eq!(speed.path.last().map(String::as_str), Some("groupBox33"));
-        let column = trace
-            .iter()
-            .find(|e| e.name == "groupBox33" && e.kind == Kind::Container)
-            .unwrap()
-            .rect;
-        assert_eq!(speed.rect.min - column.min, egui::vec2(11.0, 115.0));
-        assert!(
-            column.contains_rect(speed.rect),
-            "{:?} {column:?}",
-            speed.rect
-        );
         // The font row: the caption and the read-only field; no font picker (Decision 9).
         assert_eq!(rect_text(&trace, "label62"), "Font:");
         assert!(!trace.iter().any(|e| e.name == "btn_Options_SelectFont"));
