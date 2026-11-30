@@ -136,6 +136,11 @@ pub const TOOLTIP_BORDER: Pair = pair(Color32::BLACK, gray(110));
 pub const TOOLTIP_PLANE_BG: Pair = pair(rgba(255, 255, 255, 180), rgba(32, 32, 32, 230));
 /// The tooltip of a plane with potential 100.
 pub const TOOLTIP_ALARM_BG: Pair = pair(rgba(221, 160, 221, 150), rgba(79, 42, 79, 230));
+/// The tooltip of a plane with potential 75: its plane colour at alpha 150, as the C# draws it.
+/// Dark: the colour darkened to a third, nearly opaque.
+pub const TOOLTIP_RED_BG: Pair = pair(rgba(255, 0, 0, 150), rgba(85, 0, 0, 230));
+/// The tooltip of a plane with potential 50, as [`TOOLTIP_RED_BG`].
+pub const TOOLTIP_ORANGE_BG: Pair = pair(rgba(255, 140, 0, 150), rgba(85, 46, 0, 230));
 /// A permanent call label on the map; text and border as [`TOOLTIP_TEXT`], [`TOOLTIP_BORDER`].
 pub const LABEL_BG: Pair = pair(rgba(255, 255, 225, 230), rgba(44, 44, 34, 230));
 /// The map provider credit.
@@ -200,6 +205,8 @@ pub const ALL: &[(&str, Pair)] = &[
     ("TOOLTIP_BORDER", TOOLTIP_BORDER),
     ("TOOLTIP_PLANE_BG", TOOLTIP_PLANE_BG),
     ("TOOLTIP_ALARM_BG", TOOLTIP_ALARM_BG),
+    ("TOOLTIP_RED_BG", TOOLTIP_RED_BG),
+    ("TOOLTIP_ORANGE_BG", TOOLTIP_ORANGE_BG),
     ("LABEL_BG", LABEL_BG),
     ("CREDIT_BG", CREDIT_BG),
     ("CREDIT_TEXT", CREDIT_TEXT),
@@ -227,6 +234,8 @@ pub const TEXT_ON: &[(&str, Pair, Pair)] = &[
     ("tooltip", TOOLTIP_TEXT, TOOLTIP_BG),
     ("plane tooltip", TOOLTIP_TEXT, TOOLTIP_PLANE_BG),
     ("alarm tooltip", TOOLTIP_TEXT, TOOLTIP_ALARM_BG),
+    ("red tooltip", TOOLTIP_TEXT, TOOLTIP_RED_BG),
+    ("orange tooltip", TOOLTIP_TEXT, TOOLTIP_ORANGE_BG),
     ("label", TOOLTIP_TEXT, LABEL_BG),
     ("credit", CREDIT_TEXT, CREDIT_BG),
 ];
@@ -271,14 +280,13 @@ pub fn status_field(fg: [u8; 3], bg: [u8; 3]) -> (Pair, Pair) {
         .unwrap_or((pair(fg, fg), pair(bg, bg)))
 }
 
-/// The tooltip of a plane with potential 75 or 50, tinted with its plane colour `c`. Light:
-/// `c` at alpha 150, as the C# draws it. Dark: `c` darkened to a third, nearly opaque.
-pub fn tooltip_tint(c: Color32, dark: bool) -> Color32 {
-    if dark {
-        let third = |v: u8| v / 3;
-        Color32::from_rgba_unmultiplied(third(c.r()), third(c.g()), third(c.b()), 230)
-    } else {
-        Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 150)
+/// The tooltip background of a plane by its crossing potential.
+pub const fn plane_tooltip(potential: i32) -> Pair {
+    match potential {
+        100 => TOOLTIP_ALARM_BG,
+        75 => TOOLTIP_RED_BG,
+        50 => TOOLTIP_ORANGE_BG,
+        _ => TOOLTIP_PLANE_BG,
     }
 }
 
@@ -396,6 +404,14 @@ mod tests {
         (
             "TOOLTIP_ALARM_BG",
             Color32::from_rgba_unmultiplied_const(221, 160, 221, 150),
+        ),
+        (
+            "TOOLTIP_RED_BG",
+            Color32::from_rgba_unmultiplied_const(255, 0, 0, 150),
+        ),
+        (
+            "TOOLTIP_ORANGE_BG",
+            Color32::from_rgba_unmultiplied_const(255, 140, 0, 150),
         ),
         (
             "LABEL_BG",
@@ -533,14 +549,24 @@ mod tests {
         }
     }
 
+    /// The 75 and 50 tooltips keep their plane colour at alpha 150 in light mode, and every
+    /// plane tooltip is a text pair.
     #[test]
-    fn tooltip_tint_keeps_the_light_alpha() {
-        let c = Color32::from_rgb(255, 140, 0);
-        assert_eq!(
-            tooltip_tint(c, false),
-            Color32::from_rgba_unmultiplied(255, 140, 0, 150)
-        );
-        let dark = tooltip_tint(c, true);
-        assert!(contrast_ratio(TOOLTIP_TEXT.dark, dark) >= 4.5);
+    fn plane_tooltips_keep_the_plane_colour() {
+        use crate::style::{plane_color, rgb};
+        for p in [75, 50] {
+            let [r, g, b] = rgb(plane_color(p));
+            let light = Color32::from_rgba_unmultiplied(r, g, b, 150);
+            assert_eq!(plane_tooltip(p).light, light, "{p}");
+        }
+        for p in [100, 75, 50, 0] {
+            let bg = plane_tooltip(p);
+            assert!(
+                TEXT_ON
+                    .iter()
+                    .any(|(_, t, b)| *t == TOOLTIP_TEXT && *b == bg),
+                "{p} is not in TEXT_ON"
+            );
+        }
     }
 }

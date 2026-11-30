@@ -337,11 +337,7 @@ impl MapView {
                     let lines =
                         tooltip_lines(plane, &gui.info_win, my, Utc::now(), state.tooltip_track());
                     let dark = dark_mode(&frame.painter);
-                    let tooltip_fill = match plane.potential {
-                        100 => palette::TOOLTIP_ALARM_BG.get(dark),
-                        75 | 50 => palette::tooltip_tint(fill, dark),
-                        _ => palette::TOOLTIP_PLANE_BG.get(dark),
-                    };
+                    let tooltip_fill = palette::plane_tooltip(plane.potential).get(dark);
                     paint_tooltip(&frame.painter, rect, pos, &lines, tooltip_fill);
                 }
             }
