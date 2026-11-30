@@ -126,14 +126,27 @@ The six binaries are all inside the Flatpak; run a non-GUI tool with
 
 ### Windows
 
-The release ships a machine-scope MSI (plus a portable ZIP) for x64, arm64 and
-x86. The MSI registers an entry on `PATH` and a Start-menu shortcut. When the
-Certum secrets are configured, the EXEs inside the MSIs and the ZIPs are
-Certum-signed too. Stable releases whose Windows binaries were signed are also
-submitted to WinGet under the identifier `HamRadioOnline.AirScout-RS`:
+The release ships an MSI (plus a portable ZIP) for x64, arm64 and x86. The MSI
+installs for the current user by default, into
+`%LOCALAPPDATA%\Programs\AirScout-RS`, without administrator rights. Its
+**Advanced** button installs for all users instead, into a folder you choose
+under Program Files. A Start-menu shortcut, a desktop shortcut and an entry on
+`PATH` (the user's or the system's, matching the scope) are optional features,
+all selected by default. For a silent install, `ALLUSERS=1` installs for all
+users and `ADDLOCAL=AirScoutRS` leaves out the shortcuts and the `PATH` entry:
+
+```powershell
+msiexec /i AirScout-RS-<tag>-windows-x86_64.msi /qn ALLUSERS=1
+```
+
+When the Certum secrets are configured, the EXEs inside the MSIs and the ZIPs
+are Certum-signed too. Stable releases whose Windows binaries were signed are
+also submitted to WinGet under the identifier `HamRadioOnline.AirScout-RS`, with
+both scopes:
 
 ```powershell
 winget install HamRadioOnline.AirScout-RS
+winget install HamRadioOnline.AirScout-RS --scope machine
 ```
 
 The portable ZIP does not register itself: add the extracted directory to `PATH`

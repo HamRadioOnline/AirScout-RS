@@ -124,10 +124,13 @@ def render(tag, sums, output):
                 f"Invalid MSI product or upgrade code: {path.name}")
         product_codes.add(product)
         upgrade_codes.add(upgrade)
-        installers.append(f"""- Architecture: {arch}
+        # The MSI installs per user by default; ALLUSERS=1 installs per machine.
+        for scope, switches in (("user", ""), ("machine", "  InstallerSwitches:\n    Custom: ALLUSERS=1\n")):
+            installers.append(f"""- Architecture: {arch}
+  Scope: {scope}
   InstallerUrl: {REPOSITORY}/releases/download/{tag}/{path.name}
   InstallerSha256: {digest}
-  ProductCode: '{product}'
+{switches}  ProductCode: '{product}'
   AppsAndFeaturesEntries:
   - DisplayName: {APP}
     Publisher: {PUBLISHER}
@@ -140,7 +143,7 @@ def render(tag, sums, output):
     directory.mkdir(parents=True, exist_ok=True)
     for name, kind, body in (
         (NAMES[0], "version", "DefaultLocale: en-US\n"),
-        (NAMES[1], "installer", "InstallerType: msi\nScope: machine\nInstallers:\n" + "".join(installers)),
+        (NAMES[1], "installer", "InstallerType: msi\nInstallers:\n" + "".join(installers)),
         (NAMES[2], "defaultLocale", f"""PackageLocale: en-US
 Publisher: {PUBLISHER}
 PackageName: {APP}

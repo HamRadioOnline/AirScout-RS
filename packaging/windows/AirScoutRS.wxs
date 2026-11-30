@@ -1,28 +1,46 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="AirScout-RS" Manufacturer="HamRadioOnline" Scope="perMachine"
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <!-- perUserOrMachine installs for the current user by default (ALLUSERS=2,
+       MSIINSTALLPERUSER=1). The Advanced button lets the user install for all
+       users instead and choose the folder; ALLUSERS=1 does that silently. -->
+  <Package Name="AirScout-RS" Manufacturer="HamRadioOnline" Scope="perUserOrMachine"
            Version="$(var.ProductVersion)" ProductCode="$(var.ProductCode)"
            UpgradeCode="{5CEC7FA4-CCAD-467A-91D1-759E51F78ADD}">
     <MajorUpgrade AllowSameVersionUpgrades="yes"
                   DowngradeErrorMessage="A newer version of AirScout-RS is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
-    <!-- An advertised shortcut takes its icon from the Icon table, not from
-         the EXE; without one Windows shows a generic icon. -->
+    <!-- Shortcuts take their icon from the Icon table; without one Windows
+         shows a generic icon. -->
     <Icon Id="AirScoutRS.ico" SourceFile="$(var.IconFile)" />
     <Property Id="ARPPRODUCTICON" Value="AirScoutRS.ico" />
 
+    <ui:WixUI Id="WixUI_Advanced" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+    <Property Id="ApplicationFolderName" Value="AirScout-RS" />
+    <Property Id="WixAppFolder" Value="WixPerUserFolder" />
+
+    <!-- WixUI_Advanced defaults to %LOCALAPPDATA%\Apps and to the 32-bit
+         Program Files folder. Use %LOCALAPPDATA%\Programs and the Program
+         Files folder that matches the package architecture. -->
+<?if $(sys.BUILDARCH) = x86 ?>
+    <?define MachineProgramFiles = "ProgramFilesFolder" ?>
+<?else?>
+    <?define MachineProgramFiles = "ProgramFiles64Folder" ?>
+<?endif?>
+    <SetProperty Id="WixPerUserFolder" Value="[LocalAppDataFolder]Programs\[ApplicationFolderName]"
+                 Before="WixSetPerUserFolder" Sequence="both" />
+    <SetProperty Id="WixPerMachineFolder" Value="[$(var.MachineProgramFiles)][ApplicationFolderName]"
+                 After="SetWixPerUserFolder" Sequence="both" />
+
     <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="DesktopFolder" />
     <StandardDirectory Id="ProgramFiles6432Folder">
-      <Directory Id="INSTALLFOLDER" Name="AirScout-RS">
+      <Directory Id="APPLICATIONFOLDER" Name="AirScout-RS">
         <!-- WiX derives component GUIDs from their key file's install path. -->
         <Component Id="AirScout" Guid="*">
-          <File Id="AirScoutExe" Source="$(var.StageDir)\bin\airscout.exe" KeyPath="yes">
-            <Shortcut Id="AirScoutStartMenu" Directory="ProgramMenuFolder" Name="AirScout-RS"
-                      Advertise="yes" Icon="AirScoutRS.ico" WorkingDirectory="INSTALLFOLDER" />
-          </File>
-          <Environment Id="AirScoutPath" Name="PATH" Value="[INSTALLFOLDER]"
-                       Action="set" Part="last" System="yes" />
+          <File Id="AirScoutExe" Source="$(var.StageDir)\bin\airscout.exe" KeyPath="yes" />
         </Component>
         <Component Id="PlaneServer" Guid="*">
           <File Source="$(var.StageDir)\bin\airscout-planeserver.exe" KeyPath="yes" />
@@ -48,10 +66,38 @@
         <Component Id="Notice" Guid="*">
           <File Source="$(var.StageDir)\NOTICE" KeyPath="yes" />
         </Component>
+
+        <!-- Each optional part keeps an HKMU value as its key path: HKCU for a
+             per-user install, HKLM for a per-machine install. -->
+        <Component Id="StartMenuShortcut" Guid="{0B6E2F44-5A8C-4C1F-9E57-3B1F2D7A8C10}">
+          <Shortcut Id="AirScoutStartMenu" Directory="ProgramMenuFolder" Name="AirScout-RS"
+                    Target="[#AirScoutExe]" Icon="AirScoutRS.ico" WorkingDirectory="APPLICATIONFOLDER" />
+          <RegistryValue Root="HKMU" Key="Software\HamRadioOnline\AirScout-RS" Name="StartMenuShortcut"
+                         Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+        <Component Id="DesktopShortcut" Guid="{6D3C9A1E-2F47-4B8D-A5E0-8C7B1E3F9D42}">
+          <Shortcut Id="AirScoutDesktop" Directory="DesktopFolder" Name="AirScout-RS"
+                    Target="[#AirScoutExe]" Icon="AirScoutRS.ico" WorkingDirectory="APPLICATIONFOLDER" />
+          <RegistryValue Root="HKMU" Key="Software\HamRadioOnline\AirScout-RS" Name="DesktopShortcut"
+                         Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+        <Component Id="MachinePath" Guid="{9A4E7C2B-1D58-4F3A-B6C9-0E2D5F8A7B31}" Condition="ALLUSERS=1">
+          <Environment Id="AirScoutMachinePath" Name="PATH" Value="[APPLICATIONFOLDER]"
+                       Action="set" Part="last" System="yes" />
+          <RegistryValue Root="HKMU" Key="Software\HamRadioOnline\AirScout-RS" Name="Path"
+                         Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+        <Component Id="UserPath" Guid="{3F8B1D6A-7C24-4E9B-8A15-D2C6E0B4F973}" Condition="NOT ALLUSERS=1">
+          <Environment Id="AirScoutUserPath" Name="PATH" Value="[APPLICATIONFOLDER]"
+                       Action="set" Part="last" System="no" />
+          <RegistryValue Root="HKMU" Key="Software\HamRadioOnline\AirScout-RS" Name="Path"
+                         Type="integer" Value="1" KeyPath="yes" />
+        </Component>
       </Directory>
     </StandardDirectory>
 
-    <Feature Id="AirScoutRS">
+    <Feature Id="AirScoutRS" Title="AirScout-RS" Description="The programs and their documentation."
+             AllowAbsent="no">
       <ComponentRef Id="AirScout" />
       <ComponentRef Id="PlaneServer" />
       <ComponentRef Id="AirScoutCli" />
@@ -61,6 +107,16 @@
       <ComponentRef Id="Readme" />
       <ComponentRef Id="License" />
       <ComponentRef Id="Notice" />
+      <Feature Id="StartMenu" Title="Start Menu shortcut" Description="An AirScout-RS entry in the Start Menu.">
+        <ComponentRef Id="StartMenuShortcut" />
+      </Feature>
+      <Feature Id="Desktop" Title="Desktop shortcut" Description="An AirScout-RS icon on the desktop.">
+        <ComponentRef Id="DesktopShortcut" />
+      </Feature>
+      <Feature Id="PathEntry" Title="Add to PATH" Description="Run airscout and the command line tools from any terminal.">
+        <ComponentRef Id="MachinePath" />
+        <ComponentRef Id="UserPath" />
+      </Feature>
     </Feature>
   </Package>
 </Wix>

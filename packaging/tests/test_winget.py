@@ -67,14 +67,21 @@ class WingetTests(unittest.TestCase):
                 self.assertIn(f"PackageVersion: {VERSION}\n", source)
             installers = contents[f"{ID}.installer.yaml"]
             self.assertIn("InstallerType: msi\n", installers)
-            self.assertIn("Scope: machine\n", installers)
+            self.assertNotIn("\nScope:", installers)
             self.assertIn("DefaultLocale: en-US\n", contents[f"{ID}.yaml"])
             self.assertIn("Publisher: HamRadioOnline\n", contents[f"{ID}.locale.en-US.yaml"])
             blocks = installers.split("- Architecture: ")[1:]
-            self.assertEqual(len(blocks), len(ARCHES))
-            self.assertEqual({block.splitlines()[0] for block in blocks}, set(ARCHES))
+            self.assertEqual(len(blocks), 2 * len(ARCHES))
+            # The MSI installs per user by default; ALLUSERS=1 installs per machine.
+            scopes = {(block.splitlines()[0], block.splitlines()[1]) for block in blocks}
+            self.assertEqual(scopes, {(arch, f"  Scope: {scope}")
+                                      for arch in ARCHES for scope in ("user", "machine")})
             for block in blocks:
                 arch = block.splitlines()[0]
+                if "  Scope: machine\n" in block:
+                    self.assertIn("  InstallerSwitches:\n    Custom: ALLUSERS=1\n", block)
+                else:
+                    self.assertNotIn("InstallerSwitches", block)
                 asset = next(asset for asset in assets if asset["slug"] == ARCHES[arch])
                 self.assertIn(f"InstallerUrl: https://github.com/HamRadioOnline/AirScout-RS/"
                               f"releases/download/{TAG}/{asset['name']}\n", block)
@@ -82,8 +89,9 @@ class WingetTests(unittest.TestCase):
                 self.assertIn(f"ProductCode: '{PRODUCT[arch]}'\n", block)
                 self.assertIn(f"UpgradeCode: '{UPGRADE}'\n", block)
             if yaml:
-                self.assertEqual(set(entry["Architecture"] for entry in
-                                     yaml.safe_load(installers)["Installers"]), set(ARCHES))
+                self.assertEqual({(entry["Architecture"], entry["Scope"]) for entry in
+                                  yaml.safe_load(installers)["Installers"]},
+                                 {(arch, scope) for arch in ARCHES for scope in ("user", "machine")})
 
     def test_unverified_inputs_are_rejected(self):
         module = renderer()

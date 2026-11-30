@@ -189,6 +189,14 @@
       "source": "https://github.com/wixtoolset/wix/releases/download/v6.0.2/wix-cli-x64.msi"
     }
   },
+  "wix-ui": {
+    "windows-x86_64": {
+      "version": "6.0.2",
+      "url": "https://api.nuget.org/v3-flatcontainer/wixtoolset.ui.wixext/6.0.2/wixtoolset.ui.wixext.6.0.2.nupkg",
+      "sha256": "5a9b12517290ca6fe8ba4280845291e31964dd2a2dd671aacebd2faa10c04a95",
+      "source": "https://www.nuget.org/packages/WixToolset.UI.wixext/6.0.2"
+    }
+  },
   "ssign": {
     "linux-x86_64": {
       "version": "0.1.11",

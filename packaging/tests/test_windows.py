@@ -23,7 +23,8 @@ class WindowsTests(unittest.TestCase):
     def test_msi_contract(self):
         root = ET.parse(WINDOWS / "AirScoutRS.wxs")
         package = root.find("w:Package", WIX)
-        self.assertEqual(package.get("Scope"), "perMachine")
+        # Per user by default; the Advanced dialog or ALLUSERS=1 installs per machine.
+        self.assertEqual(package.get("Scope"), "perUserOrMachine")
         self.assertEqual(package.get("Manufacturer"), "HamRadioOnline")
         self.assertEqual([item.get("UpgradeCode") for item in root.iter()
                           if "UpgradeCode" in item.attrib],
@@ -31,32 +32,82 @@ class WindowsTests(unittest.TestCase):
         upgrade = package.find("w:MajorUpgrade", WIX)
         self.assertEqual(upgrade.get("AllowSameVersionUpgrades"), "yes")
         self.assertIn("newer", upgrade.get("DowngradeErrorMessage"))
+
+        ui = package.find("{http://wixtoolset.org/schemas/v4/wxs/ui}WixUI")
+        self.assertEqual(ui.get("Id"), "WixUI_Advanced")
+        self.assertEqual(package.find("w:WixVariable[@Id='WixUILicenseRtf']", WIX).get("Value"),
+                         "$(var.LicenseRtf)")
+        properties = {item.get("Id"): item.get("Value") for item in package.findall("w:Property", WIX)}
+        self.assertEqual(properties["ApplicationFolderName"], "AirScout-RS")
+        self.assertEqual(properties["WixAppFolder"], "WixPerUserFolder")
+        folders = {item.get("Id"): item.get("Value") for item in package.findall("w:SetProperty", WIX)}
+        self.assertEqual(folders["WixPerUserFolder"],
+                         "[LocalAppDataFolder]Programs\\[ApplicationFolderName]")
+        self.assertEqual(folders["WixPerMachineFolder"],
+                         "[$(var.MachineProgramFiles)][ApplicationFolderName]")
+        source = (WINDOWS / "AirScoutRS.wxs").read_text()
+        self.assertIn('<?if $(sys.BUILDARCH) = x86 ?>\n'
+                      '    <?define MachineProgramFiles = "ProgramFilesFolder" ?>\n<?else?>\n'
+                      '    <?define MachineProgramFiles = "ProgramFiles64Folder" ?>', source)
+
         directory = package.find("w:StandardDirectory[@Id='ProgramFiles6432Folder']/w:Directory", WIX)
+        self.assertEqual(directory.get("Id"), "APPLICATIONFOLDER")
         self.assertEqual(directory.get("Name"), "AirScout-RS")
         files = [item.get("Source").rsplit("\\", 1)[-1]
                  for item in directory.findall(".//w:File", WIX)]
         self.assertCountEqual(files, {f"{name}.exe" for name in PROGRAMS} |
                               {"README.md", "LICENSE", "NOTICE"})
-        shortcut, = package.findall(".//w:Shortcut", WIX)
-        self.assertEqual(shortcut.get("Name"), "AirScout-RS")
-        self.assertIsNotNone(package.find(".//w:File[@Id='AirScoutExe']/w:Shortcut", WIX))
-        # An advertised shortcut without an Icon shows the generic Windows icon.
+
+        # Shortcuts take their icon from the Icon table, or Windows shows a generic one.
         icon, = package.findall("w:Icon", WIX)
         self.assertEqual(icon.get("SourceFile"), "$(var.IconFile)")
         self.assertTrue(icon.get("Id").endswith(".ico"))
-        self.assertEqual(shortcut.get("Icon"), icon.get("Id"))
-        arp, = package.findall("w:Property[@Id='ARPPRODUCTICON']", WIX)
-        self.assertEqual(arp.get("Value"), icon.get("Id"))
-        build = (WINDOWS / "build-msi.ps1").read_text()
-        self.assertIn("'..\\icons\\AirScout-RS.ico'", build)
-        self.assertIn('-define "IconFile=$iconFile"', build)
-        path, = package.findall(".//w:Environment", WIX)
-        self.assertEqual(path.attrib["Name"], "PATH")
-        self.assertEqual(path.attrib["System"], "yes")
-        self.assertEqual(path.attrib["Part"], "last")
+        self.assertEqual(properties["ARPPRODUCTICON"], icon.get("Id"))
+        shortcuts = {item.get("Directory"): item for item in package.findall(".//w:Shortcut", WIX)}
+        self.assertEqual(set(shortcuts), {"ProgramMenuFolder", "DesktopFolder"})
+        for shortcut in shortcuts.values():
+            self.assertEqual(shortcut.get("Name"), "AirScout-RS")
+            self.assertEqual(shortcut.get("Target"), "[#AirScoutExe]")
+            self.assertEqual(shortcut.get("Icon"), icon.get("Id"))
+        paths = {item.get("System"): item for item in package.findall(".//w:Environment", WIX)}
+        self.assertEqual(set(paths), {"yes", "no"})
+        for item in paths.values():
+            self.assertEqual((item.get("Name"), item.get("Part"), item.get("Value")),
+                             ("PATH", "last", "[APPLICATIONFOLDER]"))
+        conditions = {component.get("Id"): component.get("Condition")
+                      for component in package.findall(".//w:Component", WIX)}
+        self.assertEqual(conditions["MachinePath"], "ALLUSERS=1")
+        self.assertEqual(conditions["UserPath"], "NOT ALLUSERS=1")
+        # Components without a file keep an HKMU key path: HKCU per user, HKLM per machine.
+        for component in package.findall(".//w:Component", WIX):
+            if component.find("w:File", WIX) is None:
+                key, = component.findall("w:RegistryValue", WIX)
+                self.assertEqual((key.get("Root"), key.get("KeyPath")), ("HKMU", "yes"))
+
+        # The programs are required; the shortcuts and the PATH entry can be deselected.
+        main = package.find("w:Feature", WIX)
+        self.assertEqual((main.get("Id"), main.get("AllowAbsent")), ("AirScoutRS", "no"))
+        optional = {feature.get("Id"): {ref.get("Id") for ref in feature.findall("w:ComponentRef", WIX)}
+                    for feature in main.findall("w:Feature", WIX)}
+        self.assertEqual(optional, {"StartMenu": {"StartMenuShortcut"}, "Desktop": {"DesktopShortcut"},
+                                    "PathEntry": {"MachinePath", "UserPath"}})
+        for feature in main.findall("w:Feature", WIX):
+            self.assertIsNone(feature.get("Level"))
         ids = [item.get("Id") for item in package.findall(".//w:Component", WIX)]
         self.assertCountEqual(ids, [item.get("Id") for item in
                                    package.findall(".//w:ComponentRef", WIX)])
+
+        build = (WINDOWS / "build-msi.ps1").read_text()
+        self.assertIn("'..\\icons\\AirScout-RS.ico'", build)
+        self.assertIn('-define "IconFile=$iconFile" -define "LicenseRtf=$licenseRtf"', build)
+        self.assertIn("-ext $uiExtension", build)
+        self.assertIn("Join-Path $StageDir 'LICENSE'", build)
+        lock = json.loads((ROOT / "packaging/tools.lock.json").read_text())
+        self.assertEqual(lock["wix-ui"]["windows-x86_64"]["version"],
+                         lock["wix"]["windows-x86_64"]["version"])
+        workflow = WORKFLOW.read_text()
+        self.assertLess(workflow.index('"WIX_UI_EXT=$extension" >> $env:GITHUB_ENV'),
+                        workflow.index("- name: Build MSI packages"))
 
     def test_static_msvc_runtime(self):
         # Without crt-static the EXEs need VCRUNTIME140.dll, which a clean

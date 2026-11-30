@@ -116,6 +116,18 @@ jobs:
           $wix = @(Get-ChildItem -LiteralPath $destination -Recurse -Filter wix.exe -File)
           if ($wix.Count -ne 1) { throw 'Expected one extracted wix.exe.' }
           "WIX_EXE=$($wix[0].FullName)" >> $env:GITHUB_ENV
+      - name: Extract pinned WiX UI extension
+        shell: pwsh
+        run: |
+          $package = Join-Path $env:RUNNER_TEMP 'wix-ui.nupkg'
+          $destination = Join-Path $env:RUNNER_TEMP 'wix-ui'
+          python packaging/release/fetch-tool.py wix-ui windows-x86_64 $package
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the verified WiX UI extension.' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::ExtractToDirectory($package, $destination)
+          $extension = Join-Path $destination 'wixext6/WixToolset.UI.wixext.dll'
+          if (!(Test-Path -LiteralPath $extension -PathType Leaf)) { throw 'Missing WixToolset.UI.wixext.dll.' }
+          "WIX_UI_EXT=$extension" >> $env:GITHUB_ENV
       - name: Build MSI packages
         id: build-msi
         shell: pwsh

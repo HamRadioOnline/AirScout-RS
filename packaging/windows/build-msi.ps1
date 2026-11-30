@@ -30,13 +30,42 @@ $productCode = [Guid]::new([byte[]]($digest[0..15])).ToString('B').ToUpperInvari
 
 $iconFile = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\icons\AirScout-RS.ico')).ProviderPath
 
+# The license page of the installer shows the staged LICENSE as RTF.
+function ConvertTo-Rtf([string]$Text) {
+    $body = [Text.StringBuilder]::new()
+    foreach ($char in $Text.Replace("`r`n", "`n").ToCharArray()) {
+        switch ($char) {
+            '\' { [void]$body.Append('\\') }
+            '{' { [void]$body.Append('\{') }
+            '}' { [void]$body.Append('\}') }
+            "`n" { [void]$body.Append("\par`n") }
+            default {
+                if ([int]$char -lt 128) { [void]$body.Append($char) }
+                else { [void]$body.Append("\u$([int16][int]$char)?") }
+            }
+        }
+    }
+    return "{\rtf1\ansi\deff0{\fonttbl{\f0\fmodern Consolas;}}\f0\fs16`n$body}`n"
+}
+
 $output = New-Item -ItemType Directory -Path $OutputDir -Force
 $asset = Join-Path $output.FullName "AirScout-RS-$Tag-$slug.msi"
-$wix = if ($env:WIX_EXE) { $env:WIX_EXE } else { 'wix' }
-& $wix build -arch $Architecture -define "StageDir=$StageDir" `
-    -define "ProductVersion=$version" -define "ProductCode=$productCode" `
-    -define "IconFile=$iconFile" `
-    -pdbtype none -out $asset (Join-Path $PSScriptRoot 'AirScoutRS.wxs')
-if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $asset -PathType Leaf)) {
-    throw "WiX failed to build $asset (exit code $LASTEXITCODE)."
+$work = [IO.Directory]::CreateTempSubdirectory('airscout-msi-')
+try {
+    $licenseRtf = Join-Path $work.FullName 'License.rtf'
+    $license = Get-Content -LiteralPath (Join-Path $StageDir 'LICENSE') -Raw
+    [IO.File]::WriteAllText($licenseRtf, (ConvertTo-Rtf $license), [Text.Encoding]::ASCII)
+
+    # CI passes the pinned UI extension DLL; a local WiX finds its cached copy by name.
+    $uiExtension = if ($env:WIX_UI_EXT) { $env:WIX_UI_EXT } else { 'WixToolset.UI.wixext' }
+    $wix = if ($env:WIX_EXE) { $env:WIX_EXE } else { 'wix' }
+    & $wix build -arch $Architecture -ext $uiExtension -define "StageDir=$StageDir" `
+        -define "ProductVersion=$version" -define "ProductCode=$productCode" `
+        -define "IconFile=$iconFile" -define "LicenseRtf=$licenseRtf" `
+        -pdbtype none -out $asset (Join-Path $PSScriptRoot 'AirScoutRS.wxs')
+    if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $asset -PathType Leaf)) {
+        throw "WiX failed to build $asset (exit code $LASTEXITCODE)."
+    }
+} finally {
+    $work.Delete($true)
 }

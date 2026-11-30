@@ -83,9 +83,10 @@ function Assert-Executables($BinDir) {
     if ($LASTEXITCODE -ne 0) { throw "Packaged Windows command smoke failed in $BinDir" }
 }
 
-function Invoke-Msi($Operation, $Target, [switch]$AllowMissing) {
+
+function Invoke-Msi($Operation, $Target, [string]$Properties = '', [switch]$AllowMissing) {
     $log = Join-Path $temp.FullName ("msi-" + [Guid]::NewGuid() + ".log")
-    $args = "$Operation `"$Target`" /qn /norestart /l*v `"$log`""
+    $args = "$Operation `"$Target`" $Properties /qn /norestart /l*v `"$log`""
     $process = Start-Process msiexec.exe -ArgumentList $args -PassThru
     if (!$process.WaitForExit(180000)) {
         $process.Kill()
@@ -103,15 +104,67 @@ function Get-ProductCode($ReleaseTag) {
     return [Guid]::new([byte[]]($hash[0..15])).ToString('B').ToUpperInvariant()
 }
 
+# Windows Installer reports per-user and per-machine products of this user.
+$windowsInstaller = New-Object -ComObject WindowsInstaller.Installer
 function Test-Product($Code) {
-    $key = 'HKLM:/SOFTWARE/Microsoft/Windows/CurrentVersion/Uninstall'
-    $wow = 'HKLM:/SOFTWARE/WOW6432Node/Microsoft/Windows/CurrentVersion/Uninstall'
-    return (Test-Path (Join-Path $key $Code)) -or (Test-Path (Join-Path $wow $Code))
+    return $windowsInstaller.ProductState($Code) -eq 5
 }
 
-function Test-MachinePath {
-    $paths = [Environment]::GetEnvironmentVariable('Path', 'Machine').Split(';')
-    return @($paths | Where-Object { $_.TrimEnd('\') -eq $installDir.TrimEnd('\') }).Count -gt 0
+# Per-user installs are the default. ALLUSERS=1 installs for all users.
+$programFiles = if ($slug -eq 'windows-i686') { ${env:ProgramFiles(x86)} } else { $env:ProgramFiles }
+$scopes = @{
+    user = @{
+        Properties = ''
+        InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\AirScout-RS'
+        Environment = 'User'
+        StartMenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'AirScout-RS.lnk'
+        Desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'AirScout-RS.lnk'
+    }
+    machine = @{
+        Properties = 'ALLUSERS=1'
+        InstallDir = Join-Path $programFiles 'AirScout-RS'
+        Environment = 'Machine'
+        StartMenu = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'AirScout-RS.lnk'
+        Desktop = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'AirScout-RS.lnk'
+    }
+}
+
+function Test-PathEntry($Scope) {
+    $value = [Environment]::GetEnvironmentVariable('Path', $Scope.Environment)
+    if (!$value) { return $false }
+    return @($value.Split(';') | Where-Object { $_.TrimEnd('\') -eq $Scope.InstallDir.TrimEnd('\') }).Count -gt 0
+}
+
+function Assert-Installed($Scope, [switch]$Minimal) {
+    if (!(Test-Path -LiteralPath (Join-Path $Scope.InstallDir 'airscout.exe') -PathType Leaf)) {
+        throw "MSI did not install into $($Scope.InstallDir)"
+    }
+    $extras = (Test-PathEntry $Scope), (Test-Path -LiteralPath $Scope.StartMenu -PathType Leaf),
+        (Test-Path -LiteralPath $Scope.Desktop -PathType Leaf)
+    if ($Minimal) {
+        if ($extras -contains $true) { throw 'MSI installed a deselected PATH entry or shortcut' }
+        return
+    }
+    if ($extras -contains $false) { throw 'MSI failed to add the PATH entry, Start Menu or desktop shortcut' }
+    # PATH changes are visible to new processes after refresh.
+    $previousPath = $env:Path
+    try {
+        $env:Path = [Environment]::GetEnvironmentVariable('Path', $Scope.Environment)
+        $resolved = Get-Command 'airscout.exe' -CommandType Application
+        if ($resolved.Source -ne (Join-Path $Scope.InstallDir 'airscout.exe')) {
+            throw "$($Scope.Environment) PATH does not resolve the installed executable"
+        }
+    } finally {
+        $env:Path = $previousPath
+    }
+    Assert-Executables $Scope.InstallDir
+}
+
+function Assert-Removed($Scope, $Code) {
+    if ((Test-Product $Code) -or (Test-PathEntry $Scope) -or (Test-Path -LiteralPath $Scope.StartMenu) -or
+        (Test-Path -LiteralPath $Scope.Desktop) -or (Test-Path (Join-Path $Scope.InstallDir 'airscout.exe'))) {
+        throw 'MSI uninstall left the product, executable, PATH entry or a shortcut in place'
+    }
 }
 
 try {
@@ -122,9 +175,6 @@ try {
     }
 
     Assert-Signature $Asset
-    $programFiles = if ($slug -eq 'windows-i686') { ${env:ProgramFiles(x86)} } else { $env:ProgramFiles }
-    $installDir = Join-Path $programFiles 'AirScout-RS'
-    $shortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'AirScout-RS.lnk'
     $candidate = Get-ProductCode $tag
     $toClean = [Collections.Generic.List[string]]::new()
     $toClean.Add($candidate)
@@ -153,32 +203,25 @@ try {
             if ((Test-Product $beta) -or !(Test-Product $final)) {
                 throw 'The final MSI did not replace the beta at the same version'
             }
-            $installed = $final
-        } else {
-            Invoke-Msi '/i' $Asset
-            $installed = $candidate
+            Assert-Installed $scopes.user
+            Invoke-Msi '/x' $final
+            Assert-Removed $scopes.user $final
         }
 
-        if (!(Test-Product $installed) -or !(Test-MachinePath) -or !(Test-Path -LiteralPath $shortcut -PathType Leaf)) {
-            throw 'MSI failed to register the product, machine PATH or Start Menu shortcut'
+        foreach ($name in 'user', 'machine') {
+            $scope = $scopes[$name]
+            Invoke-Msi '/i' $Asset $scope.Properties
+            if (!(Test-Product $candidate)) { throw "The $name install did not register the product" }
+            Assert-Installed $scope
+            Invoke-Msi '/x' $candidate
+            Assert-Removed $scope $candidate
         }
-        # Machine PATH changes are visible to new processes after refresh.
-        $previousPath = $env:Path
-        try {
-            $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
-            $resolved = Get-Command 'airscout.exe' -CommandType Application
-            if ($resolved.Source -ne (Join-Path $installDir 'airscout.exe')) {
-                throw 'Machine PATH does not resolve the installed executable'
-            }
-        } finally {
-            $env:Path = $previousPath
-        }
-        Assert-Executables $installDir
-        Invoke-Msi '/x' $installed
-        if ((Test-Product $installed) -or (Test-MachinePath) -or
-            (Test-Path -LiteralPath $shortcut) -or (Test-Path (Join-Path $installDir 'airscout.exe'))) {
-            throw 'MSI uninstall left the product, executable, PATH or shortcut in place'
-        }
+
+        # The shortcuts and the PATH entry are optional features.
+        Invoke-Msi '/i' $Asset 'ADDLOCAL=AirScoutRS'
+        Assert-Installed $scopes.user -Minimal
+        Invoke-Msi '/x' $candidate
+        Assert-Removed $scopes.user $candidate
     } finally {
         foreach ($code in $toClean) {
             if (Test-Product $code) { Invoke-Msi '/x' $code -AllowMissing }
