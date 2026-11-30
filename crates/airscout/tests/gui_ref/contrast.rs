@@ -19,10 +19,12 @@ pub struct LowText {
 
 /// Every text section of `output` with a contrast below [`MIN_RATIO`] against what lies under
 /// it. Shapes are walked in paint order. The text colour is `override_text_color`, else the
-/// section colour (`PLACEHOLDER` resolved to `fallback_color`), times the opacity factor. The
-/// background is `base` with every earlier filled rect over the galley centre blended on, then
-/// the section background. A text over a textured mesh or rect (map tiles, images) is skipped,
-/// as is a text whose galley centre lies inside one of the `skip` rects or outside its clip.
+/// section colour (`PLACEHOLDER` resolved to `fallback_color`). The background is `base` with
+/// every earlier filled rect over the galley centre blended on, then the section background.
+/// Glyphs and section background are both faded by the opacity factor, as epaint does. A text
+/// whose last earlier container is a textured mesh or rect (map tiles, images) is skipped; a
+/// filled rect drawn after the texture is blended over `base` instead. A text whose galley
+/// centre lies inside one of the `skip` rects or outside its clip is skipped too.
 pub fn low_contrast(output: &egui::FullOutput, base: Color32, skip: &[Rect]) -> Vec<LowText> {
     let mut flat = Vec::new();
     for clipped in &output.shapes {
@@ -49,7 +51,11 @@ pub fn low_contrast(output: &egui::FullOutput, base: Color32, skip: &[Rect]) -> 
                 None if section.format.color == Color32::PLACEHOLDER => t.fallback_color,
                 None => section.format.color,
             };
-            let bg = over(section.format.background, under);
+            // epaint fades the glyphs and the inline background alike.
+            let bg = over(
+                section.format.background.gamma_multiply(t.opacity_factor),
+                under,
+            );
             let fg = over(color.gamma_multiply(t.opacity_factor), bg);
             let ratio = contrast_ratio(fg, bg);
             if ratio < MIN_RATIO {
@@ -83,7 +89,8 @@ fn flatten<'a>(clip: Rect, shape: &'a Shape, out: &mut Vec<(Rect, &'a Shape)>) {
     }
 }
 
-/// The opaque colour under `at` after the `earlier` shapes, or `None` over a texture.
+/// The opaque colour under `at` after the `earlier` shapes, or `None` when the last container
+/// is a texture. A translucent rect over a texture is blended over `base`.
 fn background(earlier: &[(Rect, &Shape)], at: Pos2, base: Color32) -> Option<Color32> {
     let mut under = Some(base);
     for (clip, shape) in earlier {
@@ -97,7 +104,7 @@ fn background(earlier: &[(Rect, &Shape)], at: Pos2, base: Color32) -> Option<Col
                 } else if r.fill.a() == 255 {
                     under = Some(r.fill);
                 } else if r.fill.a() > 0 {
-                    under = under.map(|u| over(r.fill, u));
+                    under = Some(over(r.fill, under.unwrap_or(base)));
                 }
             }
             Shape::Mesh(m)

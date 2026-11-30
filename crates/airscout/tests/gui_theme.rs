@@ -7,7 +7,7 @@ use airscout::app::{BottomTab, ControlTab, MapTab};
 use airscout::ui::forms::trace::{self, Entry, Kind};
 use as_geo::maidenhead::{lat_lon_from_loc, PositionInRectangle};
 use as_settings::{Settings, Theme};
-use eframe::egui;
+use eframe::egui::{self, Color32};
 use gui_ref::contrast::{disabled_rects, low_contrast};
 use gui_ref::fidelity::assert_window;
 use gui_ref::shell::{shell, Shell};
@@ -88,6 +88,75 @@ fn main_window_text_is_readable_in_dark_mode() {
         );
     }
     assert!(low.is_empty(), "{low:#?}");
+}
+
+/// A text shape at (10, 10) laid out from `job`.
+fn text_shape(job: egui::text::LayoutJob) -> egui::epaint::TextShape {
+    let ctx = egui::Context::default();
+    ctx.run_ui(Default::default(), |_| {})
+        .textures_delta
+        .clear();
+    let galley = ctx.fonts_mut(|f| f.layout_job(job));
+    egui::epaint::TextShape::new(egui::pos2(10.0, 10.0), galley, Color32::PLACEHOLDER)
+}
+
+/// A pass that paints `shapes` in order, unclipped.
+fn output_of(shapes: Vec<egui::Shape>) -> egui::FullOutput {
+    egui::FullOutput {
+        shapes: shapes
+            .into_iter()
+            .map(|shape| egui::epaint::ClippedShape {
+                clip_rect: egui::Rect::EVERYTHING,
+                shape,
+                transform_after_tessellation: egui::emath::TSTransform::IDENTITY,
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// epaint fades the inline background of a text with its glyphs.
+#[test]
+fn contrast_fades_the_inline_background_with_the_text() {
+    let mut job = egui::text::LayoutJob::single_section(
+        "TE1ST".into(),
+        egui::TextFormat {
+            color: Color32::BLACK,
+            background: Color32::WHITE,
+            ..Default::default()
+        },
+    );
+    job.wrap.max_width = f32::INFINITY;
+    let text = text_shape(job).with_opacity_factor(0.6);
+    let low = low_contrast(&output_of(vec![text.into()]), Color32::BLACK, &[]);
+    assert_eq!(low.len(), 1, "{low:?}");
+    assert!((low[0].ratio - 3.81).abs() < 0.05, "{low:?}");
+}
+
+/// A rect drawn over a texture is the background: it is blended over the base, and only a
+/// text whose last container is the texture is skipped.
+#[test]
+fn contrast_uses_a_rect_drawn_over_a_texture() {
+    let text = text_shape(egui::text::LayoutJob::simple_singleline(
+        "TE2ST".into(),
+        egui::FontId::default(),
+        Color32::from_gray(140),
+    ));
+    let area = text.visual_bounding_rect().expand(4.0);
+    let mut tile = egui::epaint::Mesh::with_texture(egui::TextureId::User(1));
+    tile.add_rect_with_uv(
+        area,
+        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
+        Color32::WHITE,
+    );
+    let veil = egui::Shape::rect_filled(area, 0.0, Color32::from_white_alpha(128));
+    let base = Color32::BLACK;
+    let over_tile = vec![tile.clone().into(), text.clone().into()];
+    assert!(low_contrast(&output_of(over_tile), base, &[]).is_empty());
+    let veiled = vec![tile.into(), veil, text.into()];
+    let low = low_contrast(&output_of(veiled), base, &[]);
+    assert_eq!(low.len(), 1, "{low:?}");
+    assert_eq!(low[0].bg, Color32::from_gray(128), "{low:?}");
 }
 
 #[test]
