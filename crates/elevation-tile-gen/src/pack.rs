@@ -179,7 +179,8 @@ fn src_bytes(
         (Src::Disk(path), _) => Ok((read_limited(File::open(path)?, path)?, path.clone())),
         (Src::Old(i), Some(z)) => {
             let entry = z.by_index(*i).map_err(|e| corrupt(zip_path, e))?;
-            let at = PathBuf::from(format!("{}: {}", zip_path.display(), entry.name()));
+            let name = entry.name().map_err(|e| corrupt(zip_path, e))?;
+            let at = PathBuf::from(format!("{}: {name}", zip_path.display()));
             Ok((read_limited(entry, &at)?, at))
         }
         (Src::Old(_), None) => Err(corrupt(zip_path, "old zip not open")),
@@ -245,7 +246,7 @@ pub(crate) fn pack_square(
     if let Some(z) = old.as_mut() {
         for i in 0..z.len() {
             let entry = z.by_index(i).map_err(|e| corrupt(&zip_path, e))?;
-            let full = entry.name();
+            let full = entry.name().map_err(|e| corrupt(&zip_path, e))?;
             if !full.to_ascii_lowercase().ends_with(".loc") {
                 continue;
             }
@@ -361,7 +362,7 @@ fn scan_zip(
     let mut z = ZipArchive::new(File::open(path)?).map_err(|e| corrupt(path, e))?;
     for i in 0..z.len() {
         let entry = z.by_index(i).map_err(|e| corrupt(path, e))?;
-        let full = entry.name().to_string();
+        let full = entry.name().map_err(|e| corrupt(path, e))?.into_owned();
         if !full.to_ascii_lowercase().ends_with(".loc") {
             continue;
         }
