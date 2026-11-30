@@ -282,22 +282,26 @@ fn finding_372_fresh_auto_vacuum_and_existing_preservation() {
     drop(conn);
 
     // Concurrent fresh openers all succeed and preserve auto_vacuum = FULL (=1).
-    let race = dir.path().join("fresh_av_race.db3");
-    let barrier = Arc::new(Barrier::new(4));
-    let handles: Vec<_> = (0..4)
-        .map(|_| {
-            let b = barrier.clone();
-            let p = race.clone();
-            std::thread::spawn(move || {
-                b.wait();
-                let conn = open_versioned_with(&p, &steps, opts).unwrap();
-                assert_eq!(auto_vacuum(&conn), 1);
-                assert_eq!(user_version(&conn).unwrap(), 2);
+    // Repeated so the first-open race (WAL switch vs. other openers) shows reliably.
+    for round in 0..50 {
+        let race = dir.path().join(format!("fresh_av_race_{round}.db3"));
+        let barrier = Arc::new(Barrier::new(4));
+        let handles: Vec<_> = (0..4)
+            .map(|_| {
+                let b = barrier.clone();
+                let p = race.clone();
+                std::thread::spawn(move || {
+                    b.wait();
+                    let conn = open_versioned_with(&p, &steps, opts).unwrap();
+                    assert_eq!(auto_vacuum(&conn), 1);
+                    assert_eq!(user_version(&conn).unwrap(), 2);
+                    assert_eq!(journal_mode(&conn), "wal");
+                })
             })
-        })
-        .collect();
-    for h in handles {
-        h.join().unwrap();
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
     }
 
     // Fresh opener with auto_vacuum=FULL blocked behind a v2 rollback creator rejects untouched.
@@ -343,6 +347,30 @@ fn finding_372_fresh_auto_vacuum_and_existing_preservation() {
     let conn = open_versioned_with(&existing, &steps, opts).unwrap();
     assert_eq!(auto_vacuum(&conn), 0);
     assert_eq!(user_version(&conn).unwrap(), 2);
+}
+
+#[test]
+fn wal_switch_waits_for_a_concurrent_writer() {
+    // The WAL switch bypasses SQLite's busy handler, so a writer holding RESERVED
+    // used to fail a concurrent open with "database is locked" immediately.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("wal_busy.db3");
+    let holder = Connection::open(&path).unwrap();
+    holder.execute_batch("CREATE TABLE t (x INTEGER)").unwrap();
+    let tx = Transaction::new_unchecked(&holder, TransactionBehavior::Immediate).unwrap();
+    tx.execute_batch("INSERT INTO t VALUES (1)").unwrap();
+    let (started_tx, started_rx) = std::sync::mpsc::channel();
+    let p = path.clone();
+    let opener = std::thread::spawn(move || {
+        started_tx.send(()).unwrap();
+        open(&p).map(|conn| journal_mode(&conn))
+    });
+    started_rx.recv().unwrap();
+    // The opener's first WAL attempt fails fast against RESERVED; hold the lock long enough
+    // that it is guaranteed to see it, well within the five-second retry deadline.
+    std::thread::sleep(Duration::from_millis(1000));
+    tx.commit().unwrap();
+    assert_eq!(opener.join().unwrap().unwrap(), "wal");
 }
 
 #[test]

@@ -82,7 +82,11 @@ modules:
       - "*"
     sources:
       - type: archive
-        url: https://launchpad.net/intltool/trunk/0.51.0/+download/intltool-0.51.0.tar.gz
+        # launchpad.net's +download redirect for intltool stalls (0 bytes);
+        # Debian's orig tarball is byte-identical (same sha256).
+        url: https://deb.debian.org/debian/pool/main/i/intltool/intltool_0.51.0.orig.tar.gz
+        mirror-urls:
+          - https://launchpad.net/intltool/trunk/0.51.0/+download/intltool-0.51.0.tar.gz
         sha256: 67c74d94196b153b774ab9f89b2fa6c6ba79352407037c8c14d5aeb334e959cd
       - type: patch
         path: patches/intltool-0.51.0-perl5.26-regex-fixes.patch
@@ -103,7 +107,11 @@ modules:
       - --disable-gtk-doc
     sources:
       - type: archive
-        url: https://launchpad.net/dbusmenu/16.04/16.04.0/+download/libdbusmenu-16.04.0.tar.gz
+        # launchpad.net's +download redirect stalls in CI; point at the file it
+        # redirects to (same sha256) and keep the redirect as a fallback.
+        url: https://launchpadlibrarian.net/243440794/libdbusmenu-16.04.0.tar.gz
+        mirror-urls:
+          - https://launchpad.net/dbusmenu/16.04/16.04.0/+download/libdbusmenu-16.04.0.tar.gz
         sha256: b9cc4a2acd74509435892823607d966d424bd9ad5d0b00938f27240a1bfa878a
     post-install:
       - install -d /app/share/licenses/dbusmenu

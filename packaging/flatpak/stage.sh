@@ -29,13 +29,45 @@ APP_ID="io.github.hamradioonline.AirScoutRS"
 PROGRAMS=(airscout airscout-planeserver airscout-cli catcheck elevation-tile-gen maptile-gen)
 ICON_SIZES=(16 32 48 64 128 256)
 
+TOOL_LOG_TAIL_LINES=60
+
+# The build holds no secrets, but tool logs are still scrubbed of any signing
+# key or token that happens to be in the environment before they are printed.
+SECRET_NAMES=(FLATPAK_GPG_PRIVATE_KEY GITHUB_TOKEN GH_TOKEN)
+
+# Replace every configured secret value on stdin with [redacted], longest first,
+# including each non-empty line of a multiline secret. The program is passed
+# via -c (not a heredoc) so stdin stays free for the data being redacted.
+redact() {
+    python3 -c '
+import os, sys
+
+needles = []
+for name in sys.argv[1:]:
+    value = os.environ.get(name, "")
+    if value and value not in needles:
+        needles.append(value)
+    for line in value.splitlines():
+        if line and line not in needles:
+            needles.append(line)
+needles.sort(key=len, reverse=True)
+
+text = sys.stdin.read()
+for needle in needles:
+    text = text.replace(needle, "[redacted]")
+sys.stdout.write(text)
+' "${SECRET_NAMES[@]}"
+}
+
+# On failure print the command and the last TOOL_LOG_TAIL_LINES lines of its
+# log (flatpak-builder's real error is at the end, after download progress).
 run_checked() {
     local log=$1
     shift
     if ! "$@" > "$log" 2>&1; then
-        printf 'stage.sh: command failed: %s\n' "$*" >&2
-        echo "--- tool log ---" >&2
-        cat "$log" >&2
+        printf 'stage.sh: command failed: %s\n' "$*" | redact >&2
+        printf -- '--- last %s lines of redacted tool log ---\n' "$TOOL_LOG_TAIL_LINES" >&2
+        tail -n "$TOOL_LOG_TAIL_LINES" -- "$log" | redact >&2
         exit 1
     fi
 }

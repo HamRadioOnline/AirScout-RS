@@ -6,6 +6,7 @@ mod maintenance;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use std::fmt;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 pub use maintenance::{
     clear_table, row_count, select_non_blob, table_list, view_snapshot, ViewSnapshot,
@@ -65,14 +66,77 @@ impl InitOptions {
     }
 }
 
+/// Busy timeout for every file connection, and the retry budget for the WAL switch.
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
+fn is_retryable(err: &rusqlite::Error) -> bool {
+    matches!(
+        err,
+        rusqlite::Error::SqliteFailure(e, _)
+            if matches!(
+                e.code,
+                rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
+            )
+    )
+}
+
+/// Switch to WAL, retrying SQLITE_BUSY/SQLITE_LOCKED within one [`BUSY_TIMEOUT`] deadline.
+/// The switch upgrades a read transaction to a write, and SQLite skips the busy handler on
+/// that upgrade, so a concurrent opener holding RESERVED (e.g. its migration recheck) fails
+/// it immediately.
+fn enable_wal(conn: &Connection) -> rusqlite::Result<()> {
+    enable_wal_within(conn, BUSY_TIMEOUT, |_| {})
+}
+
+/// Each attempt's busy timeout is clamped to the time left before `budget` expires, and the
+/// connection's normal [`BUSY_TIMEOUT`] is restored afterwards. `on_busy` runs after every
+/// retryable failure that will be retried (test hook).
+fn enable_wal_within(
+    conn: &Connection,
+    budget: Duration,
+    mut on_busy: impl FnMut(&rusqlite::Error),
+) -> rusqlite::Result<()> {
+    let deadline = Instant::now() + budget;
+    let mut delay = Duration::from_millis(1);
+    let result = loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if let Err(err) = conn.busy_timeout(remaining) {
+            break Err(err);
+        }
+        match conn.pragma_update(None, "journal_mode", "WAL") {
+            Err(err) if is_retryable(&err) => {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    break Err(err);
+                }
+                on_busy(&err);
+                std::thread::sleep(delay.min(remaining));
+                if Instant::now() >= deadline {
+                    break Err(err);
+                }
+                delay = (delay * 2).min(Duration::from_millis(50));
+            }
+            result => break result,
+        }
+    };
+    let restored = conn.busy_timeout(BUSY_TIMEOUT);
+    result.and(restored)
+}
+
+fn open_file(path: &Path) -> rusqlite::Result<Connection> {
+    let conn = Connection::open(path)?;
+    conn.busy_timeout(BUSY_TIMEOUT)?;
+    Ok(conn)
+}
+
 /// Open (or create) a SQLite database file, creating parent directories.
 pub fn open(path: &Path) -> rusqlite::Result<Connection> {
     if let Some(parent) = path.parent() {
         // Errors surface on open; ignore here to keep the rusqlite error type.
         let _ = std::fs::create_dir_all(parent);
     }
-    let conn = Connection::open(path)?;
-    conn.pragma_update(None, "journal_mode", "WAL")?;
+    let conn = open_file(path)?;
+    enable_wal(&conn)?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     Ok(conn)
 }
@@ -148,9 +212,9 @@ pub fn open_versioned_with(
         // Errors surface on open; ignore here to keep the error contract consistent.
         let _ = std::fs::create_dir_all(parent);
     }
-    let conn = Connection::open(path)?;
+    let conn = open_file(path)?;
     init_schema(&conn, steps, options)?;
-    conn.pragma_update(None, "journal_mode", "WAL")?;
+    enable_wal(&conn)?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     Ok(conn)
 }
@@ -175,4 +239,81 @@ pub fn open_in_memory_versioned_with(
 /// `steps.len()` with [`DbError::SchemaAhead`] before mutating the database.
 pub fn migrate(conn: &Connection, steps: &[&str]) -> Result<(), DbError> {
     init_schema(conn, steps, InitOptions::default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn journal_mode(conn: &Connection) -> String {
+        conn.query_row("PRAGMA journal_mode", [], |r| r.get::<_, String>(0))
+            .unwrap()
+            .to_lowercase()
+    }
+
+    fn holder_with_reserved_lock(path: &Path) -> Connection {
+        let holder = Connection::open(path).unwrap();
+        holder
+            .execute_batch("CREATE TABLE t (x INTEGER); BEGIN IMMEDIATE; INSERT INTO t VALUES (1);")
+            .unwrap();
+        holder
+    }
+
+    #[test]
+    fn wal_switch_retries_after_an_observed_busy_attempt() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("observed.db3");
+        let mut holder = Some(holder_with_reserved_lock(&path));
+        let conn = open_file(&path).unwrap();
+        enable_wal_within(&conn, BUSY_TIMEOUT, |err| {
+            assert!(is_retryable(err));
+            if let Some(holder) = holder.take() {
+                holder.execute_batch("COMMIT").unwrap();
+            }
+        })
+        .unwrap();
+        assert!(holder.is_none(), "the first WAL attempt must have hit BUSY");
+        assert_eq!(journal_mode(&conn), "wal");
+    }
+
+    #[test]
+    fn wal_switch_gives_up_at_one_deadline_and_restores_the_busy_timeout() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("deadline.db3");
+        let holder = holder_with_reserved_lock(&path);
+        let conn = open_file(&path).unwrap();
+        let start = Instant::now();
+        let mut escalated = false;
+        // Fast RESERVED failures until shortly before the deadline, then an EXCLUSIVE lock
+        // that makes the last attempt wait in SQLite's busy handler.
+        let err = enable_wal_within(&conn, BUSY_TIMEOUT, |_| {
+            if !escalated && start.elapsed() >= BUSY_TIMEOUT - Duration::from_millis(500) {
+                holder
+                    .execute_batch("COMMIT; BEGIN EXCLUSIVE; INSERT INTO t VALUES (2);")
+                    .unwrap();
+                escalated = true;
+            }
+        })
+        .unwrap_err();
+        let elapsed = start.elapsed();
+        assert!(is_retryable(&err), "{err}");
+        assert!(escalated);
+        // SQLite's busy handler sleeps in steps of up to 100 ms and hosted runners are slow,
+        // so allow 2 s of slack: the old per-attempt timeout overran to about 10 s.
+        assert!(
+            elapsed < BUSY_TIMEOUT + Duration::from_secs(2),
+            "WAL retry overran its deadline: {elapsed:?}"
+        );
+        let restored: i64 = conn
+            .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(restored, BUSY_TIMEOUT.as_millis() as i64);
+
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            holder.execute_batch("COMMIT").unwrap();
+        });
+        conn.execute("INSERT INTO t VALUES (3)", []).unwrap();
+        release.join().unwrap();
+    }
 }

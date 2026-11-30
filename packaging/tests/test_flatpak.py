@@ -559,6 +559,22 @@ class FlatpakTests(unittest.TestCase):
             self.assertEqual(len(archives), 1, name)
             self.assertEqual(archives[0]["url"], pin["url"], name)
             self.assertEqual(archives[0]["sha256"], pin["sha256"], name)
+            self.assertEqual(archives[0].get("mirror-urls", []),
+                             pin.get("mirror-urls", []), name)
+
+    def test_sources_avoid_stalling_launchpad_redirect(self):
+        # launchpad.net's +download redirect for intltool stalled the beta
+        # release build; the primary URL is Debian's byte-identical orig tarball
+        # and launchpad stays only as a fallback mirror.
+        manifest = parse_manifest()
+        intltool = next(m for m in manifest["modules"] if m["name"] == "intltool")
+        archive = next(s for s in intltool["sources"] if s["type"] == "archive")
+        self.assertTrue(archive["url"].startswith("https://deb.debian.org/"))
+        self.assertTrue(all("launchpad" in u for u in archive["mirror-urls"]))
+        # No module downloads from launchpad.net's +download redirect first.
+        for mod in manifest["modules"]:
+            for source in mod.get("sources", []):
+                self.assertNotIn("//launchpad.net/", source.get("url", ""), mod["name"])
 
     def test_workflow_call_secrets(self):
         workflow = WORKFLOW.read_text()
@@ -1153,6 +1169,33 @@ class FlatpakTests(unittest.TestCase):
                          env=env, check=False)
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(output.exists())
+
+    def test_stage_prints_redacted_tail_of_failed_build_log(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stage = root / "stage"
+            flatpak_stage_fixture(stage, target="x86_64-unknown-linux-gnu",
+                                  slug="linux-x86_64")
+            env = flatpak_toolchain(root)
+            builder = Path(env["PATH"].split(":")[0]) / "flatpak-builder"
+            builder.write_text(
+                '#!/usr/bin/env bash\n'
+                'for i in $(seq 1 200); do echo "progress line $i"; done\n'
+                'echo "token=$GITHUB_TOKEN"\n'
+                'echo "Failed to download sources: module intltool"\n'
+                'exit 1\n'
+            )
+            builder.chmod(0o755)
+            env["GITHUB_TOKEN"] = "stage-secret-token-4b"
+            result = run("bash", FLATPAK / "stage.sh", stage, "beta", root / "out",
+                         env=env, check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("stage.sh: command failed: flatpak-builder", result.stderr)
+            self.assertIn("Failed to download sources: module intltool", result.stderr)
+            self.assertIn("progress line 200", result.stderr)
+            self.assertNotIn("progress line 100\n", result.stderr)
+            self.assertIn("token=[redacted]", result.stderr)
+            self.assertNotIn("stage-secret-token-4b", result.stderr)
 
     def test_stage_builds_one_arch(self):
         version = re.search(r'(?m)^\[workspace\.package\]\nversion = "([^"]+)"',
