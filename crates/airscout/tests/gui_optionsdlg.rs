@@ -5024,6 +5024,107 @@ const INFO_PORT_BLOCK: [&str; 4] = [
     "tb_Options_Info_Notice",
 ];
 
+/// The Rust-only donation links at the top right of the page (D-064): name and text.
+const INFO_DONATE: [(&str, &str); 2] = [
+    (
+        "lbl_Options_Info_DonateDL2ALF",
+        "Donate to DL2ALF (AirScout)",
+    ),
+    (
+        "lbl_Options_Info_DonateHRO",
+        "Donate to HamRadioOnline (AirScout-RS)",
+    ),
+];
+
+/// The donation link of the port (D-064).
+const PORT_DONATE_URL: &str = "https://ko-fi.com/praktimarc";
+
+#[test]
+fn info_donate_links_in_free_space() {
+    for (size, ppp) in RENDER_SETTINGS {
+        let trace = trace_options_with_ppp(OptionsTab::Info, size, ppp, |_| {});
+        let at = format!("Info at {size:?} ppp {ppp}");
+        let page = trace
+            .iter()
+            .find(|e| e.name == "tab_Options_Info" && e.kind == Kind::Container)
+            .expect("tab_Options_Info body")
+            .rect
+            .expand(0.5);
+        let designer_bottom = page.top() + 480.0;
+        for (name, text) in INFO_DONATE {
+            assert_eq!(rect_text(&trace, name), text, "{name}, {at}");
+            let r = rect_of(&trace, name);
+            assert!(
+                page.contains_rect(r) && r.bottom() <= designer_bottom,
+                "{name} {r:?} outside the Designer page {page:?}, {at}"
+            );
+            for other in INFO_CONTROLS {
+                let o = r.intersect(rect_of(&trace, other));
+                assert!(
+                    o.width() <= 0.5 || o.height() <= 0.5,
+                    "{name} {r:?} overlaps {other}, {at}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn info_donate_links_open_on_click_only() {
+    use egui::accesskit::Role;
+    let (mut h, urls) = url_harness_on(OptionsTab::Info, &Settings::default());
+    for _ in 0..3 {
+        h.run();
+    }
+    assert!(urls.borrow().is_empty(), "opened {:?}", urls.borrow());
+    h.get_by_role_and_label(Role::Link, INFO_DONATE[0].1)
+        .click();
+    h.run();
+    assert_eq!(
+        *urls.borrow(),
+        vec!["http://www.airscout.eu/downloads/donate.html".to_string()]
+    );
+    urls.borrow_mut().clear();
+    h.get_by_role_and_label(Role::Link, INFO_DONATE[1].1)
+        .click();
+    h.run();
+    assert_eq!(*urls.borrow(), vec![PORT_DONATE_URL.to_string()]);
+    urls.borrow_mut().clear();
+    h.run();
+    assert!(urls.borrow().is_empty(), "opened again");
+
+    // The DL2ALF link opens the stored `Donate_URL` as the Misc Donate button does: only a
+    // web address reaches the system.
+    let mut s = Settings::default();
+    s.gui.donate_url = "HTTPS://localhost/donate".into();
+    let (mut h, urls) = url_harness_on(OptionsTab::Info, &s);
+    h.run();
+    h.get_by_role_and_label(Role::Link, INFO_DONATE[0].1)
+        .click();
+    h.run();
+    assert_eq!(*urls.borrow(), vec!["HTTPS://localhost/donate".to_string()]);
+    for url in ["file:///etc/passwd", "javascript:alert(1)", ""] {
+        let mut s = Settings::default();
+        s.gui.donate_url = url.into();
+        let (mut h, urls) = url_harness_on(OptionsTab::Info, &s);
+        h.run();
+        h.get_by_role_and_label(Role::Link, INFO_DONATE[0].1)
+            .click();
+        h.run();
+        assert!(urls.borrow().is_empty(), "{url:?} opened");
+        assert!(
+            h.state().status_texts().1.contains("not a web address"),
+            "{url:?}: {:?}",
+            h.state().status_texts()
+        );
+        // The port link does not depend on the stored setting.
+        h.get_by_role_and_label(Role::Link, INFO_DONATE[1].1)
+            .click();
+        h.run();
+        assert_eq!(*urls.borrow(), vec![PORT_DONATE_URL.to_string()]);
+    }
+}
+
 #[test]
 fn info_matches_designer() {
     let reference = gui_ref::load("OptionsDlg");
@@ -5069,8 +5170,9 @@ fn info_matches_designer() {
                 .iter()
                 .filter(|e| e.path.iter().any(|p| p == "tab_Options_Info"))
                 .all(|e| INFO_CONTROLS.contains(&e.name.as_str())
-                    || INFO_PORT_BLOCK.contains(&e.name.as_str())),
-            "{at}: a control outside the Designer and the port block"
+                    || INFO_PORT_BLOCK.contains(&e.name.as_str())
+                    || INFO_DONATE.iter().any(|(n, _)| *n == e.name)),
+            "{at}: a control outside the Designer, the port block and the donation links"
         );
     }
 
@@ -5123,7 +5225,8 @@ fn info_controls_fit() {
             .map(|n| (n.accesskit_node().label().unwrap_or_default(), n.rect()))
             .filter(|(_, r)| page.contains(r.center()) && r.bottom() <= button.top())
             .collect();
-        assert_eq!(labels.len(), 18, "Info labels drawn, {at}: {labels:?}");
+        // The 18 Designer labels and the two donation links (D-064).
+        assert_eq!(labels.len(), 20, "Info labels drawn, {at}: {labels:?}");
         for (text, r) in &labels {
             assert!(r.height() <= one_line, "{text:?} {r:?} wraps, {at}");
             assert!(
@@ -5193,6 +5296,14 @@ fn info_allowlist_entries() {
                 .iter()
                 .any(|a| a.name == name && a.what == "extra" && a.deviation == "D-042"),
             "{name} has no D-042 extra entry"
+        );
+    }
+    for (name, _) in INFO_DONATE {
+        assert!(
+            allow
+                .iter()
+                .any(|a| a.name == name && a.what == "extra" && a.deviation == "D-064"),
+            "{name} has no D-064 extra entry"
         );
     }
 }

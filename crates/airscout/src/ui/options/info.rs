@@ -2,7 +2,8 @@
 //! at runtime (`tab_Options_Info_Enter`, `OptionsDlg.cs:3089-3118`), the link labels with their
 //! C# character ranges and the license button. `lbl_Options_Map` credits walkers instead of
 //! GMap.NET (Decision 13, D-041). The Rust-only port block (name, license, port credit and the
-//! NOTICE text) follows the license button (D-042).
+//! NOTICE text) follows the license button (D-042). The Rust-only donation links sit in the
+//! free space at the top right (D-064).
 
 use super::fields::fitted_button;
 use crate::ui::forms::geometry::designer_rect;
@@ -21,8 +22,25 @@ pub const LICENSE: &str = include_str!("../../../../../LICENSE");
 const MAP_TEXT: &str = "walkers - slippy map widget for egui (MIT License)";
 
 /// A link on a label: the C# `Links.Add(start, length, url)` (UTF-16 indices; the texts are
-/// ASCII).
+/// ASCII). The third field is the hover text: the URL for the Designer links.
 type Link = (usize, usize, &'static str);
+
+/// The donation link of the port (D-064).
+pub const PORT_DONATE_URL: &str = "https://ko-fi.com/praktimarc";
+
+/// What the user clicked on the page, besides the Designer links (which open their URL).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InfoAction {
+    /// `btn_Options_License`: open the license window.
+    License,
+    /// `lbl_Options_Info_DonateDL2ALF`: open `Donate_URL`, as `pb_Donate` on the Misc. page.
+    Donate,
+    /// `lbl_Options_Info_DonateHRO`: open [`PORT_DONATE_URL`].
+    DonatePort,
+}
+
+/// The hover text of the donation links, as on `pb_Donate`.
+const DONATE_HOVER: &str = "Click here to open a browser window with link.";
 
 /// One Designer label of the page: name, text, Designer location and size, the x where the
 /// next control on its row starts and the y where the next control below it starts (both in
@@ -210,11 +228,55 @@ const BLOCK_GAP: f32 = 8.0;
 /// Height of the NOTICE text area.
 const NOTICE_HEIGHT: f32 = 200.0;
 
-/// Draw the page. True if the license button was clicked.
-pub fn show(ui: &mut Ui) -> bool {
+/// The Rust-only donation links (D-064) in the free space right of `label19`, above
+/// `label20`, with the action of each.
+fn donate_labels() -> [(InfoLabel, InfoAction); 2] {
+    const DL2ALF: &str = "Donate to DL2ALF (AirScout)";
+    const HRO: &str = "Donate to HamRadioOnline (AirScout-RS)";
+    const DL2ALF_LINKS: &[Link] = &[(0, DL2ALF.len(), DONATE_HOVER)];
+    const HRO_LINKS: &[Link] = &[(0, HRO.len(), DONATE_HOVER)];
+    [
+        (
+            InfoLabel {
+                name: "lbl_Options_Info_DonateDL2ALF",
+                text: DL2ALF.to_string(),
+                location: [405, 7],
+                size: [260, 17],
+                right: PAGE_RIGHT,
+                bottom: 26,
+                links: DL2ALF_LINKS,
+            },
+            InfoAction::Donate,
+        ),
+        (
+            InfoLabel {
+                name: "lbl_Options_Info_DonateHRO",
+                text: HRO.to_string(),
+                location: [405, 26],
+                size: [260, 17],
+                right: PAGE_RIGHT,
+                bottom: 45,
+                links: HRO_LINKS,
+            },
+            InfoAction::DonatePort,
+        ),
+    ]
+}
+
+/// Draw the page. A Designer link opens its URL; the license button and the donation links
+/// return their action.
+pub fn show(ui: &mut Ui) -> Option<InfoAction> {
     let body = ui.max_rect();
+    let mut action = None;
     for label in labels() {
-        link_label(ui, body, &label);
+        if let Some(i) = link_label(ui, body, &label) {
+            ui.ctx().open_url(egui::OpenUrl::new_tab(label.links[i].2));
+        }
+    }
+    for (label, on_click) in donate_labels() {
+        if link_label(ui, body, &label).is_some() {
+            action = Some(on_click);
+        }
     }
     let button = designer_rect(body, [15, 419], [640, 53]);
     let license = fitted_button(
@@ -225,16 +287,19 @@ pub fn show(ui: &mut Ui) -> bool {
         body.right(),
     )
     .clicked();
+    if license {
+        action = Some(InfoAction::License);
+    }
     let block = port_block(ui, button);
     ui.advance_cursor_after_rect(designer_rect(body, [0, 0], [PAGE_RIGHT, 480]).union(block));
-    license
+    action
 }
 
 /// A label at its Designer rect in one galley, its link ranges in the link colour. The body
 /// font is used if the text ends before the next control on its row and above the next row,
-/// else the small font. Each link is its own clickable `Link` node over its characters; a
-/// click opens its URL in the browser, nothing else does.
-fn link_label(ui: &mut Ui, body: Rect, label: &InfoLabel) {
+/// else the small font. Each link is its own clickable `Link` node over its characters with
+/// its hover text. Returns the index of the clicked link, if any.
+fn link_label(ui: &mut Ui, body: Rect, label: &InfoLabel) -> Option<usize> {
     let rect = designer_rect(body, label.location, label.size);
     trace::record(ui, label.name, Kind::Text, &label.text, rect);
     let max = vec2(
@@ -258,7 +323,8 @@ fn link_label(ui: &mut Ui, body: Rect, label: &InfoLabel) {
     ));
     let shown = widgets::put_left(ui, rect, egui::Label::new(galley.clone()).selectable(false));
     let origin = shown.rect.min;
-    for (i, &(start, len, url)) in label.links.iter().enumerate() {
+    let mut clicked = None;
+    for (i, &(start, len, hover)) in label.links.iter().enumerate() {
         let x0 = galley.pos_from_cursor(CCursor::new(start)).min.x;
         let x1 = galley.pos_from_cursor(CCursor::new(start + len)).min.x;
         let hot = Rect::from_min_max(
@@ -278,10 +344,11 @@ fn link_label(ui: &mut Ui, body: Rect, label: &InfoLabel) {
             );
             ui.set_cursor_icon(egui::CursorIcon::PointingHand);
         }
-        if link.on_hover_text(url).clicked() {
-            ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+        if link.on_hover_text(hover).clicked() {
+            clicked = Some(i);
         }
     }
+    clicked
 }
 
 /// Whether `text` in `font` fits `max` on one line.

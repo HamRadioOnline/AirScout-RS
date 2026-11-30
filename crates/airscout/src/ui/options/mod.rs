@@ -854,6 +854,7 @@ impl OptionsDlg {
         let mut license = false;
         let mut manage = false;
         let mut misc_action = None;
+        let mut donate_port = false;
         let mut feed_action = planes::FeedAction::None;
         let mut map_action = map::MapAction::None;
         // `Area` only reads `default_size` on its first sizing pass, then persists the
@@ -1017,7 +1018,17 @@ impl OptionsDlg {
                                         OptionsTab::Misc => {
                                             misc_action = misc::show(ui, d, tmp_dir.is_some())
                                         }
-                                        OptionsTab::Info => license = info::show(ui),
+                                        OptionsTab::Info => match info::show(ui) {
+                                            Some(info::InfoAction::License) => license = true,
+                                            // The same path as `pb_Donate` (D-064).
+                                            Some(info::InfoAction::Donate) => {
+                                                misc_action = Some(misc::MiscAction::Donate)
+                                            }
+                                            Some(info::InfoAction::DonatePort) => {
+                                                donate_port = true
+                                            }
+                                            None => {}
+                                        },
                                     }
                                 });
                             },
@@ -1114,6 +1125,10 @@ impl OptionsDlg {
         }
         if let Some(action) = misc_action {
             self.handle_misc_action(ctx, action);
+        }
+        if donate_port {
+            self.set_status(String::new());
+            ctx.open_url(egui::OpenUrl::new_tab(info::PORT_DONATE_URL));
         }
         self.show_texts(ctx);
         if let Some(who) = open_map {

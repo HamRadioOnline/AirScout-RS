@@ -472,5 +472,23 @@
     "what": "extra",
     "reason": "Rust-only port block after the license button: the NOTICE text.",
     "deviation": "D-042"
+  },
+  {
+    "name": "lbl_Options_Info_DonateDL2ALF",
+    "what": "extra",
+    "reason": "Rust-only donation link to DL2ALF, the author of AirScout: opens Donate_URL as pb_Donate does.",
+    "deviation": "D-064"
+  },
+  {
+    "name": "lbl_Options_Info_DonateHRO",
+    "what": "extra",
+    "reason": "Rust-only donation link to HamRadioOnline, the AirScout-RS port.",
+    "deviation": "D-064"
+  },
+  {
+    "name": "tab_Options_Info",
+    "what": "moved",
+    "reason": "The Rust-only donation links sit right of label19, before label20 in reading order; every Designer rect of the page is pinned by info_matches_designer.",
+    "deviation": "D-064"
   }
 ]
