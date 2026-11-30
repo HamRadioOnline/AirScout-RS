@@ -224,9 +224,20 @@ impl AirScoutApp {
     }
 }
 
+/// The colour the window is cleared with each frame: the panel colour of the active theme.
+/// eframe's default is a near-black that shows wherever no panel paints its own fill, which
+/// looks broken in the light theme (Windows in light mode).
+pub fn window_background(visuals: &eframe::egui::Visuals) -> [f32; 4] {
+    visuals.panel_fill.to_normalized_gamma_f32()
+}
+
 impl eframe::App for AirScoutApp {
     fn ui(&mut self, ui: &mut eframe::egui::Ui, _frame: &mut eframe::Frame) {
         self.frame(ui);
+    }
+
+    fn clear_color(&self, visuals: &eframe::egui::Visuals) -> [f32; 4] {
+        window_background(visuals)
     }
 
     fn on_exit(&mut self) {
@@ -315,9 +326,34 @@ impl eframe::App for RootApp {
         }
     }
 
+    fn clear_color(&self, visuals: &eframe::egui::Visuals) -> [f32; 4] {
+        window_background(visuals)
+    }
+
     fn on_exit(&mut self) {
         if let Some(app) = self.app.as_mut() {
             app.on_exit();
         }
+    }
+}
+
+#[cfg(test)]
+mod background_tests {
+    use super::window_background;
+    use eframe::egui::Visuals;
+
+    /// Where no panel paints its own fill (the frame of the main window), the window shows the
+    /// panel colour of the active theme, not eframe's near-black default.
+    #[test]
+    fn window_background_is_the_panel_fill_of_the_theme() {
+        for visuals in [Visuals::light(), Visuals::dark()] {
+            assert_eq!(
+                window_background(&visuals),
+                visuals.panel_fill.to_normalized_gamma_f32()
+            );
+        }
+        let light = window_background(&Visuals::light());
+        assert!(light[..3].iter().all(|&c| c > 0.9), "{light:?}");
+        assert_eq!(light[3], 1.0);
     }
 }
