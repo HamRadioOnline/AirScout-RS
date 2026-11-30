@@ -14,7 +14,9 @@ jobs:
   package:
     name: ${{ matrix.format }} (${{ matrix.slug }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # The arm64 rpm check installs a Fedora package set under QEMU, which took
+    # 12.5 min in one run and over 15 min in the next.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
