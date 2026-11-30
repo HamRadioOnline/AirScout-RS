@@ -28,11 +28,14 @@ $identity = [Text.Encoding]::UTF8.GetBytes("AirScout-RS MSI/${Tag}/$slug")
 $digest = [Security.Cryptography.SHA256]::HashData($identity)
 $productCode = [Guid]::new([byte[]]($digest[0..15])).ToString('B').ToUpperInvariant()
 
+$iconFile = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\icons\AirScout-RS.ico')).ProviderPath
+
 $output = New-Item -ItemType Directory -Path $OutputDir -Force
 $asset = Join-Path $output.FullName "AirScout-RS-$Tag-$slug.msi"
 $wix = if ($env:WIX_EXE) { $env:WIX_EXE } else { 'wix' }
 & $wix build -arch $Architecture -define "StageDir=$StageDir" `
     -define "ProductVersion=$version" -define "ProductCode=$productCode" `
+    -define "IconFile=$iconFile" `
     -pdbtype none -out $asset (Join-Path $PSScriptRoot 'AirScoutRS.wxs')
 if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $asset -PathType Leaf)) {
     throw "WiX failed to build $asset (exit code $LASTEXITCODE)."

@@ -40,6 +40,16 @@ class WindowsTests(unittest.TestCase):
         shortcut, = package.findall(".//w:Shortcut", WIX)
         self.assertEqual(shortcut.get("Name"), "AirScout-RS")
         self.assertIsNotNone(package.find(".//w:File[@Id='AirScoutExe']/w:Shortcut", WIX))
+        # An advertised shortcut without an Icon shows the generic Windows icon.
+        icon, = package.findall("w:Icon", WIX)
+        self.assertEqual(icon.get("SourceFile"), "$(var.IconFile)")
+        self.assertTrue(icon.get("Id").endswith(".ico"))
+        self.assertEqual(shortcut.get("Icon"), icon.get("Id"))
+        arp, = package.findall("w:Property[@Id='ARPPRODUCTICON']", WIX)
+        self.assertEqual(arp.get("Value"), icon.get("Id"))
+        build = (WINDOWS / "build-msi.ps1").read_text()
+        self.assertIn("'..\\icons\\AirScout-RS.ico'", build)
+        self.assertIn('-define "IconFile=$iconFile"', build)
         path, = package.findall(".//w:Environment", WIX)
         self.assertEqual(path.attrib["Name"], "PATH")
         self.assertEqual(path.attrib["System"], "yes")
@@ -47,6 +57,15 @@ class WindowsTests(unittest.TestCase):
         ids = [item.get("Id") for item in package.findall(".//w:Component", WIX)]
         self.assertCountEqual(ids, [item.get("Id") for item in
                                    package.findall(".//w:ComponentRef", WIX)])
+
+    def test_static_msvc_runtime(self):
+        # Without crt-static the EXEs need VCRUNTIME140.dll, which a clean
+        # Windows install does not have.
+        config = (ROOT / ".cargo/config.toml").read_text()
+        self.assertIn("[target.'cfg(all(windows, target_env = \"msvc\"))']", config)
+        self.assertIn('rustflags = ["-C", "target-feature=+crt-static"]', config)
+        for workflow in (ROOT / ".github/workflows").glob("*.yml"):
+            self.assertNotIn("RUSTFLAGS", workflow.read_text(), workflow.name)
 
     def test_signing_order(self):
         workflow = WORKFLOW.read_text()

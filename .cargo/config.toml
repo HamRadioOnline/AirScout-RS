@@ -1,0 +1,5 @@
+# Link the MSVC C runtime statically. Otherwise every EXE needs
+# VCRUNTIME140.dll, which a clean Windows install does not have.
+# A RUSTFLAGS environment variable would replace this setting.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

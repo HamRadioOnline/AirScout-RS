@@ -7,6 +7,11 @@
                   DowngradeErrorMessage="A newer version of AirScout-RS is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
+    <!-- An advertised shortcut takes its icon from the Icon table, not from
+         the EXE; without one Windows shows a generic icon. -->
+    <Icon Id="AirScoutRS.ico" SourceFile="$(var.IconFile)" />
+    <Property Id="ARPPRODUCTICON" Value="AirScoutRS.ico" />
+
     <StandardDirectory Id="ProgramMenuFolder" />
     <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="INSTALLFOLDER" Name="AirScout-RS">
@@ -14,7 +19,7 @@
         <Component Id="AirScout" Guid="*">
           <File Id="AirScoutExe" Source="$(var.StageDir)\bin\airscout.exe" KeyPath="yes">
             <Shortcut Id="AirScoutStartMenu" Directory="ProgramMenuFolder" Name="AirScout-RS"
-                      Advertise="yes" WorkingDirectory="INSTALLFOLDER" />
+                      Advertise="yes" Icon="AirScoutRS.ico" WorkingDirectory="INSTALLFOLDER" />
           </File>
           <Environment Id="AirScoutPath" Name="PATH" Value="[INSTALLFOLDER]"
                        Action="set" Part="last" System="yes" />
