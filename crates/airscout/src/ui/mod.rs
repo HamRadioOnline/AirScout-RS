@@ -50,21 +50,24 @@ pub struct Maps {
 }
 
 impl Maps {
-    /// Maps that load missing tiles over HTTP into `tile_dir`
-    /// ([`AppState::tile_dir`](crate::app::AppState::tile_dir)); `None` gives
-    /// [`Self::without_tiles`].
-    pub fn new(tile_dir: Option<&std::path::Path>) -> Self {
+    /// The main and Spectrum maps; their tiles follow
+    /// [`AppState::tile_policy`](crate::app::AppState::tile_policy) in each pass.
+    pub fn new() -> Self {
         Self {
-            main: map::MapView::new(tile_dir),
-            nearest: map::MapView::new(tile_dir),
+            main: map::MapView::new(),
+            nearest: map::MapView::new(),
         }
     }
 
+    /// [`Self::new`], named for the tests whose default policy downloads nothing.
     pub fn without_tiles() -> Self {
-        Self {
-            main: map::MapView::without_tiles(),
-            nearest: map::MapView::without_tiles(),
-        }
+        Self::new()
+    }
+}
+
+impl Default for Maps {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

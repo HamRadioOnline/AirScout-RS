@@ -46,11 +46,19 @@ pub(super) fn size(page: WizardPage) -> [i32; 2] {
     }
 }
 
-/// Draw the current page of `st` in `page`; `store` is the local tile store of the maps. Before
-/// Finish the network stays off, so every wizard map is cache-only (D-046), also while the main
-/// map would download.
-pub(super) fn show(ui: &mut Ui, st: &mut WizardState, page: Rect, store: Option<&Arc<TileStore>>) {
-    let source = MapTiles::cache_only(store.cloned());
+/// Draw the current page of `st` in `page`; `store` is the local tile store of the maps, which
+/// draw `provider_override` instead of the draft's provider when set (test seam). Before Finish
+/// the network stays off, so every wizard map is cache-only (D-046), also while the main map
+/// would download.
+pub(super) fn show(
+    ui: &mut Ui,
+    st: &mut WizardState,
+    page: Rect,
+    store: Option<&Arc<TileStore>>,
+    provider_override: Option<&crate::tiles::TileProvider>,
+) {
+    let source =
+        MapTiles::cache_only(store.cloned()).with_provider_override(provider_override.cloned());
     let store = &source;
     match st.page {
         WizardPage::Terms => terms_page(ui, st, page),

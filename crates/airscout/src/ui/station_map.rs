@@ -5,7 +5,7 @@
 //! map may download (owner 2026-11-30), else and in the first-run wizard only the locally cached
 //! tiles (D-046), opening no socket.
 
-use crate::tiles::{self, MapTiles, TileProvider};
+use crate::tiles::{MapLayer, MapTiles, TileProvider};
 use crate::ui::forms::trace;
 use crate::ui::forms::widgets;
 use as_geo::latlon::GPoint;
@@ -14,7 +14,7 @@ use eframe::egui::{
     self, Color32, DragPanButtons, FontId, MouseWheelUnit, PointerButton, Pos2, Rect, Sense, Shape,
     Stroke, Ui, Vec2, ViewportCommand,
 };
-use walkers::{lon_lat, Map, MapMemory, Projector, StyledSources};
+use walkers::{lon_lat, Map, MapMemory, Projector};
 
 /// The needle's hover text without a valid call (`gm_Callsign_MouseMove`,
 /// `FirstRunWizard.cs:1309-1313`).
@@ -46,8 +46,7 @@ const NEEDLE_STEM: f32 = 14.0;
 /// A station map: the camera, the basemap and the needle drag.
 pub(crate) struct StationMap {
     memory: MapMemory,
-    tiles: Option<StyledSources>,
-    provider: Option<TileProvider>,
+    layer: MapLayer,
     /// A drag that started on the needle is running (`IsDraggingMarker`): the map neither
     /// pans nor recentres.
     dragging: bool,
@@ -96,8 +95,7 @@ impl StationMap {
         let _ = memory.set_zoom(1.0);
         Self {
             memory,
-            tiles: None,
-            provider: None,
+            layer: MapLayer::default(),
             dragging: false,
             needle: (0.0, 0.0),
             square: None,
@@ -119,7 +117,7 @@ impl StationMap {
 
     /// Whether a basemap layer exists (with a local tile store or the HTTP source).
     pub(crate) fn has_tile_layer(&self) -> bool {
-        self.tiles.is_some()
+        self.layer.is_some()
     }
 
     /// Whether a drag that started on the needle is running.
@@ -217,17 +215,9 @@ impl StationMap {
         }
     }
 
-    /// The layer of `provider` from `source`: the local tile store, and over HTTP like the main
-    /// map unless `source` is cache-only.
-    fn ensure_tiles(&mut self, ctx: &egui::Context, provider: &TileProvider, source: &MapTiles) {
-        if self.tiles.is_none() || self.provider.as_ref() != Some(provider) {
-            self.tiles = source.layer(provider, ctx);
-            self.provider = Some(provider.clone());
-        }
-    }
-
-    /// The map `name` at `rect`: the basemap of `provider` from `source` at `opacity`,
-    /// the locator square, the needle and the scale info. A left-button drag that starts on the
+    /// The map `name` at `rect`: the basemap from `source` at `opacity` (its provider: the
+    /// app's committed one for [`MapTiles::like_main_map`], else `provider`), the locator square,
+    /// the needle, the scale info and the provider credit as on the main map. A left-button drag that starts on the
     /// needle moves it only with a valid `call` and sets its tooltip; meanwhile the map does not
     /// pan. The plain wheel zooms in whole steps within `0..=20` around the point under the
     /// pointer. The drag's start, tooltip and stop are applied here; the caller moves the
@@ -291,8 +281,7 @@ impl StationMap {
         underlay: impl FnOnce(&Ui, &Projector<'_>),
         overlay: impl FnOnce(&Ui, &Projector<'_>),
     ) -> NeedleDrag {
-        self.ensure_tiles(ui.ctx(), provider, source);
-        tiles::record_map_probe(ui.ctx(), name, provider, source.is_cache_only());
+        self.layer.update(ui.ctx(), name, source, provider.clone());
         let drag = self.draw(ui, name, rect, call, opacity, underlay, overlay);
         if drag.started {
             self.dragging = true;
@@ -319,9 +308,10 @@ impl StationMap {
         overlay: impl FnOnce(&Ui, &Projector<'_>),
     ) -> NeedleDrag {
         let valid_call = callsign::check(call);
+        let credit = self.layer.credit();
         let Self {
             memory,
-            tiles,
+            layer,
             dragging,
             needle,
             square,
@@ -394,7 +384,7 @@ impl StationMap {
             if dragging {
                 map = map.drag_pan_buttons(DragPanButtons::empty());
             }
-            if let Some(t) = tiles.as_mut() {
+            if let Some(t) = layer.tiles_mut() {
                 map = map.with_layer(t, opacity);
             }
             widgets::scoped(ui, rect, |ui| {
@@ -459,6 +449,7 @@ impl StationMap {
                     let bars = scale_bars(memory.zoom(), centre.y(), response.rect.width());
                     paint_scale(ui.painter(), response.rect.min, &bars);
                     *scale = bars.iter().map(|b| b.0).collect();
+                    crate::ui::map::draw_credit(ui.painter(), response.rect, credit);
                 });
             });
         });

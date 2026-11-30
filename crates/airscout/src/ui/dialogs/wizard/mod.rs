@@ -756,10 +756,21 @@ impl WizardState {
     /// Draw the wizard client centred in the window. Nothing else is drawn meanwhile, so the
     /// main map fetches no tiles.
     pub fn show(&mut self, ui: &mut Ui, store: Option<&Arc<TileStore>>) -> WizardAction {
+        self.show_with(ui, store, None)
+    }
+
+    /// [`Self::show`], the maps drawn with `provider_override` instead of the draft's provider
+    /// when set (the app's provider override, a test seam). The maps stay cache-only either way.
+    pub fn show_with(
+        &mut self,
+        ui: &mut Ui,
+        store: Option<&Arc<TileStore>>,
+        provider_override: Option<crate::tiles::TileProvider>,
+    ) -> WizardAction {
         let ctx = ui.ctx().clone();
         let action = frame::frame(ui, self, |ui, st, rect| {
             st.ensure_entered();
-            pages::show(ui, st, rect, store);
+            pages::show(ui, st, rect, store, provider_override.as_ref());
         });
         self.show_disclaimer(&ctx);
         action

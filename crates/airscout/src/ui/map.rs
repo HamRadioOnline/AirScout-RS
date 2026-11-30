@@ -15,15 +15,12 @@ use crate::ui::map_geom::{beam_wedges, contains, hit_plane, pad, paths_bbox, HIT
 use as_aircraft::PlaneInfo;
 use as_geo::latlon::{GPoint, GRect};
 use as_geo::maidenhead::check_lat_lon;
-use as_maps::TileStore;
 use as_settings::{Secret, Settings};
 use chrono::Utc;
 use eframe::egui::{
     self, Align2, Color32, ColorImage, FontId, Mesh, Painter, Pos2, Rect, Shape, Stroke,
     StrokeKind, TextureHandle, TextureId, TextureOptions, Vec2,
 };
-use std::path::PathBuf;
-use std::sync::Arc;
 use walkers::{lon_lat, Map, MapMemory, Projector, StyledSources};
 
 /// Alpha channel of the upstream plane icon (`AirScout/plane.png`, 128 x 128, nose up): the
@@ -158,8 +155,7 @@ struct Overlays {
 pub struct MapView {
     memory: MapMemory,
     tiles: Option<StyledSources>,
-    /// Tile cache directory; `None` means no tiles (tests).
-    tile_dir: Option<PathBuf>,
+    /// The provider of the map, from [`AppState::tile_policy`].
     provider: TileProvider,
     overlays: Overlays,
     /// `path_gen` the view was last fitted to.
@@ -180,21 +176,25 @@ pub struct MapView {
     user_overlay: OverlayLayer,
 }
 
+impl Default for MapView {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl MapView {
-    /// Map that loads missing tiles over HTTP into `tile_dir` (`<data_dir>/tiles`); `None` gives
-    /// [`Self::without_tiles`].
-    pub fn new(tile_dir: Option<&std::path::Path>) -> Self {
-        let mut v = Self::without_tiles();
-        v.tile_dir = tile_dir.map(std::path::Path::to_path_buf);
-        v
+    /// A map whose tiles follow [`AppState::tile_policy`] in each pass: the main map's layer
+    /// while it may download, else no tile layer.
+    pub fn new() -> Self {
+        Self::without_tiles()
     }
 
-    /// Map without a tile layer (no network access; used by tests).
+    /// [`Self::new`]: without its own tile switch, so with the default policy of a test
+    /// [`AppState`] it has no tile layer and opens no socket.
     pub fn without_tiles() -> Self {
         Self {
             memory: MapMemory::default(),
             tiles: None,
-            tile_dir: None,
             provider: tiles::provider_by_name("", &Secret::default()),
             overlays: Overlays::default(),
             fitted_for: None,
@@ -230,20 +230,21 @@ impl MapView {
         self.fit_requested = true;
     }
 
-    /// Rebuilds the tile layer when the provider or its key changed (Options dialog).
-    fn ensure_tiles(
-        &mut self,
-        ctx: &egui::Context,
-        name: &str,
-        key: &Secret,
-        store: Option<&Arc<TileStore>>,
-    ) {
-        let Some(dir) = &self.tile_dir else { return };
-        let provider = tiles::provider_by_name(name, key);
-        if self.tiles.is_none() || provider != self.provider {
-            self.tiles = Some(tiles::tile_layer(&provider, store.cloned(), dir, ctx));
-            self.provider = provider;
+    /// Follow [`AppState::tile_policy`] ([`AppState::map_tiles`], the source the dialog maps
+    /// read too): while it may download, the store-first + HTTP layer of its provider, rebuilt
+    /// when the provider or its key changes (Options OK); else no tile layer. Records the probe
+    /// of the map `name`.
+    fn ensure_tiles(&mut self, ctx: &egui::Context, name: &str, state: &AppState) {
+        let source = state.map_tiles();
+        let provider = source.provider_or(self.provider.clone());
+        let online = !source.is_cache_only();
+        if !online {
+            self.tiles = None;
+        } else if self.tiles.is_none() || provider != self.provider {
+            self.tiles = source.layer(&provider, ctx);
         }
+        tiles::record_map_probe(ctx, name, &provider, !online);
+        self.provider = provider;
     }
 
     fn plane_texture(&mut self, ctx: &egui::Context) -> TextureId {
@@ -257,12 +258,7 @@ impl MapView {
     /// The Spectrum map has its own viewport and uses only the routes and nearest marker.
     pub fn show_nearest(&mut self, ui: &mut egui::Ui, state: &AppState) {
         let gui = &state.settings.gui;
-        self.ensure_tiles(
-            ui.ctx(),
-            &gui.map_provider,
-            &gui.thunderforest_api_key,
-            state.map_store.as_ref(),
-        );
+        self.ensure_tiles(ui.ctx(), "gm_Nearest", state);
         self.update_overlays(state);
 
         let target = nearest_view(state);
@@ -368,13 +364,7 @@ impl MapView {
 
     /// Draw the map into the remaining space of `ui`.
     pub fn show(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
-        let gui = &state.settings.gui;
-        self.ensure_tiles(
-            &ui.ctx().clone(),
-            &gui.map_provider,
-            &gui.thunderforest_api_key,
-            state.map_store.as_ref(),
-        );
+        self.ensure_tiles(&ui.ctx().clone(), "gm_Main", state);
         self.update_overlays(state);
         if let Some(e) = self.user_overlay.sync(ui.ctx(), &state.settings.gui) {
             state.status = e;
@@ -1001,6 +991,16 @@ fn paint_tooltip(painter: &Painter, bounds: Rect, anchor: Pos2, lines: &[String]
     painter.galley(r.min + Vec2::splat(4.0), galley, Color32::BLACK);
 }
 
+/// The provider credit of a dialog or wizard map's layer ([`tiles::MapLayer::credit`]) over the
+/// bottom-right corner of `rect`, as the main map paints its own; nothing for `None` (no layer).
+pub(crate) fn draw_credit(painter: &Painter, rect: Rect, credit: Option<&str>) {
+    if let Some(text) = credit {
+        draw_attribution(painter, rect, text);
+    }
+}
+
+/// The provider credit `text` over the bottom-right corner of `rect`, on the main and Spectrum
+/// maps and ([`draw_credit`]) on every dialog map with a tile layer.
 fn draw_attribution(painter: &Painter, rect: Rect, text: &str) {
     let galley =
         painter.layout_no_wrap(text.to_string(), FontId::proportional(10.0), Color32::BLACK);

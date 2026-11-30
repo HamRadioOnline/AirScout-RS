@@ -29,7 +29,7 @@ impl AirScoutApp {
     pub fn for_test(state: AppState, rx: Receiver<ServiceEvent>) -> Self {
         Self {
             state,
-            maps: crate::ui::Maps::without_tiles(),
+            maps: crate::ui::Maps::new(),
             rx,
             map_capture: None,
         }
@@ -65,9 +65,10 @@ impl AirScoutApp {
             state.status = n;
         }
         state.settings_path = Some(settings_path.clone());
-        // The main map, the Spectrum map and the dialog maps download tiles exactly while
-        // `tile_dir` is set.
-        state.tile_dir = Some(crate::tiles::tiles_cache_dir(data_dir));
+        // The one switch of the main map, the Spectrum map and the dialog maps.
+        state
+            .tile_policy
+            .set_http_cache(Some(crate::tiles::tiles_cache_dir(data_dir)));
         state.data_dir = Some(data_dir.to_path_buf());
         // Without the store the map loads every tile over HTTP, as before.
         let (map_store, store_error) = crate::tiles::open_store(data_dir);
@@ -79,10 +80,9 @@ impl AirScoutApp {
                 format!("{}; {msg}", state.status)
             };
         }
-        let maps = crate::ui::Maps::new(state.tile_dir.as_deref());
         Self {
             state,
-            maps,
+            maps: crate::ui::Maps::new(),
             rx,
             map_capture: None,
         }
@@ -162,7 +162,11 @@ impl AirScoutApp {
                 ));
             }
             let action = match self.state.wizard.as_mut() {
-                Some(w) => w.show(ui, self.state.map_store.as_ref()),
+                Some(w) => w.show_with(
+                    ui,
+                    self.state.map_store.as_ref(),
+                    self.state.tile_policy.provider_override(),
+                ),
                 None => WizardAction::None,
             };
             if self.state.wizard_requests() {
@@ -214,6 +218,7 @@ impl AirScoutApp {
             ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Focus);
         }
         self.finish_map_capture();
+        self.state.sync_tile_policy();
         crate::ui::show(ui, &mut self.state, &mut self.maps);
         self.request_map_capture(&ctx);
         self.state.sync_my();

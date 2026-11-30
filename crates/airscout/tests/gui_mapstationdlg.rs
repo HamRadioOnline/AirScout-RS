@@ -595,7 +595,9 @@ fn grid_follows_overlay_and_zoom() {
 fn station_map_opens_no_socket() {
     let server = tile_server();
     let mut sh = shell(station(centre("JO50AA")), BIG);
-    sh.state().tile_provider_override = Some(server.provider());
+    sh.state()
+        .tile_policy
+        .set_provider_override(Some(server.provider()));
     sh.open_options(OptionsTab::Stations);
     sh.calls.borrow_mut().mark();
     sh.harness

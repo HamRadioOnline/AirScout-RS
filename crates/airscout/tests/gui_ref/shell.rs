@@ -623,8 +623,8 @@ pub struct Shell {
 /// The app shell around `settings` at a window of `size` points: an [`AirScoutApp::for_test`]
 /// with [`CountingServices`], a temp data directory with its tile cache directory, and a cold
 /// tile store as `map_store`, drawn with [`AirScoutApp::frame`] and the forms trace on. As in
-/// [`AirScoutApp::for_test`], the main map may not download (`state.tile_dir` stays `None`), so
-/// the dialog maps are cache-only; a test that sets `tile_dir` lets them download like the main
+/// [`AirScoutApp::for_test`], the maps may not download (`state.tile_policy` has no HTTP cache),
+/// so the dialog maps are cache-only; a test that sets one lets them download like the main
 /// map.
 pub fn shell(settings: Settings, size: Vec2) -> Shell {
     let data_dir = tempfile::tempdir().expect("temp data dir");
@@ -787,7 +787,7 @@ pub fn tile_server() -> TileServer {
 }
 
 impl TileServer {
-    /// A tile provider that names this server, for `AppState::tile_provider_override`.
+    /// A tile provider that names this server, for `TilePolicy::set_provider_override`.
     pub fn provider(&self) -> TileProvider {
         TileProvider {
             name: "Localhost",

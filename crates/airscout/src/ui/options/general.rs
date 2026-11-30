@@ -6,7 +6,7 @@
 
 use super::coverage::area_rect;
 use super::fields::{covered_area, covered_area_inclusive};
-use crate::tiles::{self, MapTiles, TileProvider};
+use crate::tiles::{self, MapLayer, MapTiles};
 use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::trace::{self, Kind};
 use crate::ui::forms::widgets;
@@ -15,15 +15,14 @@ use as_geo::latlon::GRect;
 use as_settings::Settings;
 use eframe::egui::{self, Rect, Ui};
 use std::ops::RangeInclusive;
-use walkers::{lon_lat, Map, MapMemory, StyledSources};
+use walkers::{lon_lat, Map, MapMemory};
 
 /// The coverage map: a navigable basemap of the active provider (see [`MapTiles`]), with the
 /// magenta area rectangle on top.
 #[derive(Default)]
 pub(crate) struct AreaPreview {
     memory: MapMemory,
-    tiles: Option<StyledSources>,
-    provider: Option<TileProvider>,
+    layer: MapLayer,
     /// The last valid area the rectangle was drawn for and the camera was fitted to.
     area: Option<GRect>,
     /// Force the next [`show`] to refit the camera even when `area` is unchanged
@@ -56,7 +55,9 @@ impl AreaPreview {
     /// rectangle; unchanged frames leave the camera alone. `source` gives the layer: the local
     /// tile store first, then over HTTP like the main map unless it is cache-only (the
     /// first-run wizard, or while the main map may not download); a cache-only map without a
-    /// store stays blank.
+    /// store stays blank. The provider is the app's committed one for
+    /// [`MapTiles::like_main_map`] (never the Options draft's), else the one of `s`. A map with a
+    /// layer shows the provider credit as the main map does.
     pub(crate) fn show_at(
         &mut self,
         ui: &mut Ui,
@@ -65,15 +66,9 @@ impl AreaPreview {
         s: &Settings,
         source: &MapTiles,
     ) {
-        let provider = source.provider_or(tiles::provider_by_name(
-            &s.gui.map_provider,
-            &s.gui.thunderforest_api_key,
-        ));
-        if self.tiles.is_none() || self.provider.as_ref() != Some(&provider) {
-            self.tiles = source.layer(&provider, ui.ctx());
-            self.provider = Some(provider.clone());
-        }
-        tiles::record_map_probe(ui.ctx(), name, &provider, source.is_cache_only());
+        let own = tiles::provider_by_name(&s.gui.map_provider, &s.gui.thunderforest_api_key);
+        self.layer.update(ui.ctx(), name, source, own);
+        let credit = self.layer.credit();
 
         // Refit on entry (forced by `on_enter`) or when the (valid) bounds
         // actually changed; unchanged frames leave the camera alone.
@@ -97,7 +92,7 @@ impl AreaPreview {
             let Self {
                 area,
                 memory,
-                tiles,
+                layer,
                 inclusive,
                 ..
             } = self;
@@ -107,7 +102,7 @@ impl AreaPreview {
                 None => lon_lat(0.0, 0.0),
             };
             let mut map = Map::new(None, memory, my_position);
-            if let Some(t) = tiles.as_mut() {
+            if let Some(t) = layer.tiles_mut() {
                 map = map.with_layer(t, s.gui.map_opacity);
             }
             widgets::scoped(ui, map_rect, |ui| {
@@ -115,6 +110,7 @@ impl AreaPreview {
                     if let Some(r) = *area {
                         area_rect(ui.painter(), projector, r, inclusive);
                     }
+                    crate::ui::map::draw_credit(ui.painter(), projector.map_rect(), credit);
                 });
             });
         });
@@ -128,7 +124,7 @@ impl AreaPreview {
 
     /// Whether a basemap layer exists (with a local tile store or the HTTP source).
     pub(crate) fn has_tile_layer(&self) -> bool {
-        self.tiles.is_some()
+        self.layer.is_some()
     }
 
     /// The area the magenta rectangle is drawn for, `None` when none is drawn. Test hook.

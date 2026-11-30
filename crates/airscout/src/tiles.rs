@@ -4,7 +4,7 @@ use as_maps::{TileKey, TileStore};
 use as_settings::Secret;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, RwLock};
 use walkers::sources::{Attribution, TileUrls};
 use walkers::{
     HeaderValue, HttpOptions, HttpSource, SourceData, Stats, Style, StyledSources, TileData,
@@ -183,20 +183,98 @@ pub fn tile_layer(
     )
 }
 
-/// Where a dialog map takes its tiles from (owner 2026-11-30: online like the main map).
+/// The one runtime tile policy of the app ([`crate::app::AppState::tile_policy`]): whether a
+/// map may fetch a missing tile over HTTP (the disk cache directory of the HTTP loader, set by
+/// the app shell from the data directory; `None` downloads nothing) and the committed provider
+/// (`gui.map_provider` with the Thunderforest key, mirrored from the stored settings by
+/// [`crate::app::AppState::sync_tile_policy`]). The main and Spectrum maps
+/// ([`crate::ui::map::MapView`]) and every dialog map ([`MapTiles::like_main_map`]) read this
+/// one shared value in each pass, so they always agree, and a change also applies to the maps
+/// already open. Clones share the state.
+#[derive(Clone, Default)]
+pub struct TilePolicy(Arc<RwLock<PolicyState>>);
+
+#[derive(Default)]
+struct PolicyState {
+    http_cache: Option<PathBuf>,
+    committed: Option<TileProvider>,
+    provider_override: Option<TileProvider>,
+}
+
+impl TilePolicy {
+    fn read(&self) -> std::sync::RwLockReadGuard<'_, PolicyState> {
+        self.0.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn write(&self) -> std::sync::RwLockWriteGuard<'_, PolicyState> {
+        self.0.write().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The disk cache directory of the HTTP loader while the maps may download, else `None`.
+    pub fn http_cache(&self) -> Option<PathBuf> {
+        self.read().http_cache.clone()
+    }
+
+    /// Let the maps download missing tiles into `dir`, or (`None`) download nothing.
+    pub fn set_http_cache(&self, dir: Option<PathBuf>) {
+        self.write().http_cache = dir;
+    }
+
+    /// Whether the maps may download missing tiles.
+    pub fn may_download(&self) -> bool {
+        self.read().http_cache.is_some()
+    }
+
+    /// Take the committed provider `name` with the Thunderforest `key` ([`provider_by_name`]).
+    pub fn set_committed(&self, name: &str, key: &Secret) {
+        let p = provider_by_name(name, key);
+        if self.read().committed.as_ref() != Some(&p) {
+            self.write().committed = Some(p);
+        }
+    }
+
+    /// The provider every map that follows the policy draws with: the test override if set,
+    /// else the committed one (OpenStreetMap before the first [`Self::set_committed`]).
+    pub fn provider(&self) -> TileProvider {
+        let st = self.read();
+        st.provider_override
+            .clone()
+            .or_else(|| st.committed.clone())
+            .unwrap_or_else(|| provider_by_name("", &Secret::default()))
+    }
+
+    /// Draw every map, the first-run wizard's included, with `provider` instead of the
+    /// configured one. Test seam: a localhost tile server.
+    #[doc(hidden)]
+    pub fn set_provider_override(&self, provider: Option<TileProvider>) {
+        self.write().provider_override = provider;
+    }
+
+    /// The provider set by [`Self::set_provider_override`].
+    #[doc(hidden)]
+    pub fn provider_override(&self) -> Option<TileProvider> {
+        self.read().provider_override.clone()
+    }
+}
+
+/// Where a map takes its tiles from (owner 2026-11-30: the dialog maps online like the main
+/// map).
 ///
-/// The local `store` comes first. With `http_cache` (the main map's tile cache directory, set
-/// exactly while the main map may download: [`crate::app::AppState::tile_dir`]) a missing tile
-/// is fetched with the main map's layer ([`tile_layer`]: same provider URL, user agent,
-/// attribution and disk cache); without it the layer is the cache-only one
-/// ([`cached_tile_layer`]) and nothing is downloaded. The first-run wizard always uses
-/// [`Self::cache_only`].
+/// The local `store` comes first. [`Self::like_main_map`] follows the app's [`TilePolicy`] in
+/// each pass: while it may download, a missing tile is fetched with the main map's layer
+/// ([`tile_layer`]: same provider URL, user agent, attribution and disk cache), else the layer
+/// is the cache-only one ([`cached_tile_layer`]) and nothing is downloaded; the provider is the
+/// policy's committed one, never an unsaved Options draft. [`Self::cache_only`] (the first-run
+/// wizard, and dialogs built without the app) never downloads and draws the caller's own
+/// provider. Each view builds its own layer and so its own HTTP downloader; the views share
+/// only the disk cache, so concurrent cold misses of the same tile in two views may fetch it
+/// twice.
 #[derive(Clone, Default)]
 pub struct MapTiles {
     store: Option<Arc<TileStore>>,
-    http_cache: Option<PathBuf>,
-    /// The provider the Options maps use instead of the draft's one. Test seam
-    /// ([`crate::app::AppState::tile_provider_override`]).
+    policy: Option<TilePolicy>,
+    /// The provider a cache-only map draws instead of the caller's own. Test seam
+    /// ([`TilePolicy::set_provider_override`]).
     provider_override: Option<TileProvider>,
 }
 
@@ -209,31 +287,40 @@ impl MapTiles {
         }
     }
 
-    /// Tiles as the main map loads them: `store` first, then over HTTP with the disk cache in
-    /// `http_cache`. `None` (the main map may not download) gives [`Self::cache_only`].
-    pub fn like_main_map(store: Option<Arc<TileStore>>, http_cache: Option<PathBuf>) -> Self {
+    /// Tiles as the main map loads them: `store` first, then over HTTP exactly while `policy`
+    /// may download, with its provider.
+    pub fn like_main_map(store: Option<Arc<TileStore>>, policy: &TilePolicy) -> Self {
         Self {
             store,
-            http_cache,
+            policy: Some(policy.clone()),
             provider_override: None,
         }
     }
 
-    /// The provider the Options maps draw with instead of the draft's one.
+    /// The provider a cache-only map draws with instead of the caller's own (test seam).
     #[doc(hidden)]
     pub fn with_provider_override(mut self, provider: Option<TileProvider>) -> Self {
         self.provider_override = provider;
         self
     }
 
-    /// Whether the layer stays cache-only (no HTTP fallback).
-    pub fn is_cache_only(&self) -> bool {
-        self.http_cache.is_none()
+    /// The disk cache directory of the HTTP loader while the layer may download.
+    fn http_cache(&self) -> Option<PathBuf> {
+        self.policy.as_ref().and_then(TilePolicy::http_cache)
     }
 
-    /// The override if set, else `configured`.
-    pub(crate) fn provider_or(&self, configured: TileProvider) -> TileProvider {
-        self.provider_override.clone().unwrap_or(configured)
+    /// Whether the layer stays cache-only (no HTTP fallback) in this pass.
+    pub fn is_cache_only(&self) -> bool {
+        !self.policy.as_ref().is_some_and(TilePolicy::may_download)
+    }
+
+    /// The provider to draw: the policy's for [`Self::like_main_map`], else the override if
+    /// set, else `own` (the caller's configured one).
+    pub(crate) fn provider_or(&self, own: TileProvider) -> TileProvider {
+        match &self.policy {
+            Some(p) => p.provider(),
+            None => self.provider_override.clone().unwrap_or(own),
+        }
     }
 
     /// The map layer of `p`; `None` for a cache-only layer without a store (a blank map).
@@ -242,13 +329,59 @@ impl MapTiles {
         p: &TileProvider,
         ctx: &eframe::egui::Context,
     ) -> Option<StyledSources> {
-        match &self.http_cache {
-            Some(dir) => Some(tile_layer(p, self.store.clone(), dir, ctx)),
+        match self.http_cache() {
+            Some(dir) => Some(tile_layer(p, self.store.clone(), &dir, ctx)),
             None => self
                 .store
                 .as_ref()
                 .map(|st| cached_tile_layer(p, st.clone(), ctx)),
         }
+    }
+}
+
+/// The basemap layer of one dialog or wizard map: built from a [`MapTiles`] and rebuilt when
+/// the provider or the download policy changes.
+#[derive(Default)]
+pub(crate) struct MapLayer {
+    tiles: Option<StyledSources>,
+    /// The provider of `tiles` and whether they download.
+    key: Option<(TileProvider, bool)>,
+}
+
+impl MapLayer {
+    /// Bring the layer up to date with `source` (the provider from
+    /// [`MapTiles::provider_or`] of `own`) and record the probe of the map `name`.
+    pub(crate) fn update(
+        &mut self,
+        ctx: &eframe::egui::Context,
+        name: &str,
+        source: &MapTiles,
+        own: TileProvider,
+    ) {
+        let provider = source.provider_or(own);
+        let online = !source.is_cache_only();
+        if self.key.as_ref() != Some(&(provider.clone(), online)) {
+            self.tiles = source.layer(&provider, ctx);
+            self.key = Some((provider.clone(), online));
+        }
+        record_map_probe(ctx, name, &provider, !online);
+    }
+
+    /// The layer, if any (none: a cache-only map without a store).
+    pub(crate) fn tiles_mut(&mut self) -> Option<&mut StyledSources> {
+        self.tiles.as_mut()
+    }
+
+    /// Whether a layer exists.
+    pub(crate) fn is_some(&self) -> bool {
+        self.tiles.is_some()
+    }
+
+    /// The credit of the drawn provider, `None` without a layer. The map paints it with the main
+    /// map's painter ([`crate::ui::map::draw_credit`]).
+    pub(crate) fn credit(&self) -> Option<&'static str> {
+        self.tiles.as_ref()?;
+        self.key.as_ref().map(|(p, _)| p.attribution)
     }
 }
 
@@ -679,19 +812,29 @@ mod tests {
         let p = osm_provider();
         let cache = tempfile::tempdir().unwrap();
         // The main map may not download: cache-only, and blank without a store.
-        let off = MapTiles::like_main_map(None, None);
+        let policy = TilePolicy::default();
+        let off = MapTiles::like_main_map(None, &policy);
         assert!(off.is_cache_only());
         assert!(off.layer(&p, &ctx).is_none());
         let (_dir, store) = store_with(DBID_OSM);
-        let off = MapTiles::like_main_map(Some(store.clone()), None);
+        let off = MapTiles::like_main_map(Some(store.clone()), &policy);
         assert!(off.is_cache_only());
         assert!(off.layer(&p, &ctx).is_some());
-        // It may: the main map's store-first + HTTP layer, also without a store.
-        let on = MapTiles::like_main_map(None, Some(cache.path().to_path_buf()));
-        assert!(!on.is_cache_only());
+        // It may: the main map's store-first + HTTP layer, also without a store; the change
+        // reaches the `MapTiles` handed out before it, and so does its revocation.
+        let on = MapTiles::like_main_map(None, &policy);
+        policy.set_http_cache(Some(cache.path().to_path_buf()));
+        assert!(!on.is_cache_only() && !off.is_cache_only());
         let layer = on.layer(&p, &ctx).expect("an HTTP layer without a store");
         let texts: Vec<&str> = layer.attributions().iter().map(|a| a.text).collect();
         assert_eq!(texts, [p.attribution]);
+        policy.set_http_cache(None);
+        assert!(on.is_cache_only());
+        // The provider is the policy's committed one, not the caller's own.
+        let topo = provider_by_name("OpenTopoMap", &Secret::default());
+        assert_eq!(on.provider_or(topo.clone()), p);
+        policy.set_committed("OpenTopoMap", &Secret::default());
+        assert_eq!(on.provider_or(p.clone()), topo);
         assert!(MapTiles::cache_only(Some(store)).is_cache_only());
     }
 

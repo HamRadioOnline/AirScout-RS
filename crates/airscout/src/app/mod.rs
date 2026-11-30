@@ -318,19 +318,15 @@ pub struct AppState {
     /// The data directory; `None` exports nowhere (tests).
     pub data_dir: Option<PathBuf>,
     horizon_seq: u64,
-    /// The HTTP disk cache of the map tiles, set by the app shell from the data directory. It
-    /// is the one switch for tile downloads: `Some` lets the main and Spectrum maps
-    /// ([`crate::ui::Maps::new`]) and, through [`Self::dialog_map_tiles`], the dialog maps fetch
-    /// missing tiles over HTTP; `None` (tests) downloads nothing and leaves the dialog maps
-    /// cache-only. The first-run wizard's maps are cache-only either way.
-    pub tile_dir: Option<PathBuf>,
+    /// The one tile policy of every map: the app shell lets it download into the HTTP disk
+    /// cache of the data directory; the default (tests) downloads nothing. The main and Spectrum
+    /// maps and, through [`Self::map_tiles`], the dialog maps read it in each pass, with the
+    /// committed provider ([`Self::sync_tile_policy`]). The first-run wizard's maps are
+    /// cache-only either way.
+    pub tile_policy: crate::tiles::TilePolicy,
     /// The `as-maps` tile store (`<data>/maptiles.gmdb`) the map layers read first; `None`
     /// loads every tile over HTTP.
     pub map_store: Option<Arc<as_maps::TileStore>>,
-    /// The tile provider every dialog map uses instead of the configured one
-    /// ([`Self::dialog_tile_provider`]). Test seam: a localhost tile server.
-    #[doc(hidden)]
-    pub tile_provider_override: Option<crate::tiles::TileProvider>,
     /// Where `apply_options` saves the settings; `None` saves nowhere (tests).
     pub settings_path: Option<PathBuf>,
     /// The first-run wizard, while it is open. Nothing runs and nothing is saved meanwhile.
@@ -563,9 +559,8 @@ impl AppState {
             download_area_dlg: None,
             data_dir: None,
             horizon_seq: 0,
-            tile_dir: None,
+            tile_policy: crate::tiles::TilePolicy::default(),
             map_store: None,
-            tile_provider_override: None,
             settings_path: None,
             wizard: None,
             wizard_title_pending: false,
@@ -581,23 +576,30 @@ impl AppState {
         }
     }
 
-    /// The tile provider of the dialog maps, taken when a dialog opens: the override if set,
-    /// else the configured provider (`gui.map_provider`, with the Thunderforest key).
-    #[doc(hidden)]
-    pub fn dialog_tile_provider(&self) -> crate::tiles::TileProvider {
-        self.tile_provider_override.clone().unwrap_or_else(|| {
-            crate::tiles::provider_by_name(
-                &self.settings.gui.map_provider,
-                &self.settings.gui.thunderforest_api_key,
-            )
-        })
+    /// Mirror the stored (committed) provider, `gui.map_provider` with the Thunderforest key,
+    /// into [`Self::tile_policy`]; an unsaved Options draft never reaches it. The shell calls it
+    /// in each pass, and so do [`Self::map_tiles`] and [`Self::dialog_tile_provider`].
+    pub fn sync_tile_policy(&self) {
+        let gui = &self.settings.gui;
+        self.tile_policy
+            .set_committed(&gui.map_provider, &gui.thunderforest_api_key);
     }
 
-    /// The tiles of the dialog maps (Options, station, horizon and traffic maps; not the
-    /// wizard's): the store first, then over HTTP like the main map exactly while it may
-    /// download ([`Self::tile_dir`]), else cache-only (owner 2026-11-30).
-    pub fn dialog_map_tiles(&self) -> crate::tiles::MapTiles {
-        crate::tiles::MapTiles::like_main_map(self.map_store.clone(), self.tile_dir.clone())
+    /// The tile provider of the maps: the committed one ([`Self::tile_policy`]; the test
+    /// override if set).
+    #[doc(hidden)]
+    pub fn dialog_tile_provider(&self) -> crate::tiles::TileProvider {
+        self.sync_tile_policy();
+        self.tile_policy.provider()
+    }
+
+    /// The tiles of the main and Spectrum maps and of the dialog maps (Options, station,
+    /// horizon and traffic maps; not the wizard's): the store first, then over HTTP exactly
+    /// while [`Self::tile_policy`] may download, else cache-only, with its committed provider
+    /// (owner 2026-11-30).
+    pub fn map_tiles(&self) -> crate::tiles::MapTiles {
+        self.sync_tile_policy();
+        crate::tiles::MapTiles::like_main_map(self.map_store.clone(), &self.tile_policy)
     }
 
     /// Both locator fields and their station positions are valid.

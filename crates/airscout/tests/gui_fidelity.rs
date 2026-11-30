@@ -2163,7 +2163,9 @@ fn options_get_the_dialog_tile_provider() {
     let configured =
         airscout::tiles::provider_by_name(&gui.map_provider, &gui.thunderforest_api_key);
     assert_eq!(sh.state().dialog_tile_provider(), configured);
-    sh.state().tile_provider_override = Some(server.provider());
+    sh.state()
+        .tile_policy
+        .set_provider_override(Some(server.provider()));
     assert_eq!(sh.state().dialog_tile_provider(), server.provider());
     sh.open_options(OptionsTab::General);
     let dlg = sh.state().options_dlg.as_ref().expect("Options is open");

@@ -10,14 +10,14 @@
 
 use super::general::padded_extent;
 use crate::coverage::{CoverState, CoverageData};
-use crate::tiles::{self, MapTiles, TileProvider};
+use crate::tiles::{self, MapLayer, MapTiles};
 use crate::ui::forms::{trace, widgets};
 use crate::ui::map_geom::{clamp_mercator_lat, fit_view};
 use as_elevation::ElevationModel;
 use as_geo::latlon::{GPoint, GRect};
 use as_settings::Settings;
 use eframe::egui::{self, vec2, Color32, Pos2, Rect, Shape, Stroke, StrokeKind};
-use walkers::{lon_lat, Map, MapMemory, Projector, StyledSources};
+use walkers::{lon_lat, Map, MapMemory, Projector};
 
 /// The area rectangle: magenta, width 3 (`:1371-1374`).
 const AREA: Color32 = Color32::from_rgb(255, 0, 255);
@@ -54,8 +54,7 @@ pub(crate) struct CoverageView {
     /// Number of catalogue tiles in `data`.
     tiles_in_data: usize,
     memory: MapMemory,
-    tiles: Option<StyledSources>,
-    provider: Option<TileProvider>,
+    layer: MapLayer,
     /// Fit the camera to the padded area on the next draw (set on entry).
     refit: bool,
     /// Draw, fit and request areas with equal minimum and maximum bounds too
@@ -120,7 +119,7 @@ impl CoverageView {
 
     /// Whether a basemap layer exists (with a local tile store or the HTTP source).
     pub(crate) fn has_tile_layer(&self) -> bool {
-        self.tiles.is_some()
+        self.layer.is_some()
     }
 
     /// The camera's detached centre as `(lon, lat)` and its zoom.
@@ -136,7 +135,9 @@ impl CoverageView {
     /// button `button_name` over its top-right corner. `source` gives the basemap: the local tile
     /// store first, then over HTTP like the main map unless it is cache-only (the first-run
     /// wizard, or while the main map may not download); a cache-only map without a store stays
-    /// blank.
+    /// blank. The provider is the app's committed one for [`MapTiles::like_main_map`] (never the
+    /// Options draft's), else the one of `s`. A map with a layer shows the provider credit as
+    /// the main map does.
     pub(crate) fn show_inline(
         &mut self,
         ui: &mut egui::Ui,
@@ -146,15 +147,9 @@ impl CoverageView {
         map_name: &str,
         button_name: &str,
     ) -> Option<CoverageAction> {
-        let provider = source.provider_or(tiles::provider_by_name(
-            &s.gui.map_provider,
-            &s.gui.thunderforest_api_key,
-        ));
-        if self.tiles.is_none() || self.provider.as_ref() != Some(&provider) {
-            self.tiles = source.layer(&provider, ui.ctx());
-            self.provider = Some(provider.clone());
-        }
-        tiles::record_map_probe(ui.ctx(), map_name, &provider, source.is_cache_only());
+        let own = tiles::provider_by_name(&s.gui.map_provider, &s.gui.thunderforest_api_key);
+        self.layer.update(ui.ctx(), map_name, source, own);
+        let credit = self.layer.credit();
         let area = if self.inclusive {
             super::fields::covered_area_inclusive(&s.area)
         } else {
@@ -172,7 +167,7 @@ impl CoverageView {
             let Self {
                 data,
                 memory,
-                tiles,
+                layer,
                 inclusive,
                 ..
             } = self;
@@ -182,12 +177,13 @@ impl CoverageView {
                 None => lon_lat(0.0, 0.0),
             };
             let mut map = Map::new(None, memory, centre);
-            if let Some(t) = tiles.as_mut() {
+            if let Some(t) = layer.tiles_mut() {
                 map = map.with_layer(t, s.gui.map_opacity);
             }
             widgets::scoped(ui, rect, |ui| {
                 map.show(ui, |ui, _response, projector, _memory| {
                     paint(ui, projector, area, data.as_ref(), inclusive);
+                    crate::ui::map::draw_credit(ui.painter(), projector.map_rect(), credit);
                 });
             });
         });

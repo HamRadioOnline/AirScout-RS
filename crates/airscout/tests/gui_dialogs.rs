@@ -7,7 +7,7 @@
 mod gui_ref;
 
 use airscout::analysis::AnalysisJob;
-use airscout::app::{BottomTab, ControlTab};
+use airscout::app::{BottomTab, ControlTab, MapTab};
 use airscout::history::HistoryData;
 use airscout::jobs::JobEvent;
 use airscout::maintenance::{DbId, MaintenanceJob};
@@ -28,7 +28,7 @@ use egui_kittest::Harness;
 use gui_ref::adapters::{self as ad, Adapter, DialogObservation};
 use gui_ref::dialog::{fit_failures, inside, rect_of, settled, RENDER_SETTINGS};
 use gui_ref::fidelity::{assert_allowlist, assert_window};
-use gui_ref::shell::{root_shell, shell, tile_server, Call, Shell};
+use gui_ref::shell::{root_shell, shell, tile_server, Call, Shell, TileServer};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -864,18 +864,22 @@ fn run_for(sh: &mut Shell, secs: f32) {
     }
 }
 
-/// While the main map may not download tiles (no `AppState::tile_dir`, as in the test shell),
-/// no dialog contacts the network and every dialog map stays cache-only, even with a tile
-/// cache directory on disk.
+/// While the main map may not download tiles (no HTTP cache in `AppState::tile_policy`, as in
+/// the test shell), no dialog contacts the network and every dialog map stays cache-only, even
+/// with a tile cache directory on disk; it still shows the provider credit over its cached
+/// layer.
 #[test]
 fn no_dialog_makes_network_requests() {
     let mut failures = Vec::new();
     for route in ROUTES {
         let server = tile_server();
         let mut sh = shell((route.settings)(), SIZE);
-        sh.state().tile_provider_override = Some(server.provider());
+        point_at(&mut sh, &server);
         assert!(airscout::tiles::tiles_cache_dir(sh.data_dir.path()).is_dir());
-        assert!(sh.state().tile_dir.is_none(), "the main map downloads");
+        assert!(
+            !sh.state().tile_policy.may_download(),
+            "the main map downloads"
+        );
         (route.open)(&mut sh);
         for _ in 0..10 {
             sh.harness.step();
@@ -904,6 +908,9 @@ fn no_dialog_makes_network_requests() {
                 .any(|p| p.name == name && p.url == server.url && p.cached_only)
             {
                 failures.push(format!("{at}: no cache-only probe of {name}: {probes:?}"));
+            }
+            if !shows_credit(&mut sh, name) {
+                failures.push(format!("{at}: {name} shows no provider credit"));
             }
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -957,18 +964,49 @@ fn no_dialog_makes_network_requests() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
-/// Let the main map download tiles (`AppState::tile_dir`, as the app shell sets it) and point
-/// every dialog map at a localhost tile server.
-fn allow_downloads(sh: &mut Shell, server: &gui_ref::shell::TileServer) {
+/// Let the maps download tiles (the HTTP cache of `AppState::tile_policy`, as the app shell
+/// sets it) and point every map at a localhost tile server.
+fn allow_downloads(sh: &mut Shell, server: &TileServer) {
     // As `main` does before the first HTTP client.
     let _ = rustls::crypto::ring::default_provider().install_default();
     let dir = airscout::tiles::tiles_cache_dir(sh.data_dir.path());
-    sh.state().tile_dir = Some(dir);
-    sh.state().tile_provider_override = Some(server.provider());
+    sh.state().tile_policy.set_http_cache(Some(dir));
+    point_at(sh, server);
+}
+
+/// Draw every map (main, Spectrum, dialog and wizard maps) with `server`'s provider.
+fn point_at(sh: &mut Shell, server: &TileServer) {
+    sh.state()
+        .tile_policy
+        .set_provider_override(Some(server.provider()));
+}
+
+/// Show the News page instead of the main map, so the main map draws (and fetches) nothing.
+fn hide_main_map(sh: &mut Shell) {
+    assert!(sh.state().set_map_tab(MapTab::News), "the News page opens");
+}
+
+/// Point all maps at a fresh localhost server once the dialog is open, so it counts only the
+/// tiles of the maps drawn from now on, and check over `secs` of passes that `name` is the one
+/// map drawn. The tiles the route itself fetched (the Options General map on the way to the
+/// station dialogs) went to the old server.
+fn isolate(sh: &mut Shell, name: &str, secs: f32, failures: &mut Vec<String>) -> TileServer {
+    let server = tile_server();
+    point_at(sh, &server);
+    let _ = airscout::tiles::take_map_probes(&sh.harness.ctx);
+    run_for(sh, secs);
+    let probes = airscout::tiles::take_map_probes(&sh.harness.ctx);
+    if probes.is_empty() || probes.iter().any(|p| p.name != name) {
+        failures.push(format!("{name} is not the only map drawn: {probes:?}"));
+    }
+    if probes.iter().any(|p| p.url != server.url) {
+        failures.push(format!("{name} does not draw the fresh server: {probes:?}"));
+    }
+    server
 }
 
 /// Run passes until `server` saw a connection or `secs` of wall time passed.
-fn wait_for_hits(sh: &mut Shell, server: &gui_ref::shell::TileServer, secs: f32) {
+fn wait_for_hits(sh: &mut Shell, server: &TileServer, secs: f32) {
     let until = Instant::now() + Duration::from_secs_f32(secs);
     while server.hits() == 0 && Instant::now() < until {
         sh.harness.step();
@@ -976,21 +1014,74 @@ fn wait_for_hits(sh: &mut Shell, server: &gui_ref::shell::TileServer, secs: f32)
     }
 }
 
-/// While the main map may download tiles, every dialog map on a route draws with the main map's
-/// store-first + HTTP layer and fetches the missing tiles (owner 2026-11-30: online like the
-/// main map). Only localhost is contacted.
+/// Run passes until `server` saw no new connection for `quiet` seconds (at most `secs`).
+fn wait_until_quiet(sh: &mut Shell, server: &TileServer, quiet: f32, secs: f32) {
+    let until = Instant::now() + Duration::from_secs_f32(secs);
+    let mut seen = server.hits();
+    let mut since = Instant::now();
+    while Instant::now() < until && since.elapsed().as_secs_f32() < quiet {
+        sh.harness.step();
+        std::thread::sleep(Duration::from_millis(10));
+        if server.hits() != seen {
+            seen = server.hits();
+            since = Instant::now();
+        }
+    }
+}
+
+/// The texts painted in the last pass with their rects.
+fn painted_texts(sh: &Shell) -> Vec<(String, egui::Rect)> {
+    fn walk(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+        match shape {
+            egui::Shape::Text(t) => {
+                out.push((t.galley.text().to_owned(), t.visual_bounding_rect()))
+            }
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for c in &sh.harness.output().shapes {
+        walk(&c.shape, &mut out);
+    }
+    out
+}
+
+/// Whether the last pass painted the provider credit of the test server (`localhost`) in the
+/// bottom-right corner of the map `name`, as the main map paints its own.
+fn shows_credit(sh: &mut Shell, name: &str) -> bool {
+    sh.harness.step();
+    let map = rect_of(&trace::take(&sh.harness.ctx), name);
+    painted_texts(sh).iter().any(|(text, r)| {
+        text == "localhost"
+            && map.contains_rect(*r)
+            && (map.right_bottom() - r.right_bottom()).length() < 12.0
+    })
+}
+
+/// While the maps may download tiles, every dialog map on a route draws with the main map's
+/// store-first + HTTP layer, fetches its missing tiles (owner 2026-11-30: online like the main
+/// map) and shows the provider credit. The main map is hidden and the server is swapped in
+/// once the dialog is open, so the counted connections are the dialog map's own. The traffic
+/// dialog lives on the Analysis tab under the main map: [`traffic_map_downloads_its_own_tiles`].
+/// Only localhost is contacted.
 #[test]
 fn dialog_maps_download_like_the_main_map() {
     let mut failures = Vec::new();
     for route in ROUTES {
         let Some(name) = route.map else { continue };
-        let server = tile_server();
+        if route.window == "TrafficDlg" {
+            continue;
+        }
+        let first = tile_server();
         let mut sh = shell((route.settings)(), SIZE);
-        allow_downloads(&mut sh, &server);
+        hide_main_map(&mut sh);
+        allow_downloads(&mut sh, &first);
         (route.open)(&mut sh);
         sh.settle();
         let at = format!("{} ({})", route.window, route.caption);
-        run_for(&mut sh, 0.2);
+        let server = isolate(&mut sh, name, 0.2, &mut failures);
+        sh.harness.step();
         let probes = airscout::tiles::take_map_probes(&sh.harness.ctx);
         if !probes
             .iter()
@@ -1002,6 +1093,9 @@ fn dialog_maps_download_like_the_main_map() {
         if server.hits() == 0 {
             failures.push(format!("{at}: {name} fetched no tile"));
         }
+        if !shows_credit(&mut sh, name) {
+            failures.push(format!("{at}: {name} shows no provider credit"));
+        }
         if sh.calls.borrow().since_mark().network() != 0 {
             failures.push(format!("{at}: service network requests"));
         }
@@ -1009,40 +1103,284 @@ fn dialog_maps_download_like_the_main_map() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
+/// The traffic map (`gm_Options_Traffic`) downloads like the main map and shows the credit.
+/// The dialog is drawn on the Analysis tab, so the main map stays drawn; it draws first until
+/// the server is quiet, and a control run of the same route without the dialog shows that the
+/// main map fetches nothing more, so the connections after that are the traffic map's.
+#[test]
+fn traffic_map_downloads_its_own_tiles() {
+    const NAME: &str = "gm_Options_Traffic";
+    let mut failures = Vec::new();
+    for with_dialog in [false, true] {
+        let server = tile_server();
+        let mut sh = shell(Settings::default(), SIZE);
+        allow_downloads(&mut sh, &server);
+        sh.settle();
+        wait_for_hits(&mut sh, &server, 5.0);
+        wait_until_quiet(&mut sh, &server, 0.5, 10.0);
+        let quiet = server.hits();
+        if quiet == 0 {
+            failures.push("the main map fetched no tile".into());
+        }
+        history(&mut sh);
+        mark(&mut sh);
+        if with_dialog {
+            click_button(&mut sh, "Show All Traffic");
+        }
+        sh.harness.step();
+        let probes = airscout::tiles::take_map_probes(&sh.harness.ctx);
+        let drawn = probes.iter().any(|p| p.name == NAME);
+        if drawn != with_dialog {
+            failures.push(format!("dialog={with_dialog}: {probes:?}"));
+        }
+        if with_dialog
+            && !probes
+                .iter()
+                .any(|p| p.name == NAME && p.url == server.url && !p.cached_only)
+        {
+            failures.push(format!("no online probe of {NAME}: {probes:?}"));
+        }
+        let until = Instant::now() + Duration::from_secs(5);
+        while server.hits() == quiet && Instant::now() < until {
+            sh.harness.step();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if with_dialog {
+            if server.hits() == quiet {
+                failures.push(format!("{NAME} fetched no tile"));
+            }
+            if !shows_credit(&mut sh, NAME) {
+                failures.push(format!("{NAME} shows no provider credit"));
+            }
+        } else if server.hits() != quiet {
+            failures.push(format!(
+                "control: the main map fetched {} tiles after it was quiet",
+                server.hits() - quiet
+            ));
+        }
+        if sh.calls.borrow().since_mark().network() != 0 {
+            failures.push("service network requests".into());
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// Open Options directly on `tab`: the first pass draws that page, so no other page's map is
+/// drawn (unlike [`Shell::open_options`], which passes General first).
+fn open_options_on(sh: &mut Shell, tab: OptionsTab) {
+    assert!(sh.state().open_options_dlg(), "Options opens");
+    sh.state()
+        .options_dlg
+        .as_mut()
+        .expect("Options is open")
+        .tab = tab;
+    sh.settle();
+}
+
 /// The Options maps (`gm_Options_Coverage` on General, `gm_Options_GLOBE` on the GLOBE page)
 /// follow the main map: online with its layer while it may download, cache-only (no socket)
-/// while it may not.
+/// while it may not, with the provider credit either way. Each map is the only one drawn and
+/// has its own server.
 #[test]
 fn options_maps_follow_the_main_map_download() {
+    let mut failures = Vec::new();
     for online in [true, false] {
         for (tab, name) in [
             (OptionsTab::General, "gm_Options_Coverage"),
             (OptionsTab::Globe, "gm_Options_GLOBE"),
         ] {
-            let server = tile_server();
+            let at = format!("{name} online={online}");
+            let first = tile_server();
             let mut sh = shell(stations(), SIZE);
+            hide_main_map(&mut sh);
             if online {
-                allow_downloads(&mut sh, &server);
+                allow_downloads(&mut sh, &first);
             } else {
-                sh.state().tile_provider_override = Some(server.provider());
+                point_at(&mut sh, &first);
             }
-            sh.open_options(tab);
-            run_for(&mut sh, 0.2);
+            open_options_on(&mut sh, tab);
+            if first.hits() != 0 && !online {
+                failures.push(format!("{at}: opened a socket"));
+            }
+            let server = isolate(&mut sh, name, 0.2, &mut failures);
+            sh.harness.step();
             let probes = airscout::tiles::take_map_probes(&sh.harness.ctx);
-            assert!(
-                probes
-                    .iter()
-                    .any(|p| p.name == name && p.url == server.url && p.cached_only != online),
-                "{name} online={online}: {probes:?}"
-            );
+            if !probes
+                .iter()
+                .any(|p| p.name == name && p.url == server.url && p.cached_only != online)
+            {
+                failures.push(format!("{at}: {probes:?}"));
+            }
             if online {
                 wait_for_hits(&mut sh, &server, 5.0);
-                assert!(server.hits() > 0, "{name} fetched no tile");
+                if server.hits() == 0 {
+                    failures.push(format!("{at}: fetched no tile"));
+                }
             } else {
                 run_for(&mut sh, 0.5);
                 std::thread::sleep(Duration::from_millis(100));
-                assert_eq!(server.hits(), 0, "{name} opened a socket");
+                if server.hits() + first.hits() != 0 {
+                    failures.push(format!("{at}: opened a socket"));
+                }
+            }
+            if !shows_credit(&mut sh, name) {
+                failures.push(format!("{at}: shows no provider credit"));
             }
         }
     }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// Whether the probes of the main map (`gm_Main`) and of the dialog map `name` in `probes` all
+/// draw `server` with the layer of `online` (both present).
+fn agree(
+    probes: &[airscout::tiles::MapProbe],
+    name: &str,
+    server: &TileServer,
+    online: bool,
+) -> bool {
+    [MAIN_MAP, name].iter().all(|n| {
+        let own: Vec<_> = probes.iter().filter(|p| p.name == *n).collect();
+        !own.is_empty()
+            && own
+                .iter()
+                .all(|p| p.url == server.url && p.cached_only != online)
+    })
+}
+
+const MAIN_MAP: &str = "gm_Main";
+
+/// The main map and the dialog maps read the one download policy (`AppState::tile_policy`):
+/// with the main map drawn behind the Options GLOBE page and the traffic dialog, turning
+/// downloads on takes both online and fetches tiles, and turning them off again (as when the
+/// shell revokes the cache directory) takes both back to cache-only in the next pass, after
+/// which nothing is fetched any more.
+#[test]
+fn main_and_dialog_maps_share_one_download_policy() {
+    let mut failures = Vec::new();
+    type Open = fn(&mut Shell);
+    let routes: [(&str, Open); 2] = [
+        ("gm_Options_GLOBE", |sh| {
+            open_options_on(sh, OptionsTab::Globe)
+        }),
+        ("gm_Options_Traffic", open_traffic),
+    ];
+    for (name, open) in routes {
+        let server = tile_server();
+        let mut sh = shell(stations(), SIZE);
+        point_at(&mut sh, &server);
+        open(&mut sh);
+        sh.settle();
+        let _ = airscout::tiles::take_map_probes(&sh.harness.ctx);
+        run_for(&mut sh, 0.3);
+        let probes = airscout::tiles::take_map_probes(&sh.harness.ctx);
+        if !agree(&probes, name, &server, false) {
+            failures.push(format!("{name} off: {probes:?}"));
+        }
+        if server.hits() != 0 {
+            failures.push(format!("{name} off: {} connections", server.hits()));
+        }
+
+        allow_downloads(&mut sh, &server);
+        sh.harness.step();
+        let probes = airscout::tiles::take_map_probes(&sh.harness.ctx);
+        if !agree(&probes, name, &server, true) {
+            failures.push(format!("{name} on: {probes:?}"));
+        }
+        wait_for_hits(&mut sh, &server, 5.0);
+        if server.hits() == 0 {
+            failures.push(format!("{name} on: no tile fetched"));
+        }
+
+        sh.state().tile_policy.set_http_cache(None);
+        sh.harness.step();
+        let probes = airscout::tiles::take_map_probes(&sh.harness.ctx);
+        if !agree(&probes, name, &server, false) {
+            failures.push(format!("{name} revoked: {probes:?}"));
+        }
+        wait_until_quiet(&mut sh, &server, 0.5, 5.0);
+        let settled = server.hits();
+        run_for(&mut sh, 1.0);
+        std::thread::sleep(Duration::from_millis(100));
+        if server.hits() != settled {
+            failures.push(format!(
+                "{name} revoked: {} connections after revocation",
+                server.hits() - settled
+            ));
+        }
+        if sh.calls.borrow().since_mark().network() != 0 {
+            failures.push(format!("{name}: service network requests"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// The Options maps draw the committed provider of the main map, never the unsaved draft's:
+/// a provider picked on the General page reaches no map until OK, Cancel leaves the maps on the
+/// committed one, and OK moves the main and dialog maps together. Offline (cache-only, cold
+/// store), so nothing is contacted.
+#[test]
+fn options_maps_draw_the_committed_provider() {
+    let none = as_settings::Secret::default();
+    let osm = airscout::tiles::provider_by_name("OpenStreetMap", &none).url;
+    let topo = airscout::tiles::provider_by_name("OpenTopoMap", &none).url;
+    assert_ne!(osm, topo);
+    let mut failures = Vec::new();
+    for (tab, name) in [
+        (OptionsTab::General, "gm_Options_Coverage"),
+        (OptionsTab::Globe, "gm_Options_GLOBE"),
+    ] {
+        let mut sh = shell(stations(), SIZE);
+        assert_eq!(sh.state().settings.gui.map_provider, "OpenStreetMap");
+        let urls = |sh: &mut Shell| -> Vec<(String, String)> {
+            sh.harness.step();
+            let mut v: Vec<_> = airscout::tiles::take_map_probes(&sh.harness.ctx)
+                .into_iter()
+                .filter(|p| p.name == name || p.name == MAIN_MAP)
+                .map(|p| (p.name, p.url))
+                .collect();
+            v.dedup();
+            v
+        };
+        let both = |url: &str| {
+            vec![
+                (MAIN_MAP.to_owned(), url.to_owned()),
+                (name.to_owned(), url.to_owned()),
+            ]
+        };
+        let sorted = |mut v: Vec<(String, String)>| {
+            v.sort();
+            v.dedup();
+            v
+        };
+        for (step, ok) in [("Cancel", false), ("OK", true)] {
+            open_options_on(&mut sh, tab);
+            sh.state()
+                .options_dlg
+                .as_mut()
+                .expect("Options is open")
+                .draft
+                .gui
+                .map_provider = "OpenTopoMap".into();
+            sh.settle();
+            let drawn = sorted(urls(&mut sh));
+            let want = sorted(both(&osm));
+            if drawn != want {
+                failures.push(format!("{name} with the draft before {step}: {drawn:?}"));
+            }
+            click_button(&mut sh, step);
+            if sh.state().options_dlg.is_some() {
+                failures.push(format!("{name}: {step} left Options open"));
+                continue;
+            }
+            open_options_on(&mut sh, tab);
+            let drawn = sorted(urls(&mut sh));
+            let want = sorted(both(if ok { &topo } else { &osm }));
+            if drawn != want {
+                failures.push(format!("{name} after {step}: {drawn:?}"));
+            }
+            click_button(&mut sh, "Cancel");
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
 }

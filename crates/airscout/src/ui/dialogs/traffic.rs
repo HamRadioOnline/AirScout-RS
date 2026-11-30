@@ -8,7 +8,7 @@
 
 use crate::analysis::AnalysisJob;
 use crate::app::{AppState, JobOwner};
-use crate::tiles::{self, MapTiles, TileProvider};
+use crate::tiles::{MapLayer, MapTiles, TileProvider};
 use crate::traffic::{route_alpha, traffic_range};
 use crate::ui::analysis::analysis_enabled;
 use crate::ui::forms::dialog::DesignerDialog;
@@ -22,7 +22,7 @@ use as_settings::Area;
 use chrono::{DateTime, Utc};
 use eframe::egui::{self, pos2, vec2, Color32, Pos2, Rect, Shape, Stroke, Vec2};
 use std::ops::RangeInclusive;
-use walkers::{lon_lat, Map, MapMemory, StyledSources};
+use walkers::{lon_lat, Map, MapMemory};
 
 /// The modal id of the dialog.
 pub const DIALOG_ID: &str = "traffic_dlg";
@@ -94,12 +94,13 @@ pub struct TrafficDlg {
     memory: MapMemory,
     /// The map size the view was last fitted to: the C# fits again on `SizeChanged` (:80-83).
     fitted: Option<Vec2>,
-    /// The provider of the dialog maps when the dialog opened.
+    /// The provider of the map when the dialog has no app policy ([`MapTiles::cache_only`]).
     provider: TileProvider,
     /// The tiles of the map: the local store first, and over HTTP like the main map unless
-    /// cache-only (then without a store the map has no layer).
+    /// cache-only (then without a store the map has no layer), with the app's committed
+    /// provider ([`MapTiles::like_main_map`]).
     tiles_source: MapTiles,
-    tiles: Option<StyledSources>,
+    tiles: MapLayer,
 }
 
 impl TrafficDlg {
@@ -126,7 +127,7 @@ impl TrafficDlg {
             fitted: None,
             provider,
             tiles_source,
-            tiles: None,
+            tiles: MapLayer::default(),
         }
     }
 
@@ -283,7 +284,7 @@ impl TrafficDlg {
 
     /// `gm_Options_Traffic` at `rect`: the tiles of `tiles_source`, the routes and the
     /// area as a magenta 3 pt rectangle (:46-55), fitted to the area ±1° whenever its size
-    /// changes (:57, :80-83).
+    /// changes (:57, :80-83), and the provider credit as on the main map.
     fn map(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let a = self.area;
         if self.fitted != Some(rect.size()) {
@@ -298,15 +299,13 @@ impl TrafficDlg {
             self.memory.center_at(lon_lat(centre.lon, centre.lat));
             self.fitted = Some(rect.size());
         }
-        if self.tiles.is_none() {
-            self.tiles = self.tiles_source.layer(&self.provider, ui.ctx());
-        }
-        tiles::record_map_probe(
+        self.tiles.update(
             ui.ctx(),
             "gm_Options_Traffic",
-            &self.provider,
-            self.tiles_source.is_cache_only(),
+            &self.tiles_source,
+            self.provider.clone(),
         );
+        let credit = self.tiles.credit();
         let Self {
             memory,
             tiles,
@@ -319,7 +318,7 @@ impl TrafficDlg {
             (a.min_lat + a.max_lat) / 2.0,
         ));
         let mut map = Map::new(None, memory, centre);
-        if let Some(t) = tiles.as_mut() {
+        if let Some(t) = tiles.tiles_mut() {
             // `GMapControl.Opacity` is 1 (`Designer.cs:80`).
             map = map.with_layer(t, 1.0);
         }
@@ -345,14 +344,15 @@ impl TrafficDlg {
                     corners.iter().map(|&p| to_pos(p)).collect(),
                     Stroke::new(3.0, Color32::MAGENTA),
                 ));
+                crate::ui::map::draw_credit(painter, projector.map_rect(), credit);
             })
         });
     }
 }
 
 /// Show All Traffic (MapDlg.cs:6688-6692): the dialog for the whole loaded history. Its map
-/// takes the dialog tile provider at open and the dialog map tiles
-/// ([`AppState::dialog_map_tiles`]).
+/// takes the app's map tiles ([`AppState::map_tiles`]), so it follows the main map's download
+/// policy and committed provider while it is open.
 pub fn open(state: &mut AppState) {
     let Some(h) = &state.history else { return };
     let positions = &h.data.positions;
@@ -362,13 +362,7 @@ pub fn open(state: &mut AppState) {
         Utc::now(),
     );
     let provider = state.dialog_tile_provider();
-    let mut dlg = TrafficDlg::new(
-        from,
-        to,
-        state.settings.area,
-        provider,
-        state.dialog_map_tiles(),
-    );
+    let mut dlg = TrafficDlg::new(from, to, state.settings.area, provider, state.map_tiles());
     dlg.instance = state.analysis_ui.next_instance();
     dlg.status = START.into();
     state.analysis_ui.traffic_dlg = Some(dlg);

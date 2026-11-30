@@ -250,7 +250,7 @@ pub struct OptionsDlg {
     map_dlg: Option<(Who, MapStationDlg)>,
     /// The tiles of the General, model-page and station maps: the store first, and over HTTP
     /// like the main map while it may download
-    /// ([`AppState::dialog_map_tiles`](crate::app::AppState::dialog_map_tiles)).
+    /// ([`AppState::map_tiles`](crate::app::AppState::map_tiles)).
     map_tiles: crate::tiles::MapTiles,
     /// The tile provider of the station map, given when Options opens
     /// ([`AppState::dialog_tile_provider`](crate::app::AppState::dialog_tile_provider)).

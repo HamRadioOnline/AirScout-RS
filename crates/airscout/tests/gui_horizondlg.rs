@@ -726,7 +726,9 @@ fn horizon_map_opens_no_socket() {
     let mut s = station();
     s.gui.horizon_plot_map = true;
     let mut sh = shell(s, BIG);
-    sh.state().tile_provider_override = Some(server.provider());
+    sh.state()
+        .tile_policy
+        .set_provider_override(Some(server.provider()));
     sh.open_options(OptionsTab::Stations);
     sh.calls.borrow_mut().mark();
     click_horizon(&mut sh);

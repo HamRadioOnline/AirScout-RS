@@ -722,10 +722,14 @@ fn coverage_map_is_cache_only() {
 }
 
 /// Before Finish the wizard's maps stay cache-only even while the main map may download
-/// (`AppState::tile_dir` set): network stays off until the wizard is finished (D-046).
+/// (`AppState::tile_policy` with an HTTP cache): network stays off until the wizard is finished
+/// (D-046). The provider every map draws with, the wizard's included, is a localhost server,
+/// so the probe proves the wizard map draws that provider and a request from it would be
+/// counted.
 #[test]
 fn wizard_maps_stay_cache_only_while_the_main_map_downloads() {
     use gui_ref::shell::{shell, tile_server};
+    let _ = rustls::crypto::ring::default_provider().install_default();
     for (page, name) in [
         (WizardPage::Coverage, "gm_Coverage"),
         (WizardPage::Globe, "gm_GLOBE"),
@@ -737,8 +741,12 @@ fn wizard_maps_stay_cache_only_while_the_main_map_downloads() {
             ..Settings::default()
         };
         let mut sh = shell(s.clone(), egui::vec2(1366.0, 768.0));
-        sh.state().tile_dir = Some(airscout::tiles::tiles_cache_dir(sh.data_dir.path()));
-        sh.state().tile_provider_override = Some(server.provider());
+        let dir = airscout::tiles::tiles_cache_dir(sh.data_dir.path());
+        sh.state().tile_policy.set_http_cache(Some(dir));
+        sh.state()
+            .tile_policy
+            .set_provider_override(Some(server.provider()));
+        assert!(sh.state().tile_policy.may_download());
         let mut w = WizardState::new(&s);
         w.page = page;
         sh.state().wizard = Some(w);
@@ -746,10 +754,16 @@ fn wizard_maps_stay_cache_only_while_the_main_map_downloads() {
         let probes = airscout::tiles::take_map_probes(&sh.harness.ctx);
         let own: Vec<_> = probes.iter().filter(|p| p.name == name).collect();
         assert!(
-            !own.is_empty() && own.iter().all(|p| p.cached_only),
+            !own.is_empty() && own.iter().all(|p| p.cached_only && p.url == server.url),
             "{name}: {probes:?}"
         );
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        // Nothing else draws a map meanwhile, so every connection would be the wizard's.
+        assert!(probes.iter().all(|p| p.name == name), "{probes:?}");
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        while std::time::Instant::now() < until {
+            sh.harness.step();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         assert_eq!(server.hits(), 0, "{name} opened a socket");
     }
 }
@@ -3111,7 +3125,7 @@ fn identifiers(src: &str) -> Vec<&str> {
 
 /// No wizard map can get an online tile layer: the wizard's map code never names the online
 /// layer, its HTTP options or the switch that lets the dialog maps download like the main map
-/// (`MapTiles::like_main_map`, `AppState::dialog_map_tiles`, `tile_dir`), and the wizard hands
+/// (`MapTiles::like_main_map`, `AppState::map_tiles`, `AppState::tile_policy`), and the wizard hands
 /// its maps `MapTiles::cache_only` (D-046). The three shared map types build their layer only
 /// through the caller's `MapTiles` and never name the online layer themselves. `gm_Callsign` is
 /// the shared `StationMap`: the wizard page names it and builds no layer itself.
@@ -3171,7 +3185,13 @@ fn wizard_maps_build_no_online_layer() {
     }
     for (file, src) in WIZARD {
         let ids = identifiers(src);
-        for bad in ["like_main_map", "dialog_map_tiles", "tile_dir"] {
+        for bad in [
+            "like_main_map",
+            "map_tiles",
+            "tile_policy",
+            "TilePolicy",
+            "http_cache",
+        ] {
             assert!(!ids.contains(&bad), "{file} names `{bad}`");
         }
     }

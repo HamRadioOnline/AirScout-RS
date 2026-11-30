@@ -359,13 +359,15 @@ fn run_for(sh: &mut Shell, secs: f32) {
     }
 }
 
-/// While the main map may not download (no `tile_dir`) the map draws only from the tile store;
+/// While the main map may not download (no `AppState::tile_policy` HTTP cache) the map draws only from the tile store;
 /// with the cache cold it stays blank and opens no socket, also while it is panned.
 #[test]
 fn traffic_map_opens_no_socket() {
     let server = tile_server();
     let mut sh = loaded();
-    sh.state().tile_provider_override = Some(server.provider());
+    sh.state()
+        .tile_policy
+        .set_provider_override(Some(server.provider()));
     assert!(airscout::tiles::tiles_cache_dir(sh.data_dir.path()).is_dir());
     open(&mut sh);
     run_for(&mut sh, 2.0);
