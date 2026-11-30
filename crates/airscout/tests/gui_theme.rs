@@ -15,6 +15,7 @@ use eframe::egui::{self, Color32};
 use egui_kittest::kittest::Queryable;
 use gui_ref::contrast::{disabled_rects, low_contrast, low_contrast_from, LowText};
 use gui_ref::fidelity::assert_window;
+use gui_ref::options_pages::{assert_page_matches_designer, CAT_ENGINES};
 use gui_ref::shell::{shell, Shell};
 
 /// The test window: the reference client is 1008×730, plus the 24 pt menu bar.
@@ -334,15 +335,13 @@ fn options_part(t: &[Entry]) -> Vec<Entry> {
     t[start..].to_vec()
 }
 
-/// A shell with `theme` and Options open on `tab`, settled; the trace of the last pass.
-fn options_shell(theme: Theme, tab: OptionsTab) -> (Shell, Vec<Entry>) {
-    let mut sh = shell(settings(theme), OPTIONS_TEST_SIZE);
+/// A shell with `s` and Options open on `tab`, settled; the trace of the last pass.
+fn options_shell(s: Settings, tab: OptionsTab) -> (Shell, Vec<Entry>) {
+    let dark = s.gui.theme == Theme::Dark;
+    let mut sh = shell(s, OPTIONS_TEST_SIZE);
     sh.open_options(tab);
     sh.settle();
-    assert_eq!(
-        sh.harness.ctx.global_style().visuals.dark_mode,
-        theme == Theme::Dark
-    );
+    assert_eq!(sh.harness.ctx.global_style().visuals.dark_mode, dark);
     let t = trace::take(&sh.harness.ctx);
     (sh, t)
 }
@@ -524,12 +523,49 @@ fn gauge_colour_list_is_readable_in_dark_mode() {
     }
 }
 
+/// A change to the settings before a shell opens.
+type Edit = Box<dyn Fn(&mut Settings)>;
+
+/// The settings edits the page tests of `gui_optionsdlg.rs` trace a page with for its
+/// Designer checks; none for the pages they trace as opened.
+fn designer_edits(tab: OptionsTab) -> Vec<Edit> {
+    match tab {
+        OptionsTab::Track => vec![Box::new(|s: &mut Settings| {
+            s.track.activate = true;
+            s.cat.activate = true;
+        })],
+        OptionsTab::Cat => CAT_ENGINES
+            .into_iter()
+            .map(|engine| {
+                Box::new(move |s: &mut Settings| {
+                    s.cat.activate = true;
+                    s.cat.engine = engine;
+                }) as Edit
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Each page in light mode passes its own Designer checks on its own trace, before any merge;
+/// then the pages as opened together match the whole-window reference.
 #[test]
 fn every_options_page_keeps_its_layout_in_light_mode() {
     let mut merged: Vec<Entry> = Vec::new();
     for tab in OptionsTab::all() {
-        let (_, t) = options_shell(Theme::Light, tab);
-        for entry in options_part(&t) {
+        let (_, t) = options_shell(settings(Theme::Light), tab);
+        let page = options_part(&t);
+        let edits = designer_edits(tab);
+        if edits.is_empty() {
+            assert_page_matches_designer(tab, &page);
+        }
+        for edit in edits {
+            let mut s = settings(Theme::Light);
+            edit(&mut s);
+            let (_, t) = options_shell(s, tab);
+            assert_page_matches_designer(tab, &options_part(&t));
+        }
+        for entry in page {
             if !merged
                 .iter()
                 .any(|p| p.path == entry.path && p.name == entry.name && p.kind == entry.kind)

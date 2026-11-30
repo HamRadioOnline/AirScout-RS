@@ -11,6 +11,7 @@ pub mod designer;
 pub mod dialog;
 pub mod fidelity;
 pub mod model;
+pub mod options_pages;
 pub mod resx;
 pub mod shell;
 

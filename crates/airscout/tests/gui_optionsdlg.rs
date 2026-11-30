@@ -12,8 +12,10 @@ use as_settings::{Settings, Theme, TrackUdp};
 use eframe::egui;
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
-use gui_ref::fidelity::{
-    assert_allowlist, assert_designer_rects, assert_subtree, compare, load_allow, load_deviations,
+use gui_ref::fidelity::{assert_allowlist, compare, load_allow, load_deviations};
+use gui_ref::options_pages::{
+    self as pages, ALARM_NETWORK_SPECTRUM, CAT_ENGINES, CAT_ROOTS, DATABASE_GROUPS,
+    ELEVATION_PAGES, INFO_CONTROLS, OMITTED_DIRECTORY_BUTTONS, TRACK_ROOTS, WATCHLIST_MISC,
 };
 use gui_ref::shell::{shell, Shell};
 use std::cell::RefCell;
@@ -671,7 +673,7 @@ fn merge_traces_keeps_one_entry_per_path_name_kind() {
 #[test]
 fn general_matches_designer() {
     let trace = trace_options(OptionsTab::General, egui::vec2(900.0, 600.0), |_| {});
-    assert_subtree("OptionsDlg", "tab_Options_General", None, &trace);
+    pages::assert_general(&trace);
     let map = rect_of(&trace, "gm_Options_Coverage");
     assert!(
         map.is_positive(),
@@ -863,54 +865,7 @@ fn coverage_preview_is_local() {
 #[test]
 fn stations_groups_match_designer() {
     let trace = trace_options(OptionsTab::Stations, egui::vec2(1366.0, 768.0), |_| {});
-    for group in [
-        "groupBox4",
-        "groupBox5",
-        "groupBox14",
-        "groupBox16",
-        "groupBox18",
-        "groupBox44",
-        "groupBox45",
-        "groupBox46",
-    ] {
-        assert_subtree("OptionsDlg", group, None, &trace);
-    }
-    let reference = gui_ref::load("OptionsDlg");
-    for name in [
-        "tb_Options_MyCall",
-        "tb_Options_MyLoc",
-        "tb_Options_MyLat",
-        "tb_Options_MyLon",
-        "tb_Options_MyElevation",
-        "tb_Options_DXCall",
-        "tb_Options_DXLoc",
-        "tb_Options_DXLat",
-        "tb_Options_DXLon",
-        "tb_Options_DXElevation",
-        "ud_Options_Locator_MaxLength",
-        "tb_Options_Band",
-        "tb_Options_MyAntennaHeight",
-        "tb_Options_MyAntennaGain",
-        "tb_Options_MyPower",
-        "tb_Options_DXAntennaHeight",
-        "tb_Options_DXAntennaGain",
-        "tb_Options_DXPower",
-    ] {
-        let control = reference.controls.iter().find(|c| c.name == name).unwrap();
-        let field = trace.iter().find(|e| e.name == name).unwrap();
-        let parent = trace.iter().find(|e| e.name == control.parent).unwrap();
-        let [x, y] = control.location.unwrap();
-        let [w, h] = control.size.unwrap();
-        assert_eq!(
-            field.rect.min - parent.rect.min,
-            egui::vec2(x as f32, y as f32),
-            "{name}"
-        );
-        assert!(
-            field.rect.width() >= w as f32 && field.rect.height() >= h as f32,
-            "{name}"
-        );
-    }
+    pages::assert_stations_groups(&trace);
 }
 
 #[test]
@@ -921,94 +876,31 @@ fn plane_feeds_group_matches_designer() {
         (egui::vec2(900.0, 600.0), 2.0),
     ] {
         let trace = trace_options_with_ppp(OptionsTab::Planes, size, ppp, |_| {});
-        assert_subtree("OptionsDlg", "groupBox6", None, &trace);
+        pages::assert_plane_feeds_group(&trace);
     }
 }
 
 #[test]
 fn debug_group_matches_designer() {
-    let reference = gui_ref::load("OptionsDlg");
     for (size, ppp) in [
         (egui::vec2(1366.0, 768.0), 1.0),
         (egui::vec2(900.0, 600.0), 1.0),
         (egui::vec2(900.0, 600.0), 2.0),
     ] {
         let trace = trace_options_with_ppp(OptionsTab::Planes, size, ppp, |_| {});
-        assert_subtree("OptionsDlg", "groupBox36", None, &trace);
-        assert_subtree("OptionsDlg", "groupBox48", None, &trace);
-        for name in [
-            "groupBox36",
-            "groupBox48",
-            "cb_Options_TracePositions",
-            "label33",
-            "label22",
-            "int32TextBox1",
-            "cb_Options_Planes_ExtendedPlausibilityCheck_Enabled",
-            "tb_Options_Planes_Interval",
-            "cb_Options_Planes_LogErrors",
-        ] {
-            let control = reference.controls.iter().find(|c| c.name == name).unwrap();
-            let field = trace
-                .iter()
-                .find(|e| e.name == name)
-                .unwrap_or_else(|| panic!("missing {name}"));
-            let parent = trace
-                .iter()
-                .find(|e| e.name == control.parent && e.kind == Kind::Container)
-                .unwrap();
-            assert_eq!(field.path.last(), Some(&control.parent), "{name}");
-            let [x, y] = control.location.unwrap();
-            let [w, h] = control.size.unwrap();
-            assert_eq!(
-                field.rect.min - parent.rect.min,
-                egui::vec2(x as f32, y as f32),
-                "{name}"
-            );
-            assert!(
-                field.rect.width() >= w as f32 && field.rect.height() >= h as f32,
-                "{name}"
-            );
-        }
+        pages::assert_debug_groups(&trace);
     }
 }
 
 #[test]
 fn database_maintenance_matches_designer() {
-    let reference = gui_ref::load("OptionsDlg");
     for (size, ppp) in [
         (egui::vec2(1366.0, 768.0), 1.0),
         (egui::vec2(900.0, 600.0), 1.0),
         (egui::vec2(900.0, 600.0), 2.0),
     ] {
         let trace = trace_options_with_ppp(OptionsTab::Planes, size, ppp, |_| {});
-        for group in ["groupBox40", "groupBox26"] {
-            assert_subtree("OptionsDlg", group, None, &trace);
-            for control in reference
-                .controls
-                .iter()
-                .filter(|c| c.name == group || c.parent == group)
-            {
-                let rect = rect_of(&trace, &control.name);
-                let [x, y] = control.location.unwrap();
-                let [w, h] = control.size.unwrap();
-                let parent = trace
-                    .iter()
-                    .find(|e| e.name == control.parent && e.kind == Kind::Container)
-                    .unwrap_or_else(|| panic!("{} container not in trace", control.parent))
-                    .rect;
-                assert_eq!(
-                    rect.min - parent.min,
-                    egui::vec2(x as f32, y as f32),
-                    "{}",
-                    control.name
-                );
-                assert!(
-                    rect.width() >= w as f32 && rect.height() >= h as f32,
-                    "{}",
-                    control.name
-                );
-            }
-        }
+        pages::assert_database_maintenance_groups(&trace);
     }
 }
 
@@ -1039,29 +931,7 @@ fn dialog_harness(tab: OptionsTab, settings: &Settings) -> Harness<'static, Opti
 fn map_overlay_toggles_match_designer() {
     for (size, ppp) in RENDER_SETTINGS {
         let trace = trace_options_with_ppp(OptionsTab::Map, size, ppp, |_| {});
-        assert_subtree("OptionsDlg", "groupBox49", None, &trace);
-        assert_subtree("OptionsDlg", "groupBox22", None, &trace);
-        assert_designer_rects(
-            "OptionsDlg",
-            &trace,
-            &[
-                "groupBox23",
-                "cb_Options_Airports_Activate",
-                "cb_Options_Locators_Activate",
-                "cb_Options_Distances_Activated",
-                "cb_Options_Watchlist_Activate",
-                "cb_Options_Beamwidths_Activate",
-                "groupBox49",
-                "cb_Options_Map_SmallMarkers",
-                "cb_Options_Map_LabelCalls",
-                "groupBox22",
-                "cb_Options_Gauges_Show",
-                "label188",
-                "ud_Options_Gauges_Width",
-                "label198",
-                "cb_Options_Gauges_ForeColor",
-            ],
-        );
+        pages::assert_map_overlay_toggles(&trace);
         // Decision 10: the empty placeholder group is not drawn.
         assert!(!trace.iter().any(|e| e.name == "groupBox39"));
         for (name, text) in [
@@ -1273,25 +1143,6 @@ fn gauge_controls_match_designer() {
     );
 }
 
-/// The `groupBox58` children and the `groupBox23` toggle of the user-supplied overlay.
-const OVERLAY_CONTROLS: [&str; 15] = [
-    "groupBox58",
-    "label209",
-    "tb_Options_UserSupplied_Filename",
-    "btn_Options_UserSupplied_Filename",
-    "label210",
-    "pc_Options_UserSupplied_Opacity",
-    "label200",
-    "tb_Options_UserSupplied_MinLat",
-    "label208",
-    "cb_Options_UserSupplied_MinLon",
-    "label34",
-    "cb_Options_UserSupplied_MaxLat",
-    "label204",
-    "cb_Options_UserSupplied_MaxLon",
-    "cb_Options_ShowUserSuppliedOverlay",
-];
-
 /// Type `text` into the spin button labelled `label` and confirm it with Enter.
 fn type_spin(h: &mut Harness<'static, OptionsDlg>, label: &str, text: &str) {
     use egui::Key;
@@ -1315,9 +1166,7 @@ fn overlay_group_matches_designer() {
 
     for (size, ppp) in RENDER_SETTINGS {
         let trace = trace_options_with_ppp(OptionsTab::Map, size, ppp, |_| {});
-        assert_subtree("OptionsDlg", "groupBox58", None, &trace);
-        assert_subtree("OptionsDlg", "groupBox23", None, &trace);
-        assert_designer_rects("OptionsDlg", &trace, &OVERLAY_CONTROLS);
+        pages::assert_overlay_group(&trace);
         for (name, text) in [
             ("groupBox58", "User supplied Overlay"),
             ("label209", "Filename:"),
@@ -1473,46 +1322,13 @@ fn trace_options_pages(tabs: &[OptionsTab], size: egui::Vec2, ppp: f32) -> Vec<E
     )
 }
 
-/// The `groupBox7` controls drawn at their Designer rects (`cb_Options_InfoWin_Speed` is
-/// checked separately: it moves into `groupBox33`).
-const INFO_WINDOW_CONTROLS: [&str; 27] = [
-    "groupBox7",
-    "label72",
-    "rb_Options_InfoWin_Metric",
-    "rb_Options_InfoWin_Imperial",
-    "label62",
-    "tb_Options_Map_ToolTipFont",
-    "groupBox29",
-    "cb_Options_InfoWin_Position",
-    "cb_Options_InfoWin_Alt",
-    "cb_Options_InfoWin_Track",
-    "cb_Options_InfoWin_Type",
-    "label74",
-    "groupBox33",
-    "cb_Options_InfoWin_Dist",
-    "cb_Options_InfoWin_Time",
-    "cb_Options_InfoWin_Angle",
-    "cb_Options_InfoWin_Epsilon",
-    "cb_Options_InfoWin_Squint",
-    "label75",
-    "groupBox34",
-    "cb_Options_InfoWin_MyAzimuth",
-    "cb_Options_InfoWin_MyElevation",
-    "cb_Options_InfoWin_MyDoppler",
-    "cb_Options_InfoWin_DXAzimuth",
-    "cb_Options_InfoWin_DXElevation",
-    "cb_Options_InfoWin_DXDoppler",
-    "label76",
-];
-
 #[test]
 fn info_window_matches_designer() {
     use egui::accesskit::Role;
 
     for (size, ppp) in RENDER_SETTINGS {
         let trace = trace_options_with_ppp(OptionsTab::Map, size, ppp, |_| {});
-        assert_subtree("OptionsDlg", "groupBox7", None, &trace);
-        assert_designer_rects("OptionsDlg", &trace, &INFO_WINDOW_CONTROLS);
+        pages::assert_info_window(&trace);
         // The visibility captions sit inside their column box, at its bottom.
         for (name, column, text) in [
             ("label74", "groupBox29", "Always visible"),
@@ -1705,54 +1521,9 @@ fn map_icon_and_position_filter_groups_match_designer() {
 
     for (size, ppp) in RENDER_SETTINGS {
         let trace = trace_options_with_ppp(OptionsTab::Map, size, ppp, |_| {});
-        for group in ["groupBox2", "groupBox30"] {
-            assert_subtree("OptionsDlg", group, None, &trace);
-        }
-        assert_designer_rects(
-            "OptionsDlg",
-            &trace,
-            &[
-                "groupBox2",
-                "label61",
-                "cb_Options_Map_Provider",
-                "label148",
-                "ud_Options_Map_Opacity",
-                "cb_Options_Map_Preloader_Enabled",
-                "label144",
-                "ud_Options_Map_Preloader_MaxZoom",
-                "label29",
-                "tb_Options_Map_Update_Interval",
-                "label97",
-                "groupBox30",
-                "label80",
-                "tb_Options_Planes_IconSize_L",
-                "label83",
-                "tb_Options_Planes_IconSize_M",
-                "label82",
-                "tb_Options_Planes_IconSize_H",
-                "label81",
-                "tb_Options_Planes_IconSize_S",
-                "label84",
-            ],
-        );
+        pages::assert_map_icon_groups(&trace);
         let trace = trace_options_with_ppp(OptionsTab::Planes, size, ppp, |_| {});
-        assert_subtree("OptionsDlg", "groupBox38", None, &trace);
-        assert_designer_rects(
-            "OptionsDlg",
-            &trace,
-            &[
-                "groupBox38",
-                "label5",
-                "tb_Options_Planes_MinAlt",
-                "label9",
-                "label7",
-                "tb_Options_Planes_MaxAlt",
-                "label8",
-                "label1",
-                "tb_Options_Planes_Positions_TTL",
-                "label2",
-            ],
-        );
+        pages::assert_position_filter_group(&trace);
 
         // The drawn texts stay inside their groups and clear of the fields below/right.
         for (tab, group, labels) in [
@@ -2084,107 +1855,24 @@ fn gauge_color_swatch_selects_and_names_ignore_case() {
     assert_eq!(gauge_color("ACTIVECAPTION"), gauge_color("ActiveCaption"));
 }
 
-/// The five model pages with their description group, Info group, map and copyright button.
-const ELEVATION_PAGES: [(OptionsTab, &str, &str, &str, &str, &str); 5] = [
-    (
-        OptionsTab::Globe,
-        "GLOBE",
-        "groupBox10",
-        "groupBox41",
-        "groupBox11",
-        "gm_Options_GLOBE",
-    ),
-    (
-        OptionsTab::Srtm3,
-        "SRTM3",
-        "groupBox8",
-        "groupBox42",
-        "groupBox9",
-        "gm_Options_SRTM3",
-    ),
-    (
-        OptionsTab::Srtm1,
-        "SRTM1",
-        "groupBox12",
-        "groupBox43",
-        "groupBox13",
-        "gm_Options_SRTM1",
-    ),
-    (
-        OptionsTab::Aster3,
-        "ASTER3",
-        "groupBox53",
-        "groupBox51",
-        "groupBox52",
-        "gm_Options_ASTER3",
-    ),
-    (
-        OptionsTab::Aster1,
-        "ASTER1",
-        "groupBox56",
-        "groupBox54",
-        "groupBox55",
-        "gm_Options_ASTER1",
-    ),
-];
-
 #[test]
 fn elevation_pages_match_designer() {
-    let reference = gui_ref::load("OptionsDlg");
     for (size, ppp) in RENDER_SETTINGS {
-        for (tab, m, use_group, description, info, map) in ELEVATION_PAGES {
+        for page in ELEVATION_PAGES {
+            let (tab, m, _, _, info, map) = page;
             let trace = trace_options_with_ppp(tab, size, ppp, |_| {});
-            // The use group with both check boxes.
-            assert_subtree("OptionsDlg", use_group, None, &trace);
-            assert_subtree("OptionsDlg", description, None, &trace);
-            // The Info group holds the map and, after it, the Rust-only coverage button
-            // (allowlisted extra).
-            assert_subtree("OptionsDlg", info, None, &trace);
-            let copyright = format!("btn_Options_{m}_Copyright");
-            assert_subtree("OptionsDlg", &copyright, None, &trace);
+            pages::assert_elevation_page(page, &trace);
             assert_eq!(
-                rect_text(&trace, &copyright),
+                rect_text(&trace, &format!("btn_Options_{m}_Copyright")),
                 "Licence/Copyright \nInformation"
             );
-            let check = format!("cb_Options_Elevation_{m}");
             let keep = format!("cb_Options_Elevation_{m}_EnableCache");
             assert_eq!(rect_text(&trace, &keep), "Keep downloaded elevation tiles");
-            let mut names: Vec<String> = vec![
-                use_group.into(),
-                check,
-                keep,
-                description.into(),
-                info.into(),
-                copyright,
-            ];
-            names.extend(
-                reference
-                    .controls
-                    .iter()
-                    .filter(|c| c.parent == description)
-                    .map(|c| c.name.clone()),
-            );
-            let names: Vec<&str> = names.iter().map(String::as_str).collect();
-            assert_designer_rects("OptionsDlg", &trace, &names);
-            // The map is docked Fill in the Info group: it fills the group's client area.
             let group = trace
                 .iter()
                 .find(|e| e.name == info && e.kind == Kind::Container)
                 .unwrap()
                 .rect;
-            let map_rect = rect_of(&trace, map);
-            let control = reference.controls.iter().find(|c| c.name == map).unwrap();
-            let [x, y] = control.location.unwrap();
-            let [w, h] = control.size.unwrap();
-            assert_eq!(
-                map_rect.min - group.min,
-                egui::vec2(x as f32, y as f32),
-                "{map}"
-            );
-            assert!(
-                map_rect.width() >= w as f32 && map_rect.height() >= h as f32,
-                "{map} {map_rect:?} smaller than {w}x{h}"
-            );
             // The coverage button is inside the Info group, after the map.
             let button = format!("btn_Options_{m}_ShowCoverage");
             let entry = trace.iter().find(|e| e.name == button).unwrap();
@@ -2381,14 +2069,6 @@ fn copyright_button_opens_dialog() {
     h.get_by_label("ASTER1 Copyright Information");
 }
 
-/// The Designer groups of the Database page.
-const DATABASE_GROUPS: [&str; 4] = [
-    "gb_Options_Database_Info",
-    "gb_Options_Database_Settings",
-    "groupBox27",
-    "groupBox47",
-];
-
 /// Synthetic database sizes for the Database page: `(file name, MB)` under `/data/TE1ST`, in
 /// the order of the C# Info box and then the Rust-only rows; `n` MB for the `n`-th row.
 fn database_sizes(dlg: &mut OptionsDlg) {
@@ -2409,22 +2089,9 @@ fn database_sizes(dlg: &mut OptionsDlg) {
 
 #[test]
 fn database_matches_designer() {
-    let reference = gui_ref::load("OptionsDlg");
     for (size, ppp) in RENDER_SETTINGS {
         let trace = trace_options_with_ppp(OptionsTab::Database, size, ppp, database_sizes);
-        for group in DATABASE_GROUPS {
-            assert_subtree("OptionsDlg", group, None, &trace);
-        }
-        let names: Vec<&str> = reference
-            .controls
-            .iter()
-            .filter(|c| {
-                DATABASE_GROUPS.contains(&c.name.as_str())
-                    || DATABASE_GROUPS.contains(&c.parent.as_str())
-            })
-            .map(|c| c.name.as_str())
-            .collect();
-        assert_designer_rects("OptionsDlg", &trace, &names);
+        pages::assert_database_groups(&trace);
         // The Rust-only group follows the Designer groups, below them.
         let further = trace
             .iter()
@@ -2735,12 +2402,7 @@ fn waiting_workers_shown_in_status_strip() {
 fn import_group_matches_designer() {
     for (size, ppp) in RENDER_SETTINGS {
         let trace = trace_options_with_ppp(OptionsTab::Database, size, ppp, database_sizes);
-        assert_subtree("OptionsDlg", "groupBox27", None, &trace);
-        assert_designer_rects(
-            "OptionsDlg",
-            &trace,
-            &["groupBox27", "label108", "btn_Options_Import_Callsigns"],
-        );
+        pages::assert_import_group(&trace);
         assert_eq!(rect_text(&trace, "groupBox27"), "Import");
         assert_eq!(
             rect_text(&trace, "btn_Options_Import_Callsigns"),
@@ -3003,19 +2665,10 @@ const PATH_EXTRAS: [&str; 3] = [
 
 #[test]
 fn path_matches_designer() {
-    let reference = gui_ref::load("OptionsDlg");
     let allow = load_allow("OptionsDlg");
     for (size, ppp) in RENDER_SETTINGS {
         let trace = trace_options_with_ppp(OptionsTab::Path, size, ppp, |_| {});
-        assert_subtree("OptionsDlg", "groupBox1", None, &trace);
-        let names: Vec<&str> = reference
-            .controls
-            .iter()
-            .filter(|c| c.name == "groupBox1" || c.parent == "groupBox1")
-            .map(|c| c.name.as_str())
-            .collect();
-        assert_eq!(names.len(), 11, "{names:?}");
-        assert_designer_rects("OptionsDlg", &trace, &names);
+        pages::assert_path_group(&trace);
         assert_eq!(rect_text(&trace, "groupBox1"), "Path Options");
         assert_eq!(rect_text(&trace, "btn_Options_Path_Export"), "Export");
         assert_eq!(rect_text(&trace, "label57"), "m");
@@ -3482,38 +3135,14 @@ const NETWORK_EXTRAS: [&str; 5] = [
     "lbl_Options_Network_HttpState",
 ];
 
-/// The Designer roots of each page and the page name.
-const ALARM_NETWORK_SPECTRUM: [(OptionsTab, &str, &[&str]); 3] = [
-    (
-        OptionsTab::Alarm,
-        "tab_Options_Alarm",
-        &["groupBox21", "groupBox20", "groupBox19"],
-    ),
-    (
-        OptionsTab::Network,
-        "tab_Options_Network",
-        &["groupBox31", "groupBox24", "groupBox32", "label86"],
-    ),
-    (OptionsTab::SpecLab, "tab_Options_SpecLab", &["groupBox3"]),
-];
-
 #[test]
 fn alarm_network_spectrum_match_designer() {
-    let reference = gui_ref::load("OptionsDlg");
     let allow = load_allow("OptionsDlg");
     for (size, ppp) in RENDER_SETTINGS {
         for (tab, page, roots) in ALARM_NETWORK_SPECTRUM {
             let trace = trace_options_with_ppp(tab, size, ppp, |_| {});
-            for root in roots {
-                assert_subtree("OptionsDlg", root, None, &trace);
-            }
-            let names: Vec<&str> = reference
-                .controls
-                .iter()
-                .filter(|c| roots.contains(&c.name.as_str()) || roots.contains(&c.parent.as_str()))
-                .map(|c| c.name.as_str())
-                .collect();
-            assert_designer_rects("OptionsDlg", &trace, &names);
+            let names = pages::assert_roots_match_designer(roots, &trace, |_| true);
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
             assert!(
                 trace
                     .iter()
@@ -3954,16 +3583,6 @@ fn assert_pages_fit(pages: &[FitPage]) {
 
 // --- Track page ---
 
-/// The Designer roots of the Track page.
-const TRACK_ROOTS: [&str; 6] = [
-    "groupBox28",
-    "gb_Options_Track_Serial",
-    "gb_Options_Track_UDP",
-    "gb_Options_Track_DDE",
-    "gb_Options_Track_File",
-    "gb_Options_Doppler",
-];
-
 /// The row description labels of the Doppler radios, in the order None, A, B, C, D.
 const DOPPLER_ROWS: [(as_settings::DopplerStrategy, &str); 5] = [
     (as_settings::DopplerStrategy::None, "None"),
@@ -3992,24 +3611,13 @@ Doppler shift on your site and on DX site.";
 #[test]
 fn track_matches_designer() {
     // The DDE group is drawn on every platform (disabled off Windows).
-    let reference = gui_ref::load("OptionsDlg");
     for (size, ppp) in RENDER_SETTINGS {
         let trace = trace_options_with_ppp(OptionsTab::Track, size, ppp, |dlg| {
             dlg.draft.track.activate = true;
             dlg.draft.cat.activate = true;
         });
-        for root in TRACK_ROOTS {
-            assert_subtree("OptionsDlg", root, None, &trace);
-        }
-        let names: Vec<&str> = reference
-            .controls
-            .iter()
-            .filter(|c| {
-                TRACK_ROOTS.contains(&c.name.as_str()) || TRACK_ROOTS.contains(&c.parent.as_str())
-            })
-            .map(|c| c.name.as_str())
-            .collect();
-        assert_designer_rects("OptionsDlg", &trace, &names);
+        let names = pages::assert_roots_match_designer(&TRACK_ROOTS, &trace, |_| true);
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
         assert!(
             trace
                 .iter()
@@ -4235,14 +3843,6 @@ fn track_controls_fit() {
 
 // --- CAT page ---
 
-/// The Designer roots of the CAT page.
-const CAT_ROOTS: [&str; 4] = [
-    "groupBox57",
-    "gb_Options_CAT_RigType",
-    "gb_Options_CAT_PortSettings",
-    "gb_Options_CAT_OperatingInstructions",
-];
-
 /// The Rust-only rigctld rows of `gb_Options_CAT_Rust` (D-037).
 const CAT_RIGCTLD_ROWS: [&str; 5] = [
     "lbl_Options_CAT_RigctldHost",
@@ -4258,19 +3858,10 @@ const CAT_HAMLIB_ROWS: [&str; 2] = ["lbl_Options_CAT_HamlibModel", "tb_Options_C
 /// `label199.Text`, drawn with its literal ampersand (`UseMnemonic = false`).
 const RIG_LABEL: &str = "Select CAT-Engine & Rig-Type:";
 
-/// The four engines a stored setting can name.
-const CAT_ENGINES: [as_settings::CatEngine; 4] = [
-    as_settings::CatEngine::None,
-    as_settings::CatEngine::Rigctld,
-    as_settings::CatEngine::Hamlib,
-    as_settings::CatEngine::OmniRig,
-];
-
 #[test]
 fn cat_matches_designer() {
     use as_settings::CatEngine;
     // The Serial Port Settings group is drawn in every build and for every engine.
-    let reference = gui_ref::load("OptionsDlg");
     let allow = load_allow("OptionsDlg");
     for (size, ppp) in RENDER_SETTINGS {
         for engine in CAT_ENGINES {
@@ -4279,18 +3870,8 @@ fn cat_matches_designer() {
                 dlg.draft.cat.engine = engine;
             });
             let at = format!("{engine:?} at {size:?} ppp {ppp}");
-            for root in CAT_ROOTS {
-                assert_subtree("OptionsDlg", root, None, &trace);
-            }
-            let names: Vec<&str> = reference
-                .controls
-                .iter()
-                .filter(|c| {
-                    CAT_ROOTS.contains(&c.name.as_str()) || CAT_ROOTS.contains(&c.parent.as_str())
-                })
-                .map(|c| c.name.as_str())
-                .collect();
-            assert_designer_rects("OptionsDlg", &trace, &names);
+            let names = pages::assert_roots_match_designer(&CAT_ROOTS, &trace, |_| true);
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
             let rigctld = engine == CatEngine::Rigctld;
             let hamlib = engine == CatEngine::Hamlib && as_cat::hamlib_available();
             let mut extras: Vec<&str> = Vec::new();
@@ -4665,52 +4246,16 @@ fn cat_rust_group_fits() {
 
 // --- Watchlist and Misc. pages ---
 
-/// The Designer roots of the Watchlist and Misc. pages and the page name.
-const WATCHLIST_MISC: [(OptionsTab, &str, &[&str]); 2] = [
-    (
-        OptionsTab::Watchlist,
-        "tab_Options_Watchlist",
-        &[
-            "groupBox50",
-            "groupBox17",
-            "btn_Options_Watchlist_Manage",
-            "btn_Options_Watchlist_Clear",
-        ],
-    ),
-    (
-        OptionsTab::Misc,
-        "tab_Options_Misc",
-        &["label143", "groupBox15", "pb_Donate", "groupBox35"],
-    ),
-];
-
-/// The directory buttons omitted by Decision 4 (D-038).
-const OMITTED_DIRECTORY_BUTTONS: [&str; 2] = [
-    "btn_Options_Open_LogDirectory",
-    "btn_Options_Open_PluginDirectory",
-];
-
 #[test]
 fn watchlist_misc_match_designer() {
-    let reference = gui_ref::load("OptionsDlg");
     let allow = load_allow("OptionsDlg");
     for (size, ppp) in RENDER_SETTINGS {
         for (tab, page, roots) in WATCHLIST_MISC {
             let trace = trace_options_with_ppp(tab, size, ppp, |_| {});
             let at = format!("{page} at {size:?} ppp {ppp}");
-            for root in roots {
-                assert_subtree("OptionsDlg", root, None, &trace);
-            }
-            // The picture boxes are images without text: empty space (D-007, D-039).
-            let names: Vec<&str> = reference
-                .controls
-                .iter()
-                .filter(|c| roots.contains(&c.name.as_str()) || roots.contains(&c.parent.as_str()))
-                .filter(|c| c.kind != "PictureBox" || c.name == "pb_Donate")
-                .filter(|c| !OMITTED_DIRECTORY_BUTTONS.contains(&c.name.as_str()))
-                .map(|c| c.name.as_str())
-                .collect();
-            assert_designer_rects("OptionsDlg", &trace, &names);
+            let names =
+                pages::assert_roots_match_designer(roots, &trace, pages::watchlist_misc_drawn);
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
             assert!(
                 trace
                     .iter()
@@ -4992,29 +4537,6 @@ fn donate_url_not_in_debug() {
 
 // --- Info page ---
 
-/// The Designer controls of `tab_Options_Info`.
-const INFO_CONTROLS: [&str; 19] = [
-    "label105",
-    "label30",
-    "label45",
-    "lbl_Options_Elevation_SRTM1",
-    "label17",
-    "lbl_Options_Elevation_SRTM3",
-    "lbl_Options_Elevation_GLOBE",
-    "lbl_Options_Spherical",
-    "label51",
-    "label25",
-    "lbl_Options_Map",
-    "label27",
-    "label26",
-    "label24",
-    "label23",
-    "lbl_Options_Version",
-    "label20",
-    "label19",
-    "btn_Options_License",
-];
-
 /// `lbl_Options_Elevation_SRTM3.Text` set by `tab_Options_Info_Enter` (`OptionsDlg.cs:3107`).
 const INFO_SRTM3: &str = "3arsec (90m x 90m) Elevation Data from  SRTM - Project";
 
@@ -5199,7 +4721,7 @@ fn info_matches_designer() {
     for (size, ppp) in RENDER_SETTINGS {
         let trace = trace_options_with_ppp(OptionsTab::Info, size, ppp, |_| {});
         let at = format!("Info at {size:?} ppp {ppp}");
-        assert_designer_rects("OptionsDlg", &trace, &INFO_CONTROLS);
+        pages::assert_page_matches_designer(OptionsTab::Info, &trace);
         // The runtime texts of `tab_Options_Info_Enter`; every other control its Designer text.
         let runtime = [
             (
