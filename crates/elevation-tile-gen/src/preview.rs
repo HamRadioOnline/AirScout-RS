@@ -139,10 +139,11 @@ pub fn read_tiles(path: &Path) -> Result<Vec<ElevationTile>, ElevationError> {
         let mut z = ZipArchive::new(open(path)?).map_err(|e| corrupt(path, e))?;
         for i in 0..z.len() {
             let entry = z.by_index(i).map_err(|e| corrupt(path, e))?;
-            if !entry.name().to_ascii_lowercase().ends_with(".loc") {
+            let name = entry.name().map_err(|e| corrupt(path, e))?;
+            if !name.to_ascii_lowercase().ends_with(".loc") {
                 continue;
             }
-            let at = PathBuf::from(format!("{}: {}", path.display(), entry.name()));
+            let at = PathBuf::from(format!("{}: {name}", path.display()));
             let bytes = read_limited(entry, &at)?;
             add(parse_loc(&bytes, &at)?, &at)?;
         }

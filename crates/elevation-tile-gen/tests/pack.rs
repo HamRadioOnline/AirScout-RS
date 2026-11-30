@@ -95,7 +95,7 @@ fn entry_bytes(z: &mut zip::ZipArchive<std::fs::File>, i: usize) -> (String, Vec
     let mut f = z.by_index(i).unwrap();
     let mut b = Vec::new();
     f.read_to_end(&mut b).unwrap();
-    (f.name().to_string(), b)
+    (f.name().unwrap().into_owned(), b)
 }
 
 #[test]

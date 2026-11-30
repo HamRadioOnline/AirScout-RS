@@ -71,7 +71,7 @@ pub fn fixture_texts() -> Vec<(String, String)> {
                     let mut z = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
                     for i in 0..z.len() {
                         let mut entry = z.by_index(i).unwrap();
-                        let entry_name = format!("{file}/{}", entry.name());
+                        let entry_name = format!("{file}/{}", entry.name().unwrap());
                         let mut s = String::new();
                         entry.read_to_string(&mut s).unwrap();
                         out.push((entry_name, s));

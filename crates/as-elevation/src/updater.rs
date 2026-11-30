@@ -175,7 +175,12 @@ fn read_square(
         let mut f = z
             .by_index(i)
             .map_err(|_| ElevationError::Corrupt("invalid square archive".into()))?;
-        if !f.name().to_ascii_lowercase().ends_with(".loc") {
+        let is_loc = f
+            .name()
+            .map_err(|_| ElevationError::Corrupt("invalid square archive".into()))?
+            .to_ascii_lowercase()
+            .ends_with(".loc");
+        if !is_loc {
             continue;
         }
         let mut s = String::new();
