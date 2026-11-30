@@ -253,9 +253,9 @@ fn planes_alt_order_validated() {
 #[test]
 fn map_defaults_match_csharp() {
     let s = Settings::default();
-    // `Settings.settings:332,386,493,721-732`
+    // `Settings.settings:332,386,493,721-732`; the locator grid is on by default (D-065)
     assert!(!s.gui.map_show_distances);
-    assert!(!s.gui.map_show_locators);
+    assert!(s.gui.map_show_locators);
     assert!(s.gui.map_show_watchlist);
     assert!(s.gui.map_show_airports);
     assert!(s.web.map_small_markers);
@@ -264,7 +264,7 @@ fn map_defaults_match_csharp() {
     // Additive: a settings file without the new keys keeps the defaults.
     let old: Settings = toml::from_str("[gui]\nmap_label_calls = false\n").unwrap();
     assert!(!old.gui.map_label_calls);
-    assert!(!old.gui.map_show_distances && !old.gui.map_show_locators);
+    assert!(!old.gui.map_show_distances && old.gui.map_show_locators);
     assert!(old.gui.map_show_watchlist && old.gui.map_show_airports);
     assert_eq!(
         (old.gui.gauge_width, old.gui.gauge_forecolor.as_str()),
@@ -389,16 +389,18 @@ fn toggles_reach_renderer() {
     assert!(!flipped.gui.tracking_gauges_show);
     assert!(!flipped.web.map_small_markers);
 
-    // Defaults: no rings, no grid, watchlist and airports shown, small markers (no hot marks).
+    // Defaults: no rings, the grid (D-065), watchlist and airports shown, small markers (no
+    // hot marks).
     let d = drawn(&base, false);
-    assert_eq!((d.rings, d.grid_cells), (0, 0));
+    assert_eq!(d.rings, 0);
+    assert!(d.grid_cells > 0, "{d:?}");
     assert_eq!((d.watch_marks, d.airports), (1, 1));
     assert_eq!(d.hot_markers, 0);
     assert!(d.beams == 0);
-    // Flipped: rings and grid drawn, watchlist and airports hidden, the hot marks back.
+    // Flipped: rings drawn, no grid, watchlist and airports hidden, the hot marks back.
     let d = drawn(&flipped, false);
     assert!(d.rings > 0, "{d:?}");
-    assert!(d.grid_cells > 0, "{d:?}");
+    assert_eq!(d.grid_cells, 0);
     assert_eq!((d.watch_marks, d.airports), (0, 0));
     assert_eq!(d.hot_markers, 3);
     assert!(d.beams > 0, "{d:?}");
@@ -407,8 +409,8 @@ fn toggles_reach_renderer() {
     s.gui.map_show_distances = true;
     assert!(drawn(&s, false).rings > 0);
     let mut s = base.clone();
-    s.gui.map_show_locators = true;
-    assert!(drawn(&s, false).grid_cells > 0);
+    s.gui.map_show_locators = false;
+    assert_eq!(drawn(&s, false).grid_cells, 0);
     let mut s = base.clone();
     s.gui.map_show_watchlist = false;
     assert_eq!(drawn(&s, false).watch_marks, 0);

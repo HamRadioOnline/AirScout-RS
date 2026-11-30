@@ -21,9 +21,12 @@ fn none_enabled() -> ElevationEnabled {
     }
 }
 
-/// Settings with all URLs on `url`, an area inside square JO50 and only GLOBE enabled.
+/// Settings with all URLs on `url`, an area inside square JO50, only GLOBE enabled and the
+/// updates on startup with the elevation download on (both off by default, D-065).
 fn settings(url: &str) -> Settings {
     let mut s = Settings::default();
+    s.background.update_on_startup = true;
+    s.gui.elevation_download = true;
     s.background.stations_url = format!("{url}/stations/");
     s.background.aircraft_url = format!("{url}/aircraft/");
     s.gui.elevation_base_url = url.to_string();
@@ -501,4 +504,57 @@ fn map_preloader_other_provider_gets_notice_only() {
     wait_idle(&rx, Led::Elevation(ElevationModel::Globe));
     svc.stop();
     none.assert();
+}
+
+/// A fresh install (default settings, only the URLs on the localhost fake) makes no request at
+/// start: no station, aircraft or elevation update and no map preload (D-065).
+#[test]
+fn fresh_start_requests_nothing() {
+    let mut server = mockito::Server::new();
+    let any = server
+        .mock("GET", mockito::Matcher::Any)
+        .with_status(404)
+        .expect(0)
+        .create();
+    let mut s = Settings::default();
+    s.background.stations_url = format!("{}/stations/", server.url());
+    s.background.aircraft_url = format!("{}/aircraft/", server.url());
+    s.background.map_mirror_url = format!("{}/tiles/", server.url());
+    s.gui.elevation_base_url = server.url();
+    s.area.min_lat = 50.2;
+    s.area.max_lat = 50.8;
+    s.area.min_lon = 10.2;
+    s.area.max_lon = 10.8;
+    let leds: Vec<Led> = LEDS
+        .into_iter()
+        .filter(|l| match l {
+            Led::Elevation(m) => s.elevation_enabled.is_enabled(*m),
+            _ => true,
+        })
+        .collect();
+    let (_dir, svc, rx) = start(&s);
+    let states = wait_idle_all(&rx, &leds);
+    assert!(states.is_empty(), "a job ran: {states:?}");
+    std::thread::sleep(Duration::from_millis(300));
+    any.assert();
+    svc.stop();
+}
+
+/// With the database updates switched on but "Download missing elevation data" at its
+/// default, the elevation updater only checks the stored squares (D-065).
+#[test]
+fn elevation_download_is_off_by_default() {
+    let mut server = mockito::Server::new();
+    let globe = server
+        .mock("GET", mockito::Matcher::Regex("^/GLOBE/".into()))
+        .with_body(globe_zip())
+        .expect(0)
+        .create();
+    let mut s = settings(&server.url());
+    s.gui.elevation_download = Settings::default().gui.elevation_download;
+    let (_dir, svc, rx) = start(&s);
+    let (state, text) = wait_idle(&rx, Led::Elevation(ElevationModel::Globe));
+    assert_eq!(state, LedState::Empty, "{text}");
+    globe.assert();
+    svc.stop();
 }

@@ -98,7 +98,8 @@ pub struct GuiSettings {
     pub map_show_beam_width: bool,
     /// `Map_ShowDistances` (`Settings.settings:724`): distance circles around My.
     pub map_show_distances: bool,
-    /// `Map_ShowLocators` (`Settings.settings:721`): the Maidenhead locator grid.
+    /// `Map_ShowLocators` (`Settings.settings:721`): the Maidenhead locator grid; default on
+    /// (D-065).
     pub map_show_locators: bool,
     /// `Watchlist_Activated` (`Settings.settings:386`): the watchlist locations on the map.
     pub map_show_watchlist: bool,
@@ -131,6 +132,7 @@ pub struct GuiSettings {
     pub show_filter_box: bool,
     pub show_alarm_box: bool,
     pub elevation_base_url: String,
+    /// "Download missing elevation data" (Rust-only, D-030); default off (D-065).
     pub elevation_download: bool,
     /// Thunderforest map API key; only from user settings.
     pub thunderforest_api_key: Secret,
@@ -273,7 +275,7 @@ impl Default for GuiSettings {
             map_label_calls: true,
             map_show_beam_width: false,
             map_show_distances: false,
-            map_show_locators: false,
+            map_show_locators: true,
             map_show_watchlist: true,
             map_show_airports: true,
             locator_small_letters_for_subsquares: false,
@@ -299,7 +301,7 @@ impl Default for GuiSettings {
             show_filter_box: true,
             show_alarm_box: true,
             elevation_base_url: as_elevation::DEFAULT_BASE_URL.into(),
-            elevation_download: true,
+            elevation_download: false,
             thunderforest_api_key: Secret::default(),
             horizon_plot_polar: true,
             horizon_plot_map: false,

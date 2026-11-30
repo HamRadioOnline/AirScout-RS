@@ -269,3 +269,71 @@ fn finding_340_desktop_ordinary_save_canonicalizes_only_the_legacy_authority() {
         assert_eq!(loaded.feed_settings["OpenSky"]["url"].as_str(), Some(expected));
     }
 }
+
+fn load_text(text: &str) -> Settings {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("settings.toml");
+    std::fs::write(&p, text).unwrap();
+    Settings::load_or_default(&p).unwrap()
+}
+
+/// Fresh installs (owner decision 2026-11-30, D-065): no automatic database update and no
+/// elevation download from www.airscout.eu, the locator grid on.
+#[test]
+fn fresh_defaults_download_nothing_and_show_the_locator_grid() {
+    let s = Settings::default();
+    assert!(!s.background.update_on_startup);
+    assert!(!s.background.update_periodically);
+    assert!(!s.gui.elevation_download);
+    assert!(!s.gui.map_preloader_enabled);
+    assert!(!s.gui.news_feed_enabled);
+    assert!(s.gui.map_show_locators);
+}
+
+/// A settings file that stores the old defaults keeps them: defaults never rewrite stored
+/// values.
+#[test]
+fn stored_values_keep_the_old_defaults() {
+    let s = load_text(
+        "my_call = \"TE1ST\"\n\
+         [gui]\nelevation_download = true\nmap_show_locators = false\n\
+         [background]\nupdate_on_startup = true\nupdate_periodically = false\n",
+    );
+    assert_eq!(s.my_call, "TE1ST");
+    assert!(s.background.update_on_startup);
+    assert!(!s.background.update_periodically);
+    assert!(s.gui.elevation_download);
+    assert!(!s.gui.map_show_locators);
+    // saved and loaded again, the stored values stay
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("settings.toml");
+    s.save(&p).unwrap();
+    let again = Settings::load_or_default(&p).unwrap();
+    assert!(again.background.update_on_startup && again.gui.elevation_download);
+    assert!(!again.gui.map_show_locators);
+
+    let s = load_text("[background]\nupdate_periodically = true\nupdate_period_min = 30\n");
+    assert!(s.background.update_periodically && s.background.update_period_min == 30);
+    assert!(!s.background.update_on_startup);
+}
+
+/// A settings file written without these keys gets the new defaults, the other values stay.
+#[test]
+fn missing_keys_get_the_new_defaults() {
+    for text in [
+        "my_call = \"TE2ST\"\n",
+        "my_call = \"TE2ST\"\n[gui]\nmap_provider = \"OpenTopoMap\"\n[background]\nupdate_period_min = 90\n",
+    ] {
+        let s = load_text(text);
+        assert_eq!(s.my_call, "TE2ST", "{text}");
+        assert!(!s.background.update_on_startup, "{text}");
+        assert!(!s.background.update_periodically, "{text}");
+        assert!(!s.gui.elevation_download, "{text}");
+        assert!(s.gui.map_show_locators, "{text}");
+    }
+    let s = load_text(
+        "my_call = \"TE2ST\"\n[gui]\nmap_provider = \"OpenTopoMap\"\n[background]\nupdate_period_min = 90\n",
+    );
+    assert_eq!(s.gui.map_provider, "OpenTopoMap");
+    assert_eq!(s.background.update_period_min, 90);
+}

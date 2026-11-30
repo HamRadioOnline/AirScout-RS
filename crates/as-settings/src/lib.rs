@@ -192,6 +192,7 @@ impl ElevationEnabled {
 #[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Background {
+    /// `Background_Update_OnStartup` (`Settings.settings:344`); default off (D-065).
     pub update_on_startup: bool,
     pub update_periodically: bool,
     /// Update period [min].
@@ -218,7 +219,8 @@ impl std::fmt::Debug for Background {
 impl Default for Background {
     fn default() -> Self {
         Self {
-            update_on_startup: true,
+            // off for fresh installs (D-065); `Background_Update_OnStartup` is True in the C#
+            update_on_startup: false,
             update_periodically: false,
             update_period_min: 60,
             calculations_enable: true,

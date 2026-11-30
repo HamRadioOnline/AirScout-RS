@@ -20,7 +20,8 @@ fn defaults_match_csharp() {
     assert!(s.location_restrict_to_area);
     assert!(s.feeds_disclaimer_accepted.is_empty());
     let b = &s.background;
-    assert!(b.update_on_startup && !b.update_periodically && b.calculations_enable);
+    // no automatic update by default (D-065; the C# updates on startup)
+    assert!(!b.update_on_startup && !b.update_periodically && b.calculations_enable);
     assert_eq!(b.update_period_min, 60);
     assert_eq!(b.stations_url, as_stations::DEFAULT_UPDATE_URL);
     assert_eq!(b.aircraft_url, as_aircraft::updater::DEFAULT_UPDATE_URL);

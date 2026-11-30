@@ -34,9 +34,12 @@ cargo run -p airscout --release
   are cached in `<data directory>/tiles` according to their HTTP headers.
 - Map preloading is off by default. When enabled, it uses the mirror at
   `http://www.airscout.eu/downloads/ScoutBase/1/MapData/OpenStreetMaps/`.
-- The elevation downloader can run at startup, periodically or when you
-  press Play. Turn off "Download missing elevation data" in Options → Elevation
-  to keep elevation lookups local.
+- No data is downloaded from www.airscout.eu at program start by default: the
+  station, aircraft and elevation updates run only when you choose "On Program
+  Startup" or "Periodically" in Options → Database ("Never" is the default).
+  Missing elevation data is downloaded, with the updates and when a path is
+  calculated, only when "Download missing elevation data" (Options → Database)
+  is on; it is off by default.
 - "File → Download data for the area…" preloads everything AirScout needs for
   the configured area so a contest can run fully offline. It shows the tile and
   square counts and the estimated size against the free disk space before it
