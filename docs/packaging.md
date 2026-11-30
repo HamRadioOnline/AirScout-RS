@@ -141,12 +141,11 @@ msiexec /i AirScout-RS-<tag>-windows-x86_64.msi /qn ALLUSERS=1
 
 When the Certum secrets are configured, the EXEs inside the MSIs and the ZIPs
 are Certum-signed too. Stable releases whose Windows binaries were signed are
-also submitted to WinGet under the identifier `HamRadioOnline.AirScout-RS`, with
-both scopes:
+also submitted to WinGet under the identifier `HamRadioOnline.AirScout-RS`, as a
+per-user install:
 
 ```powershell
 winget install HamRadioOnline.AirScout-RS
-winget install HamRadioOnline.AirScout-RS --scope machine
 ```
 
 The portable ZIP does not register itself: add the extracted directory to `PATH`
