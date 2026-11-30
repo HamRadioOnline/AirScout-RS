@@ -1,8 +1,7 @@
 //! The eframe app shell.
 
 use super::*;
-use crate::ui::dialogs::splash::Splash;
-use eframe::egui::{self, Color32, ColorImage};
+use eframe::egui::{self, ColorImage};
 use std::sync::mpsc::TryRecvError;
 
 pub struct AirScoutApp {
@@ -16,11 +15,15 @@ impl AirScoutApp {
     /// Load the settings, open the data directory, wire the services.
     pub fn new(settings_path: PathBuf, data_dir: &Path) -> Self {
         let (settings, settings_error) = load_settings(&settings_path);
-        let mut app = Self::with_settings(settings, settings_error, settings_path, data_dir);
-        // the splash shows first; a normal start waits for its fade (`MapDlg.cs:1713-1724`)
-        app.state.splash = Some(Splash::new());
-        app.state.startup();
-        app
+        Self::with_settings(settings, settings_error, settings_path, data_dir).start()
+    }
+
+    /// The startup of [`Self::new`] on a built shell: no splash screen (D-050), the wizard or
+    /// the services at once. Test seam for the first frame.
+    #[doc(hidden)]
+    pub fn start(mut self) -> Self {
+        self.state.startup();
+        self
     }
 
     /// The shell around `state` with fake services and a test channel: no data directory, no
@@ -126,31 +129,9 @@ impl AirScoutApp {
 }
 
 impl AirScoutApp {
-    /// One frame of the window: the splash alone while it fades in, then the wizard or the main
-    /// window (with the splash on top for one frame on a normal start).
+    /// One frame of the window: the wizard or the main window.
     #[doc(hidden)]
     pub fn frame(&mut self, ui: &mut eframe::egui::Ui) {
-        let ctx = ui.ctx().clone();
-        let now = ui.input(|i| i.time);
-        if self.state.splash_phase(now) == SplashPhase::Alone {
-            // nothing else yet: no events, ticks or map (the C# loads once it is opaque)
-            egui::CentralPanel::default().show(ui, |_| {});
-            if let Some(splash) = self.state.splash.as_mut() {
-                splash.show(&ctx);
-            }
-            ctx.request_repaint_after(Duration::from_millis(20));
-            return;
-        }
-        self.window(ui);
-        // `OnTop`: the main window loaded under the splash; the next frame drops it
-        if let Some(splash) = self.state.splash.as_mut() {
-            splash.show(&ctx);
-            ctx.request_repaint();
-        }
-    }
-
-    /// The wizard or the main window.
-    fn window(&mut self, ui: &mut eframe::egui::Ui) {
         let ctx = ui.ctx().clone();
         if self.state.wizard.is_some() {
             // Only the wizard is drawn: no main map, no ticks. The wizard's own jobs run and
@@ -252,54 +233,6 @@ impl eframe::App for AirScoutApp {
 
     fn on_exit(&mut self) {
         self.state.on_exit();
-    }
-}
-
-/// What a frame draws while the splash shows ([`AppState::splash_phase`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SplashPhase {
-    /// The splash fades in: only the splash is drawn; no events, ticks or map.
-    Alone,
-    /// The splash faded in on a normal start: the services started and the main window draws
-    /// with the splash on top, for this one frame ("Loading Map...", `MapDlg.cs:1746`).
-    OnTop,
-    /// No splash: the wizard or the main window draws.
-    Gone,
-}
-
-impl AppState {
-    /// Advance the splash to `now` and say what this frame draws. The deferred start of a normal
-    /// start runs when the splash faded in (`MapDlg_Load`, `MapDlg.cs:1720-1724`) or was hidden
-    /// by a click or its close timer (Decision 6); on a first run the splash closes before the
-    /// wizard (`MapDlg.cs:1849-1851`), after one `OnTop` frame on a normal start
-    /// (`FinishStartup`, `MapDlg.cs:2093-2097`).
-    pub fn splash_phase(&mut self, now: f64) -> SplashPhase {
-        let Some(splash) = self.splash.as_mut() else {
-            // a pending start is never lost
-            self.start_pending();
-            return SplashPhase::Gone;
-        };
-        splash.tick(now);
-        if splash.hidden() {
-            self.splash = None;
-            self.start_pending();
-            return SplashPhase::Gone;
-        }
-        if !splash.faded_in() {
-            return SplashPhase::Alone;
-        }
-        if self.wizard.is_some() {
-            // the services wait for Finish
-            self.splash = None;
-            return SplashPhase::Gone;
-        }
-        if splash.take_on_top() {
-            splash.set_status("Loading Map...", Color32::WHITE);
-            self.start_pending();
-            return SplashPhase::OnTop;
-        }
-        self.splash = None;
-        SplashPhase::Gone
     }
 }
 

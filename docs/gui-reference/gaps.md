@@ -992,7 +992,7 @@ Reusable `widgets::percentage_field`.
 
 | Control | Kind | Text | C# handlers | Rust | Notes |
 |---|---|---|---|---|---|
-| pb_Main | PictureBox |  | Click: pb_Main_Click, Paint: pb_Main_Paint | ok ui/dialogs/splash.rs:140 | D-050: lettering instead of the bitmap; a click continues at once. |
+| pb_Main | PictureBox |  | Click: pb_Main_Click, Paint: pb_Main_Paint | not ported: no splash | D-050: the app starts without a splash screen (owner 2026-11-30). |
 
 ## TrafficDlg
 
@@ -1053,6 +1053,6 @@ Reusable `widgets::percentage_field`.
 | PlaneHistoryDlg | 9 | 9 | 0 | 0 |
 | ScoutBaseDatabaseMaintenanceDlg | 7 | 0 | 0 | 7 |
 | SetTimeDlg | 4 | 4 | 0 | 0 |
-| Splash | 1 | 1 | 0 | 0 |
+| Splash | 1 | 0 | 0 | 1 |
 | TrafficDlg | 10 | 10 | 0 | 0 |
 | WatchlistDlg | 13 | 13 | 0 | 0 |

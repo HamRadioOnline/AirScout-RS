@@ -16,7 +16,6 @@ pub mod map_station;
 pub mod obstructions;
 pub mod plane_history;
 pub mod set_time;
-pub mod splash;
 pub mod text_dlgs;
 pub mod traffic;
 pub mod watchlist;

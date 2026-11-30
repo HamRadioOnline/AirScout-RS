@@ -459,26 +459,15 @@ impl AppState {
     }
 
     /// Startup after the settings load: the first-run wizard on a fresh install (a settings file
-    /// that failed to load never gets it, so it is not overwritten), else the services: at once,
-    /// or with a splash once it faded in or was hidden (`MapDlg_Load` waits until the splash is
-    /// opaque, `MapDlg.cs:1720-1724`; [`Self::splash_phase`]).
+    /// that failed to load never gets it, so it is not overwritten), else the services at once:
+    /// no splash screen precedes them (D-050).
     pub fn startup(&mut self) {
         // `Time_Mode_Online = true` on every start (MapDlg.cs:1958-1959)
         self.settings.time.online = true;
         if self.settings.first_run && self.settings_error.is_none() {
             self.wizard = Some(WizardState::new(&self.settings));
             self.wizard_title_pending = true;
-        } else if self.splash.is_some() {
-            self.startup_pending = true;
         } else {
-            self.start_background();
-            self.start_integrations();
-        }
-    }
-
-    /// The start a splash deferred ([`Self::startup`]), once.
-    pub(super) fn start_pending(&mut self) {
-        if std::mem::take(&mut self.startup_pending) {
             self.start_background();
             self.start_integrations();
         }

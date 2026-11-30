@@ -19,7 +19,7 @@ pub use history::{HistoryState, JobOwner};
 pub use maintenance::{MaintState, MAINT_ID_BASE};
 pub use services_api::{FailedServices, RealServices};
 pub use services_trait::Services;
-pub use shell::{AirScoutApp, RootApp, SplashPhase};
+pub use shell::{AirScoutApp, RootApp};
 pub(crate) use station_fields::station_locator_valid;
 
 use crate::background::{BackgroundService, Led, LedState, LEDS};
@@ -333,12 +333,6 @@ pub struct AppState {
     pub wizard: Option<WizardState>,
     /// Set when the wizard opens: the shell sets the wizard's window title once.
     pub wizard_title_pending: bool,
-    /// The splash screen while it shows ([`Self::splash_phase`]); only the production start
-    /// (`AirScoutApp::new`) sets it.
-    pub splash: Option<crate::ui::dialogs::splash::Splash>,
-    /// A normal start waits for the splash: the background and the integrations start when it
-    /// faded in or was hidden ([`Self::start_pending`]).
-    startup_pending: bool,
     /// Set by a tick when the alarm wants the window in front; the shell takes it.
     pub alarm_focus: bool,
     /// The open `SetTimeDlg`, if any.
@@ -564,8 +558,6 @@ impl AppState {
             settings_path: None,
             wizard: None,
             wizard_title_pending: false,
-            splash: None,
-            startup_pending: false,
             alarm_focus: false,
             set_time_dlg: None,
             beeper: Box::new(NullBeeper),
