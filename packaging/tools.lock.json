@@ -78,6 +78,12 @@
       "url": "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Linux_x86_64.tar.gz",
       "sha256": "6d7f9a28b2f397934403950fcbba83f598b08d02edbe79a0815b3b4897341750",
       "source": "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Linux_x86_64.tar.gz"
+    },
+    "linux-arm64": {
+      "version": "2.48.0",
+      "url": "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Linux_arm64.tar.gz",
+      "sha256": "a9a75213763783b7669719e505474c748c5ad7dc66591a195619deb50f85c2f4",
+      "source": "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/checksums.txt"
     }
   },
   "arch-version-check": {
