@@ -1173,6 +1173,10 @@ class FlatpakTests(unittest.TestCase):
         # the repo tree uploads must opt in so .nojekyll survives to the publish
         # job and the deployed Pages tree.
         self.assertIn("include-hidden-files: true", workflow)
+        # upload-pages-artifact excludes dotfiles by default too, so the
+        # Pages upload step must opt in as well.
+        pages_step = workflow.split("uses: actions/upload-pages-artifact@", 1)[1].split("\n      - ", 1)[0]
+        self.assertRegex(pages_step, r"\n {10}include-hidden-files: true$")
 
     def test_workflow_deploy_concurrency(self):
         workflow = WORKFLOW.read_text()

@@ -45,11 +45,11 @@ jobs:
                   pin = pins[name]
                   print(f'{name}={pin["url"]}@{pin["digest"]}', file=output)
           PY
-      # source: https://github.com/docker/setup-qemu-action/releases/tag/v3.6.0
+      # source: https://github.com/docker/setup-qemu-action/releases/tag/v4.4.0
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           image: ${{ steps.pins.outputs.binfmt }}
-      # source: https://github.com/docker/setup-buildx-action/releases/tag/v3.11.1
+      # source: https://github.com/docker/setup-buildx-action/releases/tag/v4.4.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver: docker-container
