@@ -473,6 +473,6 @@ Approved: owner 2026-11-30
 ## D-067 View → Theme menu
 
 Window: MapDlg
-Differs: The Rust-only menu bar (D-002) has a "View" menu after "File" with a "Theme" submenu of three radio items: System, Light and Dark. A choice applies at once, sets an open Options draft too (so OK there keeps it) and saves the settings file.
+Differs: The Rust-only menu bar (D-002) has a "View" menu after "File" with a "Theme" submenu of three radio items: System, Light and Dark. A choice applies at once and saves the settings file. Options is modal, as in the original, so the menu cannot be reached while Options is open; `AppState::set_theme` still sets an open Options draft too, so OK there never reverts a theme set while it is open.
 Why: Owner decision 2026-11-30: a quick switch without opening Options. The upstream window has no menu strip; the menu must not displace any original control.
 Approved: owner 2026-11-30

@@ -5643,7 +5643,9 @@ fn appearance_combo_applies_on_ok() {
     assert!(sh.harness.ctx.global_style().visuals.dark_mode);
 }
 
-/// A theme chosen in the menu while Options is open is not reverted by OK.
+/// A theme set while Options is open is not reverted by OK. The modal Options window blocks the
+/// menu bar (D-067), so the test sets the theme through `AppState::set_theme`, the path the menu
+/// uses.
 #[test]
 fn menu_theme_while_options_open_survives_ok() {
     let mut sh = shell(Settings::default(), SHELL_SIZE);
