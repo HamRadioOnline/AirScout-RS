@@ -5,10 +5,11 @@ mod gui_ref;
 
 use airscout::app::{BottomTab, ControlTab, MapTab};
 use airscout::ui::forms::trace::{self, Entry, Kind};
+use as_aircraft::{PlaneCategory, PlaneInfo};
 use as_geo::maidenhead::{lat_lon_from_loc, PositionInRectangle};
-use as_settings::{Settings, Theme};
+use as_settings::{Settings, Theme, WatchlistItem};
 use eframe::egui::{self, Color32};
-use gui_ref::contrast::{disabled_rects, low_contrast};
+use gui_ref::contrast::{disabled_rects, low_contrast, LowText};
 use gui_ref::fidelity::assert_window;
 use gui_ref::shell::{shell, Shell};
 
@@ -70,22 +71,106 @@ fn map_rects(t: &[Entry]) -> Vec<egui::Rect> {
         .collect()
 }
 
-#[test]
-fn main_window_text_is_readable_in_dark_mode() {
+/// The dark main window shell, settled.
+fn dark_shell() -> Shell {
     let mut sh = shell(settings(Theme::Dark), MAPDLG_TEST_SIZE);
     sh.settle();
     assert!(sh.harness.ctx.global_style().visuals.dark_mode);
+    sh
+}
+
+/// The low-contrast texts of `sh` with the tabs shown, outside the maps and disabled widgets.
+fn low_texts(sh: &mut Shell, tabs: (MapTab, BottomTab, ControlTab)) -> Vec<LowText> {
     let base = sh.harness.ctx.global_style().visuals.panel_fill;
+    let t = show_tabs(sh, tabs);
+    let mut skip = map_rects(&t);
+    skip.extend(disabled_rects(&sh.harness));
+    low_contrast(sh.harness.output(), base, &skip)
+}
+
+/// A synthetic plane with the hex `hex` and the crossing potential `potential`.
+fn plane(hex: &str, potential: i32) -> PlaneInfo {
+    PlaneInfo {
+        hex: hex.into(),
+        call: format!("TE{hex}ST"),
+        potential,
+        int_qrb: 12.0,
+        alt_ft: 30_000.0,
+        speed_kts: 400.0,
+        category: PlaneCategory::Medium,
+        model: "A320".into(),
+        ..PlaneInfo::default()
+    }
+}
+
+#[test]
+fn main_window_text_is_readable_in_dark_mode() {
+    let mut sh = dark_shell();
     let mut low = Vec::new();
     for tabs in tab_combinations() {
-        let t = show_tabs(&mut sh, tabs);
-        let mut skip = map_rects(&t);
-        skip.extend(disabled_rects(&sh.harness));
+        low.extend(low_texts(&mut sh, tabs).into_iter().map(|l| (tabs, l)));
+    }
+    assert!(low.is_empty(), "{low:#?}");
+}
+
+/// The Alarms box is filled while an alarm is active; its title and check box stay readable.
+#[test]
+fn active_alarm_box_is_readable_in_dark_mode() {
+    let mut sh = dark_shell();
+    sh.state().tick.alarm = Some(plane("1", 100));
+    let tabs = (MapTab::Map, BottomTab::Profile, ControlTab::Opt);
+    let low = low_texts(&mut sh, tabs);
+    assert!(sh.state().alarm_text().is_some());
+    assert!(low.is_empty(), "{low:#?}");
+}
+
+/// A selected plane of every potential keeps a readable call in the Planes table.
+#[test]
+fn selected_planes_are_readable_in_dark_mode() {
+    let mut sh = dark_shell();
+    let planes = [
+        plane("1", 100),
+        plane("2", 75),
+        plane("3", 50),
+        plane("4", 0),
+    ];
+    let mut low = Vec::new();
+    for p in &planes {
+        let st = sh.state();
+        st.tick.shown = planes.to_vec();
+        st.selected = Some(p.hex.clone());
+        let tabs = (MapTab::Map, BottomTab::Planes, ControlTab::Single);
         low.extend(
-            low_contrast(sh.harness.output(), base, &skip)
+            low_texts(&mut sh, tabs)
                 .into_iter()
-                .map(|l| (tabs, l)),
+                .map(|l| (p.potential, l)),
         );
+    }
+    assert!(low.is_empty(), "{low:#?}");
+}
+
+/// One call with two locators: one in range, one out of range on the row tinted by the call's
+/// potential. Both rows stay readable for every potential, and so does an untinted row.
+#[test]
+fn watch_rows_are_readable_in_dark_mode() {
+    let mut sh = dark_shell();
+    let item = |loc: &str, out_of_range: bool| WatchlistItem {
+        call: "TE2ST".into(),
+        loc: loc.into(),
+        checked: !out_of_range,
+        out_of_range,
+        ..WatchlistItem::default()
+    };
+    let mut low = Vec::new();
+    for potential in [None, Some(50), Some(75), Some(100)] {
+        let st = sh.state();
+        st.settings.watchlist.0 = vec![item("JO60AA", false), item("JO61AA", true)];
+        st.watch_potential.clear();
+        if let Some(p) = potential {
+            st.watch_potential.insert("TE2ST".into(), p);
+        }
+        let tabs = (MapTab::Map, BottomTab::Profile, ControlTab::Multi);
+        low.extend(low_texts(&mut sh, tabs).into_iter().map(|l| (potential, l)));
     }
     assert!(low.is_empty(), "{low:#?}");
 }

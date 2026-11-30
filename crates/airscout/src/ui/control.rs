@@ -603,11 +603,17 @@ fn opt(ui: &mut egui::Ui, state: &mut AppState, filter_height: f32, alarm_height
     if title_clicked(ui, "gb_Map_Filter_title", filter_rect, filter_expanded) {
         state.toggle_box(ControlBox::Filter);
     }
-    if state.alarm_text().is_some() {
+    let alarm = state.alarm_text().is_some();
+    if alarm {
         let fill = palette::ALARM_BG.of(ui);
         ui.painter().rect_filled(alarm_rect, 0.0, fill);
     }
     let alarm_expanded = state.settings.gui.show_alarm_box;
+    // Dark mode: the default ink is too dim on the alarm fill. Light keeps the default ink.
+    let ink = ui.visuals().override_text_color;
+    if alarm && ui.visuals().dark_mode {
+        ui.visuals_mut().override_text_color = Some(palette::ALARM_TEXT.dark);
+    }
     group_box(ui, "gb_Map_Alarms", "Alarms", alarm_rect, |ui| {
         if alarm_expanded {
             checkbox(
@@ -619,6 +625,7 @@ fn opt(ui: &mut egui::Ui, state: &mut AppState, filter_height: f32, alarm_height
             );
         }
     });
+    ui.visuals_mut().override_text_color = ink;
     if title_clicked(ui, "gb_Map_Alarms_title", alarm_rect, alarm_expanded) {
         state.toggle_box(ControlBox::Alarm);
     }

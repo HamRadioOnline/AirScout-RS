@@ -120,6 +120,9 @@ pub const WATCH_MAGENTA: Pair = pair(rgb(255, 0, 255), rgb(0x5a, 0x20, 0x5a));
 pub const WATCH_TEXT: Pair = pair(Color32::BLACK, gray(235));
 /// Text of a watch list row out of range.
 pub const WATCH_OUT_TEXT: Pair = pair(Color32::GRAY, gray(135));
+/// Text of a watch list row out of range on a coloured row. Light as [`WATCH_OUT_TEXT`]; dark
+/// dimmer than [`WATCH_TEXT`] but readable on every row colour.
+pub const WATCH_OUT_ON_FILL_TEXT: Pair = pair(Color32::GRAY, gray(200));
 /// Planes table text by potential ([`plane_text`]); the light values are [`crate::style::rgb`].
 pub const PLANE_MAGENTA_TEXT: Pair = pair(rgb(255, 0, 255), rgb(255, 110, 255));
 pub const PLANE_RED_TEXT: Pair = pair(rgb(255, 0, 0), rgb(255, 100, 100));
@@ -187,6 +190,7 @@ pub const ALL: &[(&str, Pair)] = &[
     ("WATCH_MAGENTA", WATCH_MAGENTA),
     ("WATCH_TEXT", WATCH_TEXT),
     ("WATCH_OUT_TEXT", WATCH_OUT_TEXT),
+    ("WATCH_OUT_ON_FILL_TEXT", WATCH_OUT_ON_FILL_TEXT),
     ("PLANE_MAGENTA_TEXT", PLANE_MAGENTA_TEXT),
     ("PLANE_RED_TEXT", PLANE_RED_TEXT),
     ("PLANE_ORANGE_TEXT", PLANE_ORANGE_TEXT),
@@ -217,6 +221,9 @@ pub const TEXT_ON: &[(&str, Pair, Pair)] = &[
     ("watch orange", WATCH_TEXT, WATCH_ORANGE),
     ("watch red", WATCH_TEXT, WATCH_RED),
     ("watch magenta", WATCH_TEXT, WATCH_MAGENTA),
+    ("watch out orange", WATCH_OUT_ON_FILL_TEXT, WATCH_ORANGE),
+    ("watch out red", WATCH_OUT_ON_FILL_TEXT, WATCH_RED),
+    ("watch out magenta", WATCH_OUT_ON_FILL_TEXT, WATCH_MAGENTA),
     ("tooltip", TOOLTIP_TEXT, TOOLTIP_BG),
     ("plane tooltip", TOOLTIP_TEXT, TOOLTIP_PLANE_BG),
     ("alarm tooltip", TOOLTIP_TEXT, TOOLTIP_ALARM_BG),
@@ -355,6 +362,7 @@ mod tests {
         ("WATCH_MAGENTA", Color32::from_rgb(255, 0, 255)),
         ("WATCH_TEXT", Color32::BLACK),
         ("WATCH_OUT_TEXT", Color32::GRAY),
+        ("WATCH_OUT_ON_FILL_TEXT", Color32::GRAY),
         ("PLANE_MAGENTA_TEXT", Color32::from_rgb(255, 0, 255)),
         ("PLANE_RED_TEXT", Color32::from_rgb(255, 0, 0)),
         ("PLANE_ORANGE_TEXT", Color32::from_rgb(255, 140, 0)),

@@ -135,7 +135,9 @@ fn watch_rows(ui: &mut egui::Ui, state: &mut AppState) {
                 }
                 for (text, rect) in [(&row.call, call), (&row.loc, loc)] {
                     let mut t = RichText::new(text);
-                    if row.out_of_range {
+                    if row.out_of_range && fill.is_some() {
+                        t = t.color(palette::WATCH_OUT_ON_FILL_TEXT.of(ui));
+                    } else if row.out_of_range {
                         t = t.color(palette::WATCH_OUT_TEXT.of(ui));
                     } else if fill.is_some() {
                         t = t.color(palette::WATCH_TEXT.of(ui));

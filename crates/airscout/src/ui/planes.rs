@@ -97,10 +97,14 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
                 let col = palette::plane_text(plane_color(r.potential)).get(dark);
                 row.col(|ui| {
                     let on = selected.as_deref() == Some(r.hex.as_str());
-                    if ui
-                        .selectable_label(on, RichText::new(&r.call).color(col))
-                        .clicked()
-                    {
+                    // Dark mode: the potential colours are too dim on the selection fill, so a
+                    // selected call takes egui's selection ink. Light keeps the potential colour.
+                    let call = if on && dark {
+                        RichText::new(&r.call)
+                    } else {
+                        RichText::new(&r.call).color(col)
+                    };
+                    if ui.selectable_label(on, call).clicked() {
                         clicked = Some(r.hex.clone());
                     }
                 });
