@@ -32,8 +32,8 @@ fn gui_defaults_match_csharp() {
     assert_eq!(g.bottom_panel_height, None);
     assert!(g.show_info_box && g.show_zoom_box && g.show_filter_box && g.show_alarm_box);
     assert_eq!(g.elevation_base_url, as_elevation::DEFAULT_BASE_URL);
-    // off by default, the locator grid on (D-065)
-    assert!(!g.elevation_download);
+    // on by default, the locator grid too (D-065)
+    assert!(g.elevation_download);
     assert!(g.map_show_locators);
 
     let w = InfoWin::default();

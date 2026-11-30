@@ -14,7 +14,7 @@ fn settings(on_startup: bool, periodically: bool, calculations: bool) -> Setting
     s.background.update_on_startup = on_startup;
     s.background.update_periodically = periodically;
     s.background.calculations_enable = calculations;
-    // the elevation updater downloads, as it did by default before D-065
+    // the elevation updater downloads (the default, D-065)
     s.gui.elevation_download = true;
     s.background.stations_url = dead.into();
     s.background.aircraft_url = dead.into();

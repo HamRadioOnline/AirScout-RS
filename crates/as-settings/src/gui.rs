@@ -132,7 +132,7 @@ pub struct GuiSettings {
     pub show_filter_box: bool,
     pub show_alarm_box: bool,
     pub elevation_base_url: String,
-    /// "Download missing elevation data" (Rust-only, D-030); default off (D-065).
+    /// "Download missing elevation data" (Rust-only, D-030); default on (D-065).
     pub elevation_download: bool,
     /// Thunderforest map API key; only from user settings.
     pub thunderforest_api_key: Secret,
@@ -301,7 +301,7 @@ impl Default for GuiSettings {
             show_filter_box: true,
             show_alarm_box: true,
             elevation_base_url: as_elevation::DEFAULT_BASE_URL.into(),
-            elevation_download: false,
+            elevation_download: true,
             thunderforest_api_key: Secret::default(),
             horizon_plot_polar: true,
             horizon_plot_map: false,

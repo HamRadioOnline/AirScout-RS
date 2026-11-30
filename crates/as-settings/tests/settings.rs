@@ -277,39 +277,39 @@ fn load_text(text: &str) -> Settings {
     Settings::load_or_default(&p).unwrap()
 }
 
-/// Fresh installs (owner decision 2026-11-30, D-065): no automatic database update and no
-/// elevation download from www.airscout.eu, the locator grid on.
+/// Fresh installs (owner decisions 2026-11-30, D-065): no automatic database update, missing
+/// elevation data downloaded when a path needs it, the locator grid on.
 #[test]
-fn fresh_defaults_download_nothing_and_show_the_locator_grid() {
+fn fresh_defaults_download_only_missing_elevation_and_show_the_locator_grid() {
     let s = Settings::default();
     assert!(!s.background.update_on_startup);
     assert!(!s.background.update_periodically);
-    assert!(!s.gui.elevation_download);
+    assert!(s.gui.elevation_download);
     assert!(!s.gui.map_preloader_enabled);
     assert!(!s.gui.news_feed_enabled);
     assert!(s.gui.map_show_locators);
 }
 
-/// A settings file that stores the old defaults keeps them: defaults never rewrite stored
-/// values.
+/// A settings file that stores values other than the defaults keeps them: defaults never
+/// rewrite stored values.
 #[test]
 fn stored_values_keep_the_old_defaults() {
     let s = load_text(
         "my_call = \"TE1ST\"\n\
-         [gui]\nelevation_download = true\nmap_show_locators = false\n\
+         [gui]\nelevation_download = false\nmap_show_locators = false\n\
          [background]\nupdate_on_startup = true\nupdate_periodically = false\n",
     );
     assert_eq!(s.my_call, "TE1ST");
     assert!(s.background.update_on_startup);
     assert!(!s.background.update_periodically);
-    assert!(s.gui.elevation_download);
+    assert!(!s.gui.elevation_download);
     assert!(!s.gui.map_show_locators);
     // saved and loaded again, the stored values stay
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path().join("settings.toml");
     s.save(&p).unwrap();
     let again = Settings::load_or_default(&p).unwrap();
-    assert!(again.background.update_on_startup && again.gui.elevation_download);
+    assert!(again.background.update_on_startup && !again.gui.elevation_download);
     assert!(!again.gui.map_show_locators);
 
     let s = load_text("[background]\nupdate_periodically = true\nupdate_period_min = 30\n");
@@ -328,7 +328,7 @@ fn missing_keys_get_the_new_defaults() {
         assert_eq!(s.my_call, "TE2ST", "{text}");
         assert!(!s.background.update_on_startup, "{text}");
         assert!(!s.background.update_periodically, "{text}");
-        assert!(!s.gui.elevation_download, "{text}");
+        assert!(s.gui.elevation_download, "{text}");
         assert!(s.gui.map_show_locators, "{text}");
     }
     let s = load_text(

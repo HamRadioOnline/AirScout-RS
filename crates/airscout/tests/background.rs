@@ -22,7 +22,7 @@ fn none_enabled() -> ElevationEnabled {
 }
 
 /// Settings with all URLs on `url`, an area inside square JO50, only GLOBE enabled and the
-/// updates on startup with the elevation download on (both off by default, D-065).
+/// updates on startup (off by default, D-065) with the elevation download on.
 fn settings(url: &str) -> Settings {
     let mut s = Settings::default();
     s.background.update_on_startup = true;
@@ -540,21 +540,21 @@ fn fresh_start_requests_nothing() {
     svc.stop();
 }
 
-/// With the database updates switched on but "Download missing elevation data" at its
-/// default, the elevation updater only checks the stored squares (D-065).
+/// With the database updates switched on and "Download missing elevation data" at its
+/// default, the elevation updater downloads the missing squares (D-065).
 #[test]
-fn elevation_download_is_off_by_default() {
+fn elevation_download_is_on_by_default() {
     let mut server = mockito::Server::new();
     let globe = server
-        .mock("GET", mockito::Matcher::Regex("^/GLOBE/".into()))
+        .mock("GET", "/GLOBE/JO/JO50.zip")
         .with_body(globe_zip())
-        .expect(0)
+        .expect(1)
         .create();
     let mut s = settings(&server.url());
     s.gui.elevation_download = Settings::default().gui.elevation_download;
     let (_dir, svc, rx) = start(&s);
     let (state, text) = wait_idle(&rx, Led::Elevation(ElevationModel::Globe));
-    assert_eq!(state, LedState::Empty, "{text}");
+    assert_eq!(state, LedState::UpToDate, "{text}");
     globe.assert();
     svc.stop();
 }

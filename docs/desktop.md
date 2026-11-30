@@ -38,8 +38,8 @@ cargo run -p airscout --release
   station, aircraft and elevation updates run only when you choose "On Program
   Startup" or "Periodically" in Options → Database ("Never" is the default).
   Missing elevation data is downloaded, with the updates and when a path is
-  calculated, only when "Download missing elevation data" (Options → Database)
-  is on; it is off by default.
+  calculated, while "Download missing elevation data" (Options → Database) is
+  on; it is on by default.
 - "File → Download data for the area…" preloads everything AirScout needs for
   the configured area so a contest can run fully offline. It shows the tile and
   square counts and the estimated size against the free disk space before it
