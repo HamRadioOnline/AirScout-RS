@@ -13,7 +13,7 @@ use as_propagation::{PathParams, PropagationPath};
 use as_settings::{Settings, Theme, WatchlistItem};
 use eframe::egui::{self, Color32};
 use egui_kittest::kittest::Queryable;
-use gui_ref::contrast::{disabled_rects, low_contrast, LowText};
+use gui_ref::contrast::{disabled_rects, low_contrast, low_contrast_from, LowText};
 use gui_ref::fidelity::assert_window;
 use gui_ref::shell::{shell, Shell};
 
@@ -366,17 +366,102 @@ fn options_low_texts(tab: OptionsTab, edit: impl FnOnce(&mut Settings)) -> Vec<L
     sh.settle();
     assert!(sh.harness.ctx.global_style().visuals.dark_mode);
     let t = trace::take(&sh.harness.ctx);
+    options_low(&sh, &t, sh.harness.output())
+}
+
+/// The low-contrast texts of `output`, a pass of `sh` with Options open and trace `t`: the
+/// texts of the dialog layer (from the modal backdrop on), outside the map previews of the
+/// pages and the disabled widgets. The main window below the dialog is not judged here.
+fn options_low(sh: &Shell, t: &[Entry], output: &egui::FullOutput) -> Vec<LowText> {
     let base = sh.harness.ctx.global_style().visuals.panel_fill;
-    // The main window maps behind the dialog and the map previews of the pages.
-    let mut skip = map_rects(&t);
-    skip.extend(
-        options_part(&t)
-            .iter()
-            .filter(|e| e.kind == Kind::Container && e.name.starts_with("gm_"))
-            .map(|e| e.rect),
-    );
+    let window = sh.harness.ctx.content_rect();
+    let mut skip = options_previews(t);
     skip.extend(disabled_rects(&sh.harness));
-    low_contrast(sh.harness.output(), base, &skip)
+    low_contrast_from(output, base, &skip, |s| is_modal_backdrop(s, window))
+}
+
+/// The map previews of the Options pages in trace `t`.
+fn options_previews(t: &[Entry]) -> Vec<egui::Rect> {
+    options_part(t)
+        .iter()
+        .filter(|e| e.kind == Kind::Container && e.name.starts_with("gm_"))
+        .map(|e| e.rect)
+        .collect()
+}
+
+/// Whether `shape` is the backdrop of a modal dialog: a translucent rect over the whole
+/// window. The dialog layer starts with it.
+fn is_modal_backdrop(shape: &egui::Shape, window: egui::Rect) -> bool {
+    matches!(shape, egui::Shape::Rect(r) if r.rect == window && r.fill.a() > 0 && r.fill.a() < 255)
+}
+
+/// Give the first text of the dialog layer of `output` whose centre lies inside one of `area`
+/// and outside all of `outside` the colour `colour`; its text.
+fn recolour_dialog_text(
+    output: &mut egui::FullOutput,
+    window: egui::Rect,
+    area: &[egui::Rect],
+    outside: &[egui::Rect],
+    colour: Color32,
+) -> Option<String> {
+    fn walk(
+        shape: &mut egui::Shape,
+        on_dialog: &mut bool,
+        pick: &dyn Fn(egui::Pos2) -> bool,
+        window: egui::Rect,
+        colour: Color32,
+    ) -> Option<String> {
+        match shape {
+            egui::Shape::Vec(v) => v
+                .iter_mut()
+                .find_map(|s| walk(s, on_dialog, pick, window, colour)),
+            s if is_modal_backdrop(s, window) => {
+                *on_dialog = true;
+                None
+            }
+            egui::Shape::Text(t)
+                if *on_dialog
+                    && !t.galley.job.text.trim().is_empty()
+                    && pick(t.visual_bounding_rect().center()) =>
+            {
+                t.override_text_color = Some(colour);
+                Some(t.galley.job.text.clone())
+            }
+            _ => None,
+        }
+    }
+    let pick = |c: egui::Pos2| {
+        area.iter().any(|r| r.contains(c)) && !outside.iter().any(|r| r.contains(c))
+    };
+    let mut on_dialog = false;
+    output
+        .shapes
+        .iter_mut()
+        .find_map(|c| walk(&mut c.shape, &mut on_dialog, &pick, window, colour))
+}
+
+/// An active Options text over the main map is judged: made unreadable, it is reported.
+#[test]
+fn options_text_over_the_main_map_is_judged_in_dark_mode() {
+    let mut sh = shell(settings(Theme::Dark), OPTIONS_TEST_SIZE);
+    sh.open_options(OptionsTab::General);
+    sh.settle();
+    let t = trace::take(&sh.harness.ctx);
+    let maps = map_rects(&t);
+    assert!(!maps.is_empty(), "the main map is drawn");
+    let window = sh.harness.ctx.content_rect();
+    let mut outside = options_previews(&t);
+    outside.extend(disabled_rects(&sh.harness));
+    let fill = sh.harness.ctx.global_style().visuals.window_fill;
+    let faint = fill.lerp_to_gamma(Color32::WHITE, 0.05);
+    let mut output = sh.harness.output().clone();
+    let text = recolour_dialog_text(&mut output, window, &maps, &outside, faint)
+        .expect("an active Options text lies over the main map");
+    let low = options_low(&sh, &t, &output);
+    assert!(
+        low.iter().any(|l| l.text.trim() == text.trim()),
+        "{text:?} not reported: {low:#?}"
+    );
 }
 
 /// Texts the pages draw only in some states: invalid station entries and their messages, and
@@ -422,11 +507,14 @@ fn gauge_colour_list_is_readable_in_dark_mode() {
         .click();
     sh.settle();
     sh.harness.get_by_label("Color [Black]");
+    let first = sh.harness.get_by_label("Color [ActiveBorder]").rect();
     let visuals = sh.harness.ctx.global_style().visuals.clone();
     let t = trace::take(&sh.harness.ctx);
-    let mut skip = map_rects(&t);
-    skip.extend(disabled_rects(&sh.harness));
-    let low = low_contrast(sh.harness.output(), visuals.panel_fill, &skip);
+    // The list is drawn above the dialog backdrop, so its texts are judged.
+    let window = sh.harness.ctx.content_rect();
+    let mut probe = sh.harness.output().clone();
+    assert!(recolour_dialog_text(&mut probe, window, &[first], &[], Color32::BLACK).is_some());
+    let low = options_low(&sh, &t, sh.harness.output());
     assert!(low.is_empty(), "{low:#?}");
     let strokes = strokes_around(&sh.harness.output().shapes, Color32::BLACK);
     assert!(!strokes.is_empty(), "the black swatch is drawn");

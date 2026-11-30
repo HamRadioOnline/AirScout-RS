@@ -26,12 +26,39 @@ pub struct LowText {
 /// filled rect drawn after the texture is blended over `base` instead. A text whose galley
 /// centre lies inside one of the `skip` rects or outside its clip is skipped too.
 pub fn low_contrast(output: &egui::FullOutput, base: Color32, skip: &[Rect]) -> Vec<LowText> {
+    judge(&flat_shapes(output), 0, base, skip)
+}
+
+/// As [`low_contrast`], but only the texts drawn from the first shape `from` accepts on, such
+/// as the backdrop of a modal dialog: the texts of the dialog and the layers above it. The
+/// earlier shapes still make up the background. Panics when `from` accepts no shape.
+pub fn low_contrast_from(
+    output: &egui::FullOutput,
+    base: Color32,
+    skip: &[Rect],
+    from: impl Fn(&Shape) -> bool,
+) -> Vec<LowText> {
+    let flat = flat_shapes(output);
+    let start = flat
+        .iter()
+        .position(|(_, s)| from(s))
+        .expect("a shape starts the judged texts");
+    judge(&flat, start, base, skip)
+}
+
+/// The shapes of `output` with their clip rect, flattened in paint order.
+fn flat_shapes(output: &egui::FullOutput) -> Vec<(Rect, &Shape)> {
     let mut flat = Vec::new();
     for clipped in &output.shapes {
         flatten(clipped.clip_rect, &clipped.shape, &mut flat);
     }
+    flat
+}
+
+/// The low-contrast texts of `flat` from index `start` on.
+fn judge(flat: &[(Rect, &Shape)], start: usize, base: Color32, skip: &[Rect]) -> Vec<LowText> {
     let mut low = Vec::new();
-    for (i, (clip, shape)) in flat.iter().enumerate() {
+    for (i, (clip, shape)) in flat.iter().enumerate().skip(start) {
         let Shape::Text(t) = shape else { continue };
         let centre = t.visual_bounding_rect().center();
         if !clip.contains(centre) || skip.iter().any(|r| r.contains(centre)) {
