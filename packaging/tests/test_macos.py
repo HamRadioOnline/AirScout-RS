@@ -88,6 +88,14 @@ class MacosTests(unittest.TestCase):
         positions = [script.index(marker) for marker in order]
         self.assertEqual(positions, sorted(positions))
 
+        # codesign treats the bundle's main executable as the bundle and checks
+        # its sibling executables. x86_64 linkers leave those unsigned, so the
+        # per-binary loop must skip the main executable; sealing the app signs it.
+        loop = script[script.index('macho_list="$work/macho"'):script.index('--sign "$FULL_IDENTITY" "$binary"')]
+        self.assertIn('[[ "$binary" != "$app/Contents/MacOS/$main_program" ]] || continue', loop)
+        self.assertIn("main_program=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' \"$INFO_PLIST\")",
+                      script[:script.index('--sign "$FULL_IDENTITY" "$binary"')])
+
         # Gatekeeper assessment must run under run_checked (so a signed build
         # fails the gate on rejection) and never swallow its exit status with
         # "|| true".

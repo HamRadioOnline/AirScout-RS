@@ -209,7 +209,13 @@ if [[ "$state" == signed ]]; then
     done
     [[ -s "$macho_list" ]] || fail "No Mach-O binaries found in the app bundle"
 
+    # codesign treats the main executable as the bundle itself and checks the
+    # executables next to it, which the x86_64 linker leaves unsigned (arm64
+    # links ad-hoc signed). Sign the helpers here; sealing the app below signs
+    # the main executable.
+    main_program=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$INFO_PLIST")
     while IFS= read -r binary; do
+        [[ "$binary" != "$app/Contents/MacOS/$main_program" ]] || continue
         run_checked "$work/tool.log" codesign --force --timestamp --options runtime \
             --sign "$FULL_IDENTITY" "$binary"
     done < "$macho_list"
