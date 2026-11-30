@@ -1,7 +1,7 @@
 //! `wp_UserDetails`: the call sign, locator and position of My station and the `gm_Callsign`
 //! map with the locator square and the needle (`FirstRunWizard.cs:1127-1394`). The map is the
-//! shared [`StationMap`](crate::ui::station_map::StationMap), which in the wizard draws only
-//! locally cached tiles (plan Decision 2, D-046).
+//! shared [`StationMap`](crate::ui::station_map::StationMap), which draws the main map's tiles
+//! (D-046).
 //!
 //! The fields edit the wizard draft through [`WizardState`]'s user methods, which run the C#
 //! `ValidateMyDetails` after each edit; a call that passes the check asks the app for its stored
@@ -70,7 +70,7 @@ fn apply_recentre(st: &mut WizardState) {
 /// Draw the page in `page`, in Designer TabIndex order: `gm_Callsign` (0), `tb_Callsign` (1),
 /// `tb_Latitude` (2), `tb_Longitude` (3), `tb_Locator` (4), `btn_QRZ` (17), then `btn_Zoom_In`
 /// (24), `btn_Zoom_Out` (25) and `tb_Zoom` (26); the labels before the fields they caption.
-/// `store` gives the tiles of the map (always cache-only in the wizard, D-046).
+/// `store` gives the tiles of the map (the main map's in the app, D-046).
 pub(super) fn show(ui: &mut Ui, page: Rect, st: &mut WizardState, store: &MapTiles) -> UserAction {
     apply_recentre(st);
 

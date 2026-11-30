@@ -9,9 +9,8 @@ use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::trace::{self, Kind};
 use crate::ui::forms::widgets;
 use crate::ui::options::{fitted_wrapped_centred_label, fitted_wrapped_label, CoverageAction};
-use as_maps::TileStore;
 use eframe::egui::{self, Rect, ScrollArea, Ui};
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 /// `cb_TermsAndConditions`.
 const TERMS_CHECK: &str = "I agree with the terms and conditions above.";
@@ -46,20 +45,9 @@ pub(super) fn size(page: WizardPage) -> [i32; 2] {
     }
 }
 
-/// Draw the current page of `st` in `page`; `store` is the local tile store of the maps, which
-/// draw `provider_override` instead of the draft's provider when set (test seam). Before Finish
-/// the network stays off, so every wizard map is cache-only (D-046), also while the main map
-/// would download.
-pub(super) fn show(
-    ui: &mut Ui,
-    st: &mut WizardState,
-    page: Rect,
-    store: Option<&Arc<TileStore>>,
-    provider_override: Option<&crate::tiles::TileProvider>,
-) {
-    let source =
-        MapTiles::cache_only(store.cloned()).with_provider_override(provider_override.cloned());
-    let store = &source;
+/// Draw the current page of `st` in `page`; `store` gives the tiles of every wizard map (the
+/// main map's in the app, D-046).
+pub(super) fn show(ui: &mut Ui, st: &mut WizardState, page: Rect, store: &MapTiles) {
     match st.page {
         WizardPage::Terms => terms_page(ui, st, page),
         WizardPage::Coverage => coverage::show(ui, page, st, store),

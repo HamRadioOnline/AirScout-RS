@@ -1,9 +1,9 @@
 //! The station map of the wizard's `gm_Callsign` (`FirstRunWizard.cs:1127-1394`), shared with
 //! the dialogs that place a station on a map: the camera, the basemap, the locator square, the
 //! needle and its drag, the whole-step zoom and the scale bars. The basemap comes from the
-//! caller's [`MapTiles`]: in the dialogs the main map's store-first + HTTP layer while the main
-//! map may download (owner 2026-11-30), else and in the first-run wizard only the locally cached
-//! tiles (D-046), opening no socket.
+//! caller's [`MapTiles`]: in the dialogs and the first-run wizard the main map's store-first +
+//! HTTP layer while the main map may download (owner 2026-11-30, D-046), else only the locally
+//! cached tiles, opening no socket.
 
 use crate::tiles::{MapLayer, MapTiles, TileProvider};
 use crate::ui::forms::trace;

@@ -264,8 +264,8 @@ impl TilePolicy {
 /// each pass: while it may download, a missing tile is fetched with the main map's layer
 /// ([`tile_layer`]: same provider URL, user agent, attribution and disk cache), else the layer
 /// is the cache-only one ([`cached_tile_layer`]) and nothing is downloaded; the provider is the
-/// policy's committed one, never an unsaved Options draft. [`Self::cache_only`] (the first-run
-/// wizard, and dialogs built without the app) never downloads and draws the caller's own
+/// policy's committed one, never an unsaved Options draft. [`Self::cache_only`] (dialogs and
+/// the first-run wizard built without the app) never downloads and draws the caller's own
 /// provider. Each view builds its own layer and so its own HTTP downloader; the views share
 /// only the disk cache, so concurrent cold misses of the same tile in two views may fetch it
 /// twice.

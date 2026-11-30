@@ -104,7 +104,7 @@ pub(super) fn per_tile(model: ElevationModel) -> u64 {
 
 /// Draw the page of `model` in `page` in Designer TabIndex order: `gm_<M>` (with the
 /// Rust-only button after it), then `cb_<M>_EnableCache`, then the labels. `store` gives the
-/// tiles of the map (always cache-only in the wizard, D-046). The click on "Show coverage".
+/// tiles of the map (the main map's in the app, D-046). The click on "Show coverage".
 pub(super) fn show(
     ui: &mut Ui,
     page: Rect,

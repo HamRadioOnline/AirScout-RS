@@ -142,12 +142,10 @@ impl AirScoutApp {
                     crate::ui::dialogs::wizard::wizard_title(),
                 ));
             }
+            // The wizard maps load missing tiles like the main map (D-046).
+            let tiles = self.state.map_tiles();
             let action = match self.state.wizard.as_mut() {
-                Some(w) => w.show_with(
-                    ui,
-                    self.state.map_store.as_ref(),
-                    self.state.tile_policy.provider_override(),
-                ),
+                Some(w) => w.show_with(ui, tiles),
                 None => WizardAction::None,
             };
             if self.state.wizard_requests() {

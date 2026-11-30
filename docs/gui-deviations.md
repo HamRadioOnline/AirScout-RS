@@ -305,7 +305,7 @@ Approved: 2026-11-28 (plan Decision 13); owner 2026-11-28; owner 2026-11-30 (por
 ## D-043 Wizard runtime status texts
 
 Window: FirstRunWizard
-Differs: `tsl_Status` shows its runtime text instead of the Designer text "Status.": empty at load (the C# `Say("")`, `FirstRunWizard.cs:176-187`), then, after a refused Next, why the page refuses it, or after a QRZ lookup its result (the `btn_QRZ_Click` message boxes, D-048); the same reason is the hover text of the disabled Next button, where the C# says nothing (`AllowNext`). C# message texts shown there are joined to one line: each line break, with the spaces around it, becomes one space. `lbl_Finish` shows the text `wp_Finish_Enter` sets (`FirstRunWizard.cs:1123`, its typo kept), not "Finish statement.". `lbl_GLOBE_Status`, `lbl_SRTM3_Status`, `lbl_SRTM1_Status`, `lbl_ASTER3_Status` and `lbl_ASTER1_Status` show their runtime texts instead of the Designer text "Status": empty until "Show coverage", then the C# progress texts and the tile count, or "error: " + the job's error text (D-047).
+Differs: `tsl_Status` shows its runtime text instead of the Designer text "Status.": empty at load (the C# `Say("")`, `FirstRunWizard.cs:176-187`), then, after a refused Next, why the page refuses it, or after a QRZ lookup its result (the `btn_QRZ_Click` message boxes, D-048); the same reason is the hover text of the disabled Next button, where the C# says nothing (`AllowNext`). C# message texts shown there are joined to one line: each line break, with the spaces around it, becomes one space. `lbl_Finish` shows the text `wp_Finish_Enter` sets (`FirstRunWizard.cs:1123`, its typo kept), not "Finish statement.". `lbl_GLOBE_Status`, `lbl_SRTM3_Status`, `lbl_SRTM1_Status`, `lbl_ASTER3_Status` and `lbl_ASTER1_Status` show their runtime texts instead of the Designer text "Status": empty until the catalogue download starts (on entry or "Show coverage"), then the C# progress texts and the tile count, or "error: " + the job's error text (D-047).
 Why: Decision 3. The status strip replaces the C# message boxes and tells why Next is disabled; the Finish text and the model status texts are the C# runtime texts.
 Approved: 2026-11-28 (plan Decision 3); owner 2026-11-28
 
@@ -323,12 +323,12 @@ Differs: The wizard is not a separate 834×561 form: its client is drawn centred
 Why: Decision 7. One window keeps the wizard and the main window in one place; the version in the caption is the port's own (like D-041).
 Approved: 2026-11-28 (plan Decision 7); owner 2026-11-28
 
-## D-046 Wizard maps show cached tiles only
+## D-046 Wizard maps load tiles like the main map
 
 Window: FirstRunWizard
-Differs: `gm_Coverage` (and the other wizard maps: `gm_<M>`, `gm_Callsign`) draws only map tiles already in the local tile store, through the cache-only layer (`tiles::MapTiles::cache_only`, with the provider of the wizard draft); it downloads no tile, also while the main map may download, and shows the provider credit over its layer as the main map does. The same maps in Options and the dialogs load missing tiles like the main map after Finish (D-028, D-061). On a fresh install it is a blank, navigable basemap with the magenta area rectangle, fitted to the area padded by one degree on entry and after each stored edit. In the C# the maps load their tiles from the configured map provider over the network as soon as the page shows (`FirstRunWizard.cs:57-175`).
-Why: Decision 2. Network is off by default: nothing is fetched before Finish unless the user clicks for it. The owner decision of 2026-11-30 (dialog maps online like the main map) keeps this exception.
-Approved: 2026-11-28 (plan Decision 2); owner 2026-11-28
+Differs: `gm_Coverage` and the other wizard maps (`gm_<M>`, `gm_Callsign`) draw the main map's layer (`tiles::MapTiles::like_main_map`, through `AppState::map_tiles`): the tiles of the local tile store first and, while the main map may download tiles, a missing tile over HTTP from the committed provider with the main map's user agent, attribution and disk cache, as the Options and dialog maps do (D-028, D-061). They show the provider credit over the layer as the main map does, and are fitted to the area padded by one degree on entry and after each stored edit, with the magenta area rectangle. In the C# the maps load their tiles from the configured map provider over the network as soon as the page shows (`FirstRunWizard.cs:57-175`); the port differs only in the store, the shared policy and the padded fit.
+Why: The users see the map of the area and the position they enter (owner 2026-11-30). Before, the wizard maps drew only stored tiles, which left them blank on a fresh install.
+Approved: 2026-11-28 (plan Decision 2); owner 2026-11-30 (wizard maps online like the main map)
 
 ## D-047 Wizard elevation model pages: catalogue on entry or click
 

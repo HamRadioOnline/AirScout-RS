@@ -1,6 +1,5 @@
 //! `wp_GeneralCoverage`: the covered area as four `NumericUpDown`s and the `gm_Coverage` map,
-//! which draws the area as a magenta rectangle over the locally cached tiles only (plan
-//! Decision 2, D-046).
+//! which draws the area as a magenta rectangle over the main map's tiles (D-046).
 
 use super::WizardState;
 use crate::tiles::MapTiles;

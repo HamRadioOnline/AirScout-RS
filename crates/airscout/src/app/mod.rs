@@ -321,8 +321,8 @@ pub struct AppState {
     /// The one tile policy of every map: the app shell lets it download into the HTTP disk
     /// cache of the data directory; the default (tests) downloads nothing. The main and Spectrum
     /// maps and, through [`Self::map_tiles`], the dialog maps read it in each pass, with the
-    /// committed provider ([`Self::sync_tile_policy`]). The first-run wizard's maps are
-    /// cache-only either way.
+    /// committed provider ([`Self::sync_tile_policy`]). The first-run wizard's maps too
+    /// (D-046).
     pub tile_policy: crate::tiles::TilePolicy,
     /// The `as-maps` tile store (`<data>/maptiles.gmdb`) the map layers read first; `None`
     /// loads every tile over HTTP.
@@ -585,8 +585,8 @@ impl AppState {
         self.tile_policy.provider()
     }
 
-    /// The tiles of the main and Spectrum maps and of the dialog maps (Options, station,
-    /// horizon and traffic maps; not the wizard's): the store first, then over HTTP exactly
+    /// The tiles of the main and Spectrum maps and of the dialog maps (Options, first-run
+    /// wizard, station, horizon and traffic maps): the store first, then over HTTP exactly
     /// while [`Self::tile_policy`] may download, else cache-only, with its committed provider
     /// (owner 2026-11-30).
     pub fn map_tiles(&self) -> crate::tiles::MapTiles {

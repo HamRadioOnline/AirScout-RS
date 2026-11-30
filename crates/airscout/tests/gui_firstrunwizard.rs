@@ -738,7 +738,9 @@ fn coverage_map_is_cache_only() {
 /// so the probe proves the wizard map draws that provider and a request from it would be
 /// counted.
 #[test]
-fn wizard_maps_stay_cache_only_while_the_main_map_downloads() {
+fn wizard_maps_download_like_the_main_map() {
+    // The users see the map of what they enter: the wizard maps load missing tiles over
+    // HTTP like the main map (D-046).
     use gui_ref::shell::{shell, tile_server};
     let _ = rustls::crypto::ring::default_provider().install_default();
     for (page, name) in [
@@ -760,22 +762,22 @@ fn wizard_maps_stay_cache_only_while_the_main_map_downloads() {
         assert!(sh.state().tile_policy.may_download());
         let mut w = WizardState::new(&s);
         w.page = page;
+        // the GLOBE page would also ask for its catalogue; only the basemap counts here
+        w.draft.gui.elevation_download = false;
         sh.state().wizard = Some(w);
         sh.settle();
         let probes = airscout::tiles::take_map_probes(&sh.harness.ctx);
         let own: Vec<_> = probes.iter().filter(|p| p.name == name).collect();
         assert!(
-            !own.is_empty() && own.iter().all(|p| p.cached_only && p.url == server.url),
+            !own.is_empty() && own.iter().all(|p| !p.cached_only && p.url == server.url),
             "{name}: {probes:?}"
         );
-        // Nothing else draws a map meanwhile, so every connection would be the wizard's.
-        assert!(probes.iter().all(|p| p.name == name), "{probes:?}");
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(1);
-        while std::time::Instant::now() < until {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while server.hits() == 0 && std::time::Instant::now() < until {
             sh.harness.step();
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        assert_eq!(server.hits(), 0, "{name} opened a socket");
+        assert!(server.hits() > 0, "{name} fetched no tile");
     }
 }
 
@@ -3171,14 +3173,14 @@ fn identifiers(src: &str) -> Vec<&str> {
         .collect()
 }
 
-/// No wizard map can get an online tile layer: the wizard's map code never names the online
-/// layer, its HTTP options or the switch that lets the dialog maps download like the main map
-/// (`MapTiles::like_main_map`, `AppState::map_tiles`, `AppState::tile_policy`), and the wizard hands
-/// its maps `MapTiles::cache_only` (D-046). The three shared map types build their layer only
-/// through the caller's `MapTiles` and never name the online layer themselves. `gm_Callsign` is
-/// the shared `StationMap`: the wizard page names it and builds no layer itself.
+/// No wizard map builds a tile layer itself: the wizard's map code never names the online
+/// layer or its HTTP options and draws every map from the caller's `MapTiles` (the app passes
+/// the main map's, D-046; `WizardState::show` passes `MapTiles::cache_only`). The three shared
+/// map types build their layer only through the caller's `MapTiles` and never name the online
+/// layer themselves. `gm_Callsign` is the shared `StationMap`: the wizard page names it and
+/// builds no layer itself.
 #[test]
-fn wizard_maps_build_no_online_layer() {
+fn wizard_maps_build_no_tile_layer_themselves() {
     const WIZARD: [(&str, &str); 5] = [
         (
             "wizard/mod.rs",
@@ -3231,18 +3233,6 @@ fn wizard_maps_build_no_online_layer() {
             assert!(!ids.contains(&bad), "{file} names `{bad}`");
         }
     }
-    for (file, src) in WIZARD {
-        let ids = identifiers(src);
-        for bad in [
-            "like_main_map",
-            "map_tiles",
-            "tile_policy",
-            "TilePolicy",
-            "http_cache",
-        ] {
-            assert!(!ids.contains(&bad), "{file} names `{bad}`");
-        }
-    }
     for (file, src) in SHARED {
         assert!(
             identifiers(src).contains(&"MapTiles"),
@@ -3271,9 +3261,13 @@ fn wizard_maps_build_no_online_layer() {
         "the wizard's `user_map` is not a `StationMap`"
     );
     assert!(
-        code(include_str!("../src/ui/dialogs/wizard/pages.rs"))
-            .contains("MapTiles::cache_only(store.cloned())"),
-        "the wizard pages do not draw their maps cache-only"
+        code(include_str!("../src/ui/dialogs/wizard/mod.rs"))
+            .contains("pages::show(ui, st, rect, &tiles);"),
+        "the wizard pages do not draw their maps from the caller's tiles"
+    );
+    assert!(
+        code(include_str!("../src/app/shell.rs")).contains("w.show_with(ui, tiles)"),
+        "the app does not hand the wizard the main map's tiles"
     );
 }
 
