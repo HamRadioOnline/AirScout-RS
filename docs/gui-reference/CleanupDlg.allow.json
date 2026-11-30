@@ -1,0 +1,50 @@
+[
+  {
+    "name": "cb_LogFiles",
+    "what": "missing",
+    "reason": "The port has no Log directory; the choice is not offered (Decision 7).",
+    "deviation": "D-057"
+  },
+  {
+    "name": "cb_ElevationFiles",
+    "what": "missing",
+    "reason": "The legacy elevation directory (up to V1.2.0.7) is not part of the port; the choice is not offered (Decision 7).",
+    "deviation": "D-057"
+  },
+  {
+    "name": "cb_PluginFiles",
+    "what": "missing",
+    "reason": "Plugins are not ported (spec non-goal); the choice is not offered (Decision 7).",
+    "deviation": "D-057"
+  },
+  {
+    "name": "cb_TmpFiles",
+    "what": "text",
+    "reason": "Runtime text: the C# appends \"  [<Tmp directory>]\" (CleanupDlg.cs:31); the port shows <data>/Tmp.",
+    "deviation": "D-052"
+  },
+  {
+    "name": "btn_OK",
+    "what": "text",
+    "reason": "Runtime text: \"Retry\" after a failed cleanup (CleanupDlg.cs:106-119).",
+    "deviation": "D-052"
+  },
+  {
+    "name": "cb_Cleanup_Tiles",
+    "what": "extra",
+    "reason": "Rust-only \"Map tile cache\" box at [42,317] 229x20, below the buttons, starts unticked; the client is 624x370.",
+    "deviation": "D-057"
+  },
+  {
+    "name": "lbl_Cleanup_Status",
+    "what": "extra",
+    "reason": "Rust-only status at [42,340] 540x18: \"Deleting...\" while running, the failures on one line after a failure (Decision 6).",
+    "deviation": "D-057"
+  },
+  {
+    "name": "btn_Cleanup_ContinueAnyway",
+    "what": "extra",
+    "reason": "Rust-only \"Continue anyway\" at [466,276], at least 114x29, right of btn_Cancel, drawn only after a failure.",
+    "deviation": "D-057"
+  }
+]

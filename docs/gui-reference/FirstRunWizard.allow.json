@@ -1,0 +1,98 @@
+[
+  {
+    "name": "tsl_Status",
+    "what": "text",
+    "reason": "Runtime text: empty at load (Say(\"\")), then why Next was refused or the btn_QRZ_Click message box text, on one line.",
+    "deviation": "D-043"
+  },
+  {
+    "name": "lbl_Finish",
+    "what": "text",
+    "reason": "Runtime text set by wp_Finish_Enter (FirstRunWizard.cs:1123).",
+    "deviation": "D-043"
+  },
+  {
+    "name": "lbl_TermsAndConditions_Port",
+    "what": "extra",
+    "reason": "Rust-only note: AirScout-RS uploads no station data.",
+    "deviation": "D-044"
+  },
+  {
+    "name": "rb_TermsAndConditions",
+    "what": "text",
+    "reason": "Runtime text: wp_TermsAndConditions_Enter loads the bundled TERMSANDCONDITIONS file in place of the older Designer text (FirstRunWizard.cs:189-210).",
+    "deviation": "D-044"
+  },
+  {
+    "name": "btn_GLOBE_ShowCoverage",
+    "what": "extra",
+    "reason": "Rust-only button after the GLOBE coverage map gm_GLOBE that starts the catalogue download.",
+    "deviation": "D-047"
+  },
+  {
+    "name": "btn_SRTM3_ShowCoverage",
+    "what": "extra",
+    "reason": "Rust-only button after the SRTM3 coverage map gm_SRTM3 that starts the catalogue download.",
+    "deviation": "D-047"
+  },
+  {
+    "name": "btn_SRTM1_ShowCoverage",
+    "what": "extra",
+    "reason": "Rust-only button after the SRTM1 coverage map gm_SRTM1 that starts the catalogue download.",
+    "deviation": "D-047"
+  },
+  {
+    "name": "btn_ASTER3_ShowCoverage",
+    "what": "extra",
+    "reason": "Rust-only button after the ASTER3 coverage map gm_ASTER3 that starts the catalogue download.",
+    "deviation": "D-047"
+  },
+  {
+    "name": "btn_ASTER1_ShowCoverage",
+    "what": "extra",
+    "reason": "Rust-only button after the ASTER1 coverage map gm_ASTER1 that starts the catalogue download.",
+    "deviation": "D-047"
+  },
+  {
+    "name": "lbl_GLOBE_Status",
+    "what": "text",
+    "reason": "Runtime text: empty until \"Show coverage\", then the C# progress texts and the tile count (or \"error: ...\" after a failed download).",
+    "deviation": "D-043"
+  },
+  {
+    "name": "lbl_SRTM3_Status",
+    "what": "text",
+    "reason": "Runtime text: empty until \"Show coverage\", then the C# progress texts and the tile count (or \"error: ...\" after a failed download).",
+    "deviation": "D-043"
+  },
+  {
+    "name": "lbl_SRTM1_Status",
+    "what": "text",
+    "reason": "Runtime text: empty until \"Show coverage\", then the C# progress texts and the tile count (or \"error: ...\" after a failed download).",
+    "deviation": "D-043"
+  },
+  {
+    "name": "lbl_ASTER3_Status",
+    "what": "text",
+    "reason": "Runtime text: empty until \"Show coverage\", then the C# progress texts and the tile count (or \"error: ...\" after a failed download).",
+    "deviation": "D-043"
+  },
+  {
+    "name": "lbl_ASTER1_Status",
+    "what": "text",
+    "reason": "Runtime text: empty until \"Show coverage\", then the C# progress texts and the tile count (or \"error: ...\" after a failed download).",
+    "deviation": "D-043"
+  },
+  {
+    "name": "tb_Zoom",
+    "what": "text",
+    "reason": "Runtime text: gm_Callsign_OnMapZoomChanged writes the whole zoom level (Zoom.ToString(), e.g. \"12\") after every zoom change; the Designer box has no text. Same as the C#.",
+    "deviation": "D-048"
+  },
+  {
+    "name": "gm_Callsign",
+    "what": "text",
+    "reason": "Runtime text: the tooltip of the needle (UserPos.ToolTipText), a map overlay of gm_Callsign, is set by the first pointer move of a left-button drag on the needle (gm_Callsign_MouseMove): the call, or \"Please enter a valid callsign first.\" without a valid call. Same as the C#; no waiver.",
+    "deviation": "D-048"
+  }
+]

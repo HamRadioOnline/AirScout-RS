@@ -1,0 +1,8 @@
+[
+  {
+    "name": "lbl_DeleteStation_Status",
+    "what": "extra",
+    "reason": "Rust-only status label at [12,214] 464x18 below the buttons (client 485x244): the failure of the dialog's lookup or delete, or why a job may not start now, on one line (Decision 6), elided with the full text on hover.",
+    "deviation": "D-059"
+  }
+]

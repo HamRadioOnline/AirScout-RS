@@ -1,0 +1,14 @@
+[
+  {
+    "name": "lbl_Description",
+    "what": "text",
+    "reason": "Runtime text: the description of the database (Database.Description, DatabaseMaintenanceDlg.cs:46).",
+    "deviation": "D-052"
+  },
+  {
+    "name": "tsl_Status",
+    "what": "text",
+    "reason": "Runtime text: \"reading tables ...\" until the table list arrived and the failure of the last job on one line (Decision 6); \"Status\" otherwise.",
+    "deviation": "D-052"
+  }
+]

@@ -1,0 +1,8 @@
+[
+  {
+    "name": "tsl_Main",
+    "what": "text",
+    "reason": "Runtime text: the Designer \"Press Calculate to begin calculation.\" until a run starts, then \"Calculating the radio horizon of <call> ...\", \"Calculation of radio horizon of <call> finished, <ms>ms.\", \"Radio horizon of <call> is incomplete: elevation data is missing.\", the run's error, \"Exported to <path>\" or \"Export failed: <error>\"; \"No elevation model enabled: enable one in Options\" from the start without an elevation model.",
+    "deviation": "D-052"
+  }
+]

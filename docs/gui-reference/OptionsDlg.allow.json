@@ -1,0 +1,476 @@
+[
+  {
+    "name": "btn_Options_MyUpdate",
+    "what": "missing",
+    "reason": "Station uploads are out of scope.",
+    "deviation": "D-015"
+  },
+  {
+    "name": "btn_Options_DXUpdate",
+    "what": "missing",
+    "reason": "Station uploads are out of scope.",
+    "deviation": "D-015"
+  },
+  {
+    "name": "label52",
+    "what": "text",
+    "reason": "Station information ends after the local database update sentence.",
+    "deviation": "D-015"
+  },
+  {
+    "name": "lbl_MyAntennaHeight",
+    "what": "extra",
+    "reason": "Existing My antenna-height label follows original station controls.",
+    "deviation": "D-016"
+  },
+  {
+    "name": "opt_MyAntennaHeight",
+    "what": "extra",
+    "reason": "Existing My antenna-height field follows original station controls.",
+    "deviation": "D-016"
+  },
+  {
+    "name": "lbl_DXAntennaHeight",
+    "what": "extra",
+    "reason": "Existing DX antenna-height label follows original station controls.",
+    "deviation": "D-016"
+  },
+  {
+    "name": "opt_DXAntennaHeight",
+    "what": "extra",
+    "reason": "Existing DX antenna-height field follows original station controls.",
+    "deviation": "D-016"
+  },
+  {
+    "name": "tsl_Options_Status",
+    "what": "text",
+    "reason": "Runtime messages can replace the Designer placeholder.",
+    "deviation": "D-017"
+  },
+  {
+    "name": "lbl_Options_LocalObstructions",
+    "what": "text",
+    "reason": "Shows whether an obstruction is stored for the draft position and model.",
+    "deviation": "D-017"
+  },
+  {
+    "name": "tb_Options_Band",
+    "what": "text",
+    "reason": "The read-only field displays the active band.",
+    "deviation": "D-018"
+  },
+  {
+    "name": "lbl_Options_MyLastUpdated",
+    "what": "text",
+    "reason": "Displays the stored QRV timestamp or an empty label.",
+    "deviation": "D-018"
+  },
+  {
+    "name": "lbl_Options_DXLastUpdated",
+    "what": "text",
+    "reason": "Displays the stored QRV timestamp or an empty label.",
+    "deviation": "D-018"
+  },
+  {
+    "name": "groupBox39",
+    "what": "missing",
+    "reason": "Empty placeholder group without controls.",
+    "deviation": "D-021"
+  },
+  {
+    "name": "btn_Options_SelectFont",
+    "what": "missing",
+    "reason": "egui draws one font, so there is no font to select.",
+    "deviation": "D-024"
+  },
+  {
+    "name": "cb_Options_InfoWin_Speed",
+    "what": "moved",
+    "reason": "The Designer location lies outside groupBox7; the row moves into the detailed-mode column groupBox33.",
+    "deviation": "D-025"
+  },
+  {
+    "name": "lbl_Options_Map_PreloadEstimate",
+    "what": "extra",
+    "reason": "Rust-only preloader tile estimate after the Map tab's Designer groups.",
+    "deviation": "D-026"
+  },
+  {
+    "name": "lbl_Options_Map_ThunderforestKey",
+    "what": "extra",
+    "reason": "Rust-only Thunderforest API key caption after the Map tab's Designer groups.",
+    "deviation": "D-026"
+  },
+  {
+    "name": "tb_Options_Map_ThunderforestKey",
+    "what": "extra",
+    "reason": "Rust-only Thunderforest API key field after the Map tab's Designer groups.",
+    "deviation": "D-026"
+  },
+  {
+    "name": "cb_Options_Map_ThunderforestKey_Show",
+    "what": "extra",
+    "reason": "Rust-only toggle that shows the Thunderforest API key.",
+    "deviation": "D-026"
+  },
+  {
+    "name": "btn_Options_GLOBE_ShowCoverage",
+    "what": "extra",
+    "reason": "Rust-only button after the GLOBE coverage map that starts the catalogue download.",
+    "deviation": "D-027"
+  },
+  {
+    "name": "btn_Options_SRTM3_ShowCoverage",
+    "what": "extra",
+    "reason": "Rust-only button after the SRTM3 coverage map that starts the catalogue download.",
+    "deviation": "D-027"
+  },
+  {
+    "name": "btn_Options_SRTM1_ShowCoverage",
+    "what": "extra",
+    "reason": "Rust-only button after the SRTM1 coverage map that starts the catalogue download.",
+    "deviation": "D-027"
+  },
+  {
+    "name": "btn_Options_ASTER3_ShowCoverage",
+    "what": "extra",
+    "reason": "Rust-only button after the ASTER3 coverage map that starts the catalogue download.",
+    "deviation": "D-027"
+  },
+  {
+    "name": "btn_Options_ASTER1_ShowCoverage",
+    "what": "extra",
+    "reason": "Rust-only button after the ASTER1 coverage map that starts the catalogue download.",
+    "deviation": "D-027"
+  },
+  {
+    "name": "lbl_Options_Database_TotalSize",
+    "what": "text",
+    "reason": "Shows the runtime total of the database sizes in place of the Designer placeholder.",
+    "deviation": "D-031"
+  },
+  {
+    "name": "gb_Options_Database_Further",
+    "what": "extra",
+    "reason": "Rust-only Further Databases group below the Database tab's Designer groups.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "lbl_Options_AircraftPositions_Database_Caption",
+    "what": "extra",
+    "reason": "Rust-only caption of the aircraft position database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "lbl_Options_AircraftPositions_Database_FileName",
+    "what": "extra",
+    "reason": "Rust-only file name of the aircraft position database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "lbl_Options_AircraftPositions_Database_SizeCaption",
+    "what": "extra",
+    "reason": "Rust-only size caption of the aircraft position database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "tb_Options_AircraftPositions_Database_FileSize",
+    "what": "extra",
+    "reason": "Rust-only size box of the aircraft position database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "lbl_Options_AircraftPositions_Database_MB",
+    "what": "extra",
+    "reason": "Rust-only MB label of the aircraft position database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "btn_Options_AircraftPositions_Database_Maintenance",
+    "what": "extra",
+    "reason": "Rust-only maintenance button of the aircraft position database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "lbl_Options_Signals_Database_Caption",
+    "what": "extra",
+    "reason": "Rust-only caption of the signal database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "lbl_Options_Signals_Database_FileName",
+    "what": "extra",
+    "reason": "Rust-only file name of the signal database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "lbl_Options_Signals_Database_SizeCaption",
+    "what": "extra",
+    "reason": "Rust-only size caption of the signal database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "tb_Options_Signals_Database_FileSize",
+    "what": "extra",
+    "reason": "Rust-only size box of the signal database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "lbl_Options_Signals_Database_MB",
+    "what": "extra",
+    "reason": "Rust-only MB label of the signal database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "btn_Options_Signals_Database_Maintenance",
+    "what": "extra",
+    "reason": "Rust-only maintenance button of the signal database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "lbl_Options_Propagation_ASTER3_Database_Caption",
+    "what": "extra",
+    "reason": "Rust-only caption of the ASTER3 propagation database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "lbl_Options_Propagation_ASTER3_Database_FileName",
+    "what": "extra",
+    "reason": "Rust-only file name of the ASTER3 propagation database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "lbl_Options_Propagation_ASTER3_Database_SizeCaption",
+    "what": "extra",
+    "reason": "Rust-only size caption of the ASTER3 propagation database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "tb_Options_Propagation_ASTER3_Database_FileSize",
+    "what": "extra",
+    "reason": "Rust-only size box of the ASTER3 propagation database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "lbl_Options_Propagation_ASTER3_Database_MB",
+    "what": "extra",
+    "reason": "Rust-only MB label of the ASTER3 propagation database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "btn_Options_Propagation_ASTER3_Database_Maintenance",
+    "what": "extra",
+    "reason": "Rust-only maintenance button of the ASTER3 propagation database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "lbl_Options_Propagation_ASTER1_Database_Caption",
+    "what": "extra",
+    "reason": "Rust-only caption of the ASTER1 propagation database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "lbl_Options_Propagation_ASTER1_Database_FileName",
+    "what": "extra",
+    "reason": "Rust-only file name of the ASTER1 propagation database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "lbl_Options_Propagation_ASTER1_Database_SizeCaption",
+    "what": "extra",
+    "reason": "Rust-only size caption of the ASTER1 propagation database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "tb_Options_Propagation_ASTER1_Database_FileSize",
+    "what": "extra",
+    "reason": "Rust-only size box of the ASTER1 propagation database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "lbl_Options_Propagation_ASTER1_Database_MB",
+    "what": "extra",
+    "reason": "Rust-only MB label of the ASTER1 propagation database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "btn_Options_Propagation_ASTER1_Database_Maintenance",
+    "what": "extra",
+    "reason": "Rust-only maintenance button of the ASTER1 propagation database row in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "cb_Options_Elevation_Download",
+    "what": "extra",
+    "reason": "Rust-only elevation download switch in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "lbl_Options_Elevation_BaseURL",
+    "what": "extra",
+    "reason": "Rust-only elevation base URL caption in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "tb_Options_Elevation_BaseURL",
+    "what": "extra",
+    "reason": "Rust-only elevation base URL field in the Further Databases group.",
+    "deviation": "D-030"
+  },
+  {
+    "name": "lbl_Options_Path_NearFieldSuppression",
+    "what": "extra",
+    "reason": "Rust-only near field suppression caption below the Path tab's Designer group.",
+    "deviation": "D-034"
+  },
+  {
+    "name": "tb_Options_Path_NearFieldSuppression",
+    "what": "extra",
+    "reason": "Rust-only near field suppression field below the Path tab's Designer group.",
+    "deviation": "D-034"
+  },
+  {
+    "name": "lbl_Options_Path_NearFieldSuppression_m",
+    "what": "extra",
+    "reason": "Rust-only near field suppression unit below the Path tab's Designer group.",
+    "deviation": "D-034"
+  },
+  {
+    "name": "lbl_Options_Network_UdpSecurity",
+    "what": "extra",
+    "reason": "Rust-only UDP server security note below label86 on the Network tab.",
+    "deviation": "D-035"
+  },
+  {
+    "name": "lbl_Options_Network_HttpSecurity",
+    "what": "extra",
+    "reason": "Rust-only HTTP server security note below label86 on the Network tab.",
+    "deviation": "D-035"
+  },
+  {
+    "name": "lbl_Options_Network_UrlCredentials",
+    "what": "extra",
+    "reason": "Rust-only note on credentials in served URLs below label86 on the Network tab.",
+    "deviation": "D-035"
+  },
+  {
+    "name": "lbl_Options_Network_Localhost",
+    "what": "extra",
+    "reason": "Rust-only localhost address of the HTTP server below label86 on the Network tab.",
+    "deviation": "D-035"
+  },
+  {
+    "name": "lbl_Options_Network_HttpState",
+    "what": "extra",
+    "reason": "Rust-only HTTP server state below label86 on the Network tab.",
+    "deviation": "D-035"
+  },
+  {
+    "name": "label199",
+    "what": "text",
+    "reason": "UseMnemonic = false: the Designer ampersand is literal text, which the reference normaliser drops.",
+    "deviation": "D-037"
+  },
+  {
+    "name": "gb_Options_CAT_Rust",
+    "what": "extra",
+    "reason": "Rust-only engine settings group below the CAT tab's Operating Instructions.",
+    "deviation": "D-037"
+  },
+  {
+    "name": "lbl_Options_CAT_RigctldHost",
+    "what": "extra",
+    "reason": "Rust-only rigctld host caption in gb_Options_CAT_Rust.",
+    "deviation": "D-037"
+  },
+  {
+    "name": "tb_Options_CAT_RigctldHost",
+    "what": "extra",
+    "reason": "Rust-only rigctld host field in gb_Options_CAT_Rust.",
+    "deviation": "D-037"
+  },
+  {
+    "name": "lbl_Options_CAT_RigctldPort",
+    "what": "extra",
+    "reason": "Rust-only rigctld port caption in gb_Options_CAT_Rust.",
+    "deviation": "D-037"
+  },
+  {
+    "name": "tb_Options_CAT_RigctldPort",
+    "what": "extra",
+    "reason": "Rust-only rigctld port field in gb_Options_CAT_Rust.",
+    "deviation": "D-037"
+  },
+  {
+    "name": "lbl_Options_CAT_RigctldSecurity",
+    "what": "extra",
+    "reason": "Rust-only rigctld security note in gb_Options_CAT_Rust.",
+    "deviation": "D-037"
+  },
+  {
+    "name": "lbl_Options_CAT_HamlibModel",
+    "what": "extra",
+    "reason": "Rust-only Hamlib rig model caption in gb_Options_CAT_Rust.",
+    "deviation": "D-037"
+  },
+  {
+    "name": "tb_Options_CAT_HamlibModel",
+    "what": "extra",
+    "reason": "Rust-only Hamlib rig model field in gb_Options_CAT_Rust.",
+    "deviation": "D-037"
+  },
+  {
+    "name": "btn_Options_Open_LogDirectory",
+    "what": "missing",
+    "reason": "Omitted by Decision 4: AirScout-RS writes no log directory.",
+    "deviation": "D-038"
+  },
+  {
+    "name": "btn_Options_Open_PluginDirectory",
+    "what": "missing",
+    "reason": "Omitted by Decision 4: plugin support is a spec non-goal.",
+    "deviation": "D-038"
+  },
+  {
+    "name": "lbl_Options_Version",
+    "what": "text",
+    "reason": "Shows the runtime text \"Version: \" and the AirScout-RS version, as tab_Options_Info_Enter does with the program version.",
+    "deviation": "D-041"
+  },
+  {
+    "name": "lbl_Options_Elevation_SRTM3",
+    "what": "text",
+    "reason": "Shows the runtime text set by tab_Options_Info_Enter, which drops \" and ASTER\".",
+    "deviation": "D-041"
+  },
+  {
+    "name": "lbl_Options_Map",
+    "what": "text",
+    "reason": "Credits walkers, the map widget of the port, instead of GMap.NET (Decision 13).",
+    "deviation": "D-041"
+  },
+  {
+    "name": "lbl_Options_Info_PortName",
+    "what": "extra",
+    "reason": "Rust-only port block after the license button: the port's name.",
+    "deviation": "D-042"
+  },
+  {
+    "name": "lbl_Options_Info_PortLicense",
+    "what": "extra",
+    "reason": "Rust-only port block after the license button: the port's license.",
+    "deviation": "D-042"
+  },
+  {
+    "name": "lbl_Options_Info_PortCredit",
+    "what": "extra",
+    "reason": "Rust-only port block after the license button: the credit to the original.",
+    "deviation": "D-042"
+  },
+  {
+    "name": "tb_Options_Info_Notice",
+    "what": "extra",
+    "reason": "Rust-only port block after the license button: the NOTICE text.",
+    "deviation": "D-042"
+  }
+]

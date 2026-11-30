@@ -1,0 +1,8 @@
+[
+  {
+    "name": "tsl_Watchlist_Main",
+    "what": "text",
+    "reason": "Runtime text: \"Lists are being populated. Please wait...\" while the station list loads, \"Ready.\" after (WatchlistDlg.cs:182-215); the station list is added at once, so \"Adding callsigns to list. Please wait...\" never shows.",
+    "deviation": "D-052"
+  }
+]

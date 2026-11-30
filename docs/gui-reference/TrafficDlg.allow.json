@@ -1,0 +1,8 @@
+[
+  {
+    "name": "tsl_Main",
+    "what": "text",
+    "reason": "Runtime text: \"Press Show to start calculation.\" until Show, then the texts of the dialog's own job: \"Getting positions...\", \"Calculating <hex> [<i> of <n>]\" (TrafficDlg.cs:101-143), \"<n> routes of <total> planes\" when it is done, \"Cancelled.\" when it ends without its result; a failure as \"error: <why>\".",
+    "deviation": "D-052"
+  }
+]

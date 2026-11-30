@@ -1,0 +1,8 @@
+[
+  {
+    "name": "tsl_Status",
+    "what": "text",
+    "reason": "Runtime text: \"Status\" until the elevation grid job reports, then \"Calculating elevation grid...\", \"Calculating elevation grid finished.\" or \"elevation grid: <error>\" (bw_Elevationgrid_ProgressChanged).",
+    "deviation": "D-052"
+  }
+]

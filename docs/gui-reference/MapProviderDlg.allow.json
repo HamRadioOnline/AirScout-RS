@@ -1,0 +1,8 @@
+[
+  {
+    "name": "lbl_MapProviderDlg_Port",
+    "what": "extra",
+    "reason": "Rust-only note below the buttons: the port draws its maps with walkers, not with Great Maps; the client is 24 pt taller.",
+    "deviation": "D-053"
+  }
+]

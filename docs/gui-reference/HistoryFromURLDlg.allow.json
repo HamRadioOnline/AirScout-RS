@@ -1,0 +1,8 @@
+[
+  {
+    "name": "lbl_History_Error",
+    "what": "extra",
+    "reason": "Rust-only, right of btn_History_Cancel on the button row: why the last Start did not run (no data directory, a job is running, an unparsed date); drawn only then.",
+    "deviation": "D-056"
+  }
+]

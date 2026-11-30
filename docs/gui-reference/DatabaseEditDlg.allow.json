@@ -1,0 +1,8 @@
+[
+  {
+    "name": "tsl_Status",
+    "what": "text",
+    "reason": "Runtime text: the result of the last Find next, \"Reached the end of table. Continued search at the beginning of table.\" or \"No occurencies found for: <text>\" (Decision 6), after the Rust-only \"Showing the first 10000 of <total> rows.\" when the view is capped (Decision 8); \"Status\" otherwise.",
+    "deviation": "D-052"
+  }
+]

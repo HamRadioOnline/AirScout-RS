@@ -1,0 +1,44 @@
+[
+  {
+    "name": "lbl_Info",
+    "what": "text",
+    "reason": "Runtime text: the feed's info, as the C# Settings buttons set lbl_Info.Text to the plugin's Info (OptionsDlg.cs:2389).",
+    "deviation": "D-052"
+  },
+  {
+    "name": "lbl_Version",
+    "what": "text",
+    "reason": "Runtime text: the AirScout-RS version, because the feeds are built in; the C# shows the plugin's Version (OptionsDlg.cs:2390).",
+    "deviation": "D-052"
+  },
+  {
+    "name": "cb_FeedSettings_ShowSecrets",
+    "what": "extra",
+    "reason": "Rust-only check box at [12,449] below the groups (client 784x479): shows the masked credential values; only for a feed with credential keys (Decision 9).",
+    "deviation": "D-060"
+  },
+  {
+    "name": "lbl_FeedSettings_Note",
+    "what": "extra",
+    "reason": "Rust-only label at [160,449] 360x19: the URL credential note, or why the stored table or the last OK was refused, on one line, elided with the full text on hover (Decision 9).",
+    "deviation": "D-060"
+  },
+  {
+    "name": "btn_FeedSettings_OK",
+    "what": "extra",
+    "reason": "Rust-only OK at [535,447] 75x23: stores the table only after an edit or Default; untouched, the stored table stays as it was (Decision 9).",
+    "deviation": "D-060"
+  },
+  {
+    "name": "btn_FeedSettings_Default",
+    "what": "extra",
+    "reason": "Rust-only Default at [616,447] 75x23: the feed's own defaults, an edit (Decision 9).",
+    "deviation": "D-060"
+  },
+  {
+    "name": "btn_FeedSettings_Cancel",
+    "what": "extra",
+    "reason": "Rust-only Cancel at [697,447] 75x23: closes the dialog and keeps the stored table, as the x does (Decision 9).",
+    "deviation": "D-060"
+  }
+]

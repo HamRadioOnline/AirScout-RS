@@ -1,0 +1,8 @@
+[
+  {
+    "name": "tsl_Main",
+    "what": "text",
+    "reason": "Runtime text: \"Press Calculate to start...\" until Calculate, then the texts of the dialog's own jobs: \"Calculating Path....\", \"Pre-selecting nearest positions...\", \"Calculating, <n> crossings so far.\", \"Calculation done, <n> crossings.\" (CrossingHistoryDlg.cs:59-218), \"Cancelled.\" when the calculation ends without its result, \"Checking ambiguous crossings...\" and \"Export done. Saved as <path>.\" for Export (Decision 4); a failure as \"error: <why>\".",
+    "deviation": "D-052"
+  }
+]

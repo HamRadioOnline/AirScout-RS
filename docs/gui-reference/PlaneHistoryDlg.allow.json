@@ -1,0 +1,8 @@
+[
+  {
+    "name": "tsl_Status",
+    "what": "text",
+    "reason": "Runtime text: \"Collecting data, please wait...\" while the lists load, \"Ready.\" or \"Cancelled.\" after (PlaneHistoryDlg.cs:156-220); \"Getting positions...\", then \"Ready. Saved as <path>.\" for Export (Decision 4); a failure as \"error: <why>\".",
+    "deviation": "D-052"
+  }
+]
