@@ -462,3 +462,17 @@ Window: OptionsDlg, MapDlg
 Differs: A fresh install (or a settings file without the keys) starts with other defaults than the C# `AirScout/Properties/Settings.settings` (upstream 91b02cb): `background.update_on_startup` is false, so Options → Database "Background Update and Pre-Calculation Settings" shows "Never" (`rb_Options_Database_Update_Never`) and the station, aircraft and elevation updaters make no request to www.airscout.eu at program start; the C# default is `Background_Update_OnStartup` True (`Settings.settings:344-345`; `Background_Update_Periodically` stays False, `:356-357`). The Rust-only "Download missing elevation data" switch (`gui.elevation_download`, D-030) stays on, so the path calculation downloads missing elevation squares (the C# has no such switch and always downloads). `gui.map_show_locators` is true, so the map draws the locator grid (Options → Map "Locator Grid" checked); the C# default is `Map_ShowLocators` False (`Settings.settings:721-722`). A settings file that stores a value keeps it; only a missing key gets the new default. "On Program Startup", "Periodically", "Show coverage" and "Download data for the area" work as before. The first-run wizard does not show or set these options.
 Why: Owner decision: a fresh install runs no database update from www.airscout.eu until the user enables it, but downloads the elevation squares a path needs; the locator grid is shown from the start.
 Approved: owner 2026-11-30
+
+## D-066 Theme combo box on the General tab
+
+Window: OptionsDlg
+Differs: In the Designer group `groupBox25` ("Covered Area") of the General tab, right of the map and below the four bound boxes, AirScout-RS shows the Rust-only "Appearance:" label (`lbl_Options_General_Appearance`, at `[489, 445]` 74×13) and a combo box (`cb_Options_General_Appearance`, at `[566, 441]` 85×21) with System, Light and Dark. It edits `gui.theme` (default System) and applies on OK like every Options edit; Cancel keeps the stored theme. A settings file without the key, or with an unknown value, gets System. The page has no other group, and the row fits without scrolling.
+Why: Owner decision 2026-11-30: the user picks the theme instead of always following the system. Rust-only controls go after the original controls in their nearest container.
+Approved: owner 2026-11-30
+
+## D-067 View → Theme menu
+
+Window: MapDlg
+Differs: The Rust-only menu bar (D-002) has a "View" menu after "File" with a "Theme" submenu of three radio items: System, Light and Dark. A choice applies at once, sets an open Options draft too (so OK there keeps it) and saves the settings file.
+Why: Owner decision 2026-11-30: a quick switch without opening Options. The upstream window has no menu strip; the menu must not displace any original control.
+Approved: owner 2026-11-30

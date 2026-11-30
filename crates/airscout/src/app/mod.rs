@@ -10,7 +10,7 @@ mod integrations;
 mod maintenance;
 mod services_api;
 mod services_trait;
-mod shell;
+pub mod shell;
 mod station_fields;
 mod tracking;
 mod wintest;
@@ -46,7 +46,7 @@ use as_feeds::worker::FeedEvent;
 use as_geo::latlon::{GPoint, GRect};
 use as_geo::maidenhead::{self, PositionInRectangle};
 use as_propagation::PropagationPath;
-use as_settings::{Settings, WatchlistItem};
+use as_settings::{Settings, Theme, WatchlistItem};
 use as_signals::SignalDb;
 use as_stations::{Location, Qrv};
 use chrono::{DateTime, Utc};
@@ -1333,6 +1333,20 @@ impl AppState {
         );
         if self.tick.alarm.is_some() && self.settings.gui.alarm_bring_to_front {
             self.alarm_focus = true;
+        }
+    }
+
+    /// Set the theme from the menu (View → Theme, D-067): in the stored settings and in an
+    /// open Options draft, so OK there keeps it; saved at once like Options OK.
+    pub fn set_theme(&mut self, t: Theme) {
+        self.settings.gui.theme = t;
+        if let Some(dlg) = self.options_dlg.as_mut() {
+            dlg.draft.gui.theme = t;
+        }
+        if let Some(path) = self.settings_path.clone() {
+            if let Err(e) = self.save_settings(&path) {
+                self.status = format!("cannot save settings: {e}");
+            }
         }
     }
 

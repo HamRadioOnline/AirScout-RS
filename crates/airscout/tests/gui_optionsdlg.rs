@@ -8,13 +8,14 @@ use airscout::ui::forms::trace::{self, Entry, Kind};
 use airscout::ui::options::{OptionsDlg, OptionsTab, ViewRequest};
 use as_elevation::ElevationModel;
 use as_geo::latlon::GRect;
-use as_settings::{Settings, TrackUdp};
+use as_settings::{Settings, Theme, TrackUdp};
 use eframe::egui;
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use gui_ref::fidelity::{
     assert_allowlist, assert_designer_rects, assert_subtree, compare, load_allow, load_deviations,
 };
+use gui_ref::shell::{shell, Shell};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -5580,4 +5581,85 @@ fn accepted_provider_list_opens_directly() {
     h.run();
     assert_eq!(h.state().draft.gui.map_provider, "OpenTopoMap");
     assert!(h.state().draft.gui.map_provider_accepted);
+}
+
+/// The main window size of the shell tests: the MapDlg client plus the menu bar.
+const SHELL_SIZE: egui::Vec2 = egui::vec2(1008.0, 754.0);
+
+/// Pick `theme` in the General tab's "Appearance" combo of the open Options dialog.
+fn pick_appearance(sh: &mut Shell, theme: &str) {
+    use egui::accesskit::Role;
+    sh.harness
+        .get_by_role_and_label(Role::ComboBox, "Appearance:")
+        .click();
+    sh.settle();
+    sh.harness
+        .get_by_role_and_label(Role::Button, theme)
+        .click();
+    sh.settle();
+}
+
+fn click_footer(sh: &mut Shell, button: &str) {
+    sh.harness
+        .get_by_role_and_label(egui::accesskit::Role::Button, button)
+        .click();
+    sh.settle();
+}
+
+/// The Appearance combo edits the draft: Cancel keeps the stored theme, OK takes it and the
+/// window switches to it.
+#[test]
+fn appearance_combo_applies_on_ok() {
+    let mut sh = shell(Settings::default(), SHELL_SIZE);
+    sh.open_options(OptionsTab::General);
+    // "System", the longest name, fits the combo on one line
+    let bounds = sh
+        .harness
+        .get_by_role_and_label(egui::accesskit::Role::ComboBox, "Appearance:")
+        .accesskit_node()
+        .raw_bounds()
+        .expect("the combo has bounds");
+    assert!(bounds.height() <= 21.0, "{bounds:?}");
+    pick_appearance(&mut sh, "Dark");
+    assert_eq!(
+        sh.state().options_dlg.as_ref().map(|d| d.draft.gui.theme),
+        Some(Theme::Dark)
+    );
+    click_footer(&mut sh, "Cancel");
+    assert!(sh.state().options_dlg.is_none(), "Cancel closes Options");
+    assert_eq!(sh.state().settings.gui.theme, Theme::System);
+
+    sh.open_options(OptionsTab::General);
+    pick_appearance(&mut sh, "Light");
+    click_footer(&mut sh, "OK");
+    assert!(sh.state().options_dlg.is_none(), "OK closes Options");
+    assert_eq!(sh.state().settings.gui.theme, Theme::Light);
+    assert!(!sh.harness.ctx.global_style().visuals.dark_mode);
+
+    sh.open_options(OptionsTab::General);
+    pick_appearance(&mut sh, "Dark");
+    click_footer(&mut sh, "OK");
+    assert_eq!(sh.state().settings.gui.theme, Theme::Dark);
+    assert!(sh.harness.ctx.global_style().visuals.dark_mode);
+}
+
+/// A theme chosen in the menu while Options is open is not reverted by OK.
+#[test]
+fn menu_theme_while_options_open_survives_ok() {
+    let mut sh = shell(Settings::default(), SHELL_SIZE);
+    let path = sh.data_dir.path().join("settings.toml");
+    sh.state().settings_path = Some(path.clone());
+    sh.open_options(OptionsTab::General);
+    sh.state().set_theme(Theme::Light);
+    assert_eq!(sh.state().settings.gui.theme, Theme::Light);
+    assert_eq!(
+        sh.state().options_dlg.as_ref().map(|d| d.draft.gui.theme),
+        Some(Theme::Light)
+    );
+    let text = std::fs::read_to_string(&path).expect("set_theme saved the settings");
+    assert!(text.contains("theme = \"Light\""), "{text}");
+    sh.settle();
+    click_footer(&mut sh, "OK");
+    assert!(sh.state().options_dlg.is_none(), "OK closes Options");
+    assert_eq!(sh.state().settings.gui.theme, Theme::Light);
 }

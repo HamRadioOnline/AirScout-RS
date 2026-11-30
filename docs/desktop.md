@@ -17,6 +17,10 @@ cargo run -p airscout --release
 - Tracking can send UDP, write `<data directory>/Tmp/azel.dat` or drive a
   GS-232A rotator. Windows also supports HRD DDE and OmniRig. These hardware
   integrations have yet to be tested with real devices.
+- Theme: the window follows the system theme by default. Pick System, Light
+  or Dark in "View → Theme" (applies and saves at once) or in Options →
+  General "Appearance" (applies on OK). The setting is `gui.theme` in
+  `settings.toml`.
 - `airscout --clean` opens a dialog for resetting settings and deleting
   databases or caches. It leaves the offline tile store in place.
 

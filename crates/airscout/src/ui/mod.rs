@@ -140,6 +140,19 @@ fn menu_bar(ui: &mut egui::Ui, state: &mut AppState, rect: Rect) {
                     ui.close();
                 }
             });
+            // Rust-only (D-067): a choice applies and is saved at once.
+            ui.menu_button("View", |ui| {
+                ui.menu_button("Theme", |ui| {
+                    let mut theme = state.settings.gui.theme;
+                    for t in as_settings::Theme::ALL {
+                        ui.radio_value(&mut theme, t, t.name());
+                    }
+                    if theme != state.settings.gui.theme {
+                        state.set_theme(theme);
+                        ui.close();
+                    }
+                });
+            });
         });
     });
 }

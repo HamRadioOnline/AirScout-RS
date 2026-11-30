@@ -9,6 +9,29 @@ pub struct AirScoutApp {
     pub maps: crate::ui::Maps,
     rx: Receiver<ServiceEvent>,
     map_capture: Option<Receiver<Arc<ColorImage>>>,
+    theme: AppliedTheme,
+}
+
+/// The egui theme preference of a stored theme.
+pub fn theme_preference(t: Theme) -> egui::ThemePreference {
+    match t {
+        Theme::System => egui::ThemePreference::System,
+        Theme::Light => egui::ThemePreference::Light,
+        Theme::Dark => egui::ThemePreference::Dark,
+    }
+}
+
+/// The theme last given to egui, so a frame sets it only when the setting changed.
+#[derive(Default)]
+struct AppliedTheme(Option<Theme>);
+
+impl AppliedTheme {
+    fn apply(&mut self, ctx: &egui::Context, theme: Theme) {
+        if self.0 != Some(theme) {
+            ctx.set_theme(theme_preference(theme));
+            self.0 = Some(theme);
+        }
+    }
 }
 
 impl AirScoutApp {
@@ -35,6 +58,7 @@ impl AirScoutApp {
             maps: crate::ui::Maps::new(),
             rx,
             map_capture: None,
+            theme: AppliedTheme::default(),
         }
     }
 
@@ -88,6 +112,7 @@ impl AirScoutApp {
             maps: crate::ui::Maps::new(),
             rx,
             map_capture: None,
+            theme: AppliedTheme::default(),
         }
     }
 
@@ -133,6 +158,8 @@ impl AirScoutApp {
     #[doc(hidden)]
     pub fn frame(&mut self, ui: &mut eframe::egui::Ui) {
         let ctx = ui.ctx().clone();
+        // The stored theme; a change shows from the next pass on.
+        self.theme.apply(&ctx, self.state.settings.gui.theme);
         if self.state.wizard.is_some() {
             // Only the wizard is drawn: no main map, no ticks. The wizard's own jobs run and
             // answer; every other event waits for the end of the wizard (`deliver`).
@@ -252,6 +279,9 @@ pub struct RootApp {
     app: Option<AirScoutApp>,
     settings_path: PathBuf,
     data_dir: PathBuf,
+    /// The stored theme, read for the cleanup dialog before the app exists.
+    cleanup_theme: Theme,
+    theme: AppliedTheme,
 }
 
 impl RootApp {
@@ -261,11 +291,15 @@ impl RootApp {
             app: Some(app),
             settings_path: PathBuf::new(),
             data_dir: PathBuf::new(),
+            cleanup_theme: Theme::System,
+            theme: AppliedTheme::default(),
         }
     }
 
     /// Show the cleanup dialog first; no database is opened until it ends.
     pub fn with_cleanup(settings_path: PathBuf, data_dir: PathBuf) -> Self {
+        // Read only: a broken file gives the default theme and is left to the app.
+        let cleanup_theme = load_settings(&settings_path).0.gui.theme;
         Self {
             cleanup: Some(crate::cleanup::CleanupDlg::new(
                 settings_path.clone(),
@@ -274,6 +308,8 @@ impl RootApp {
             app: None,
             settings_path,
             data_dir,
+            cleanup_theme,
+            theme: AppliedTheme::default(),
         }
     }
 }
@@ -288,6 +324,7 @@ impl RootApp {
         use crate::cleanup::CleanupOutcome;
         if let Some(dlg) = self.cleanup.as_mut() {
             let ctx = ui.ctx().clone();
+            self.theme.apply(&ctx, self.cleanup_theme);
             if ctx.input(|i| i.viewport().close_requested()) {
                 if dlg.busy() {
                     // never leave a half-done delete: keep the window until it ends

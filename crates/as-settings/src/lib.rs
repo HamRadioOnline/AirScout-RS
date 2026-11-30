@@ -18,7 +18,8 @@ pub use analysis::Analysis;
 pub use band_settings::{default_band_table, BandSettings};
 pub use cat::{Cat, CatEngine, FlowControl, Parity, StopBits};
 pub use gui::{
-    Area, GuiSettings, InfoWin, LOCATOR_AUTO_LENGTH, LOCATOR_MAX_LENGTH, MAP_PRELOADER_MAX_ZOOM,
+    Area, GuiSettings, InfoWin, Theme, LOCATOR_AUTO_LENGTH, LOCATOR_MAX_LENGTH,
+    MAP_PRELOADER_MAX_ZOOM,
 };
 pub use network::Server;
 pub use profile::{canonicalize_feed_table, format_profile, SettingsHost, SettingsVersion};

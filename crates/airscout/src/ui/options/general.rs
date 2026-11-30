@@ -12,7 +12,7 @@ use crate::ui::forms::trace::{self, Kind};
 use crate::ui::forms::widgets;
 use crate::ui::map_geom::fit_view;
 use as_geo::latlon::GRect;
-use as_settings::Settings;
+use as_settings::{Settings, Theme};
 use eframe::egui::{self, Rect, Ui};
 use std::ops::RangeInclusive;
 use walkers::{lon_lat, Map, MapMemory};
@@ -259,7 +259,36 @@ pub fn show(ui: &mut Ui, s: &mut Settings, preview: &mut AreaPreview, source: &M
         );
 
         preview.show(ui, s, source);
+        appearance(ui, s, group);
     });
+}
+
+/// The Rust-only "Appearance" combo (D-066) in `groupBox25` right of the map, below the bound
+/// boxes, so it follows the original controls of the group. It edits the draft, so it applies
+/// on OK like every Options edit.
+fn appearance(ui: &mut Ui, s: &mut Settings, group: Rect) {
+    let label_rect = designer_rect(group, [489, 445], [74, 13]);
+    let combo = designer_rect(group, [566, 441], [85, 21]);
+    let label = widgets::label(
+        ui,
+        "lbl_Options_General_Appearance",
+        "Appearance:",
+        label_rect,
+    );
+    trace::record(ui, "cb_Options_General_Appearance", Kind::Text, "", combo);
+    let theme = &mut s.gui.theme;
+    widgets::scoped(ui, combo, |ui| {
+        egui::ComboBox::from_id_salt("cb_Options_General_Appearance")
+            .width(combo.width())
+            .selected_text(theme.name())
+            .show_ui(ui, |ui| {
+                for t in Theme::ALL {
+                    ui.selectable_value(theme, t, t.name());
+                }
+            })
+            .response
+    })
+    .labelled_by(label.id);
 }
 
 #[cfg(test)]

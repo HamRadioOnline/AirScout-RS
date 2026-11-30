@@ -10,13 +10,14 @@ use airscout::services::PathRequest;
 use airscout::ui::forms::trace::{self, Entry, Kind};
 use airscout::ui::Maps;
 use as_aircraft::PlaneInfoCache;
-use as_settings::Settings;
+use as_settings::{Settings, Theme};
 use eframe::egui;
 use egui_kittest::{
     kittest::{NodeT, Queryable},
     Harness,
 };
 use gui_ref::fidelity::{assert_subtree, assert_window};
+use gui_ref::shell::shell;
 use std::sync::Arc;
 
 /// The test window: the reference client is 1008×730, plus the 24 pt menu bar.
@@ -851,4 +852,72 @@ fn plane_filter_fields_keep_stored_values() {
     let gui = &h.state().0.settings.gui;
     assert_eq!(gui.planes_filter_max_circumcircle_km, 3000.5);
     assert_eq!(gui.planes_filter_min_alt_m, 25_000);
+}
+
+/// Whether the egui context draws the next pass in dark mode.
+fn dark_mode(ctx: &egui::Context) -> bool {
+    ctx.global_style().visuals.dark_mode
+}
+
+#[test]
+fn theme_preference_maps_every_theme() {
+    use airscout::app::shell::theme_preference;
+    use egui::ThemePreference;
+    assert_eq!(theme_preference(Theme::System), ThemePreference::System);
+    assert_eq!(theme_preference(Theme::Light), ThemePreference::Light);
+    assert_eq!(theme_preference(Theme::Dark), ThemePreference::Dark);
+}
+
+/// The stored theme sets the egui theme of the window, and a changed setting (Options OK)
+/// switches it on the next pass.
+#[test]
+fn theme_setting_sets_the_egui_theme() {
+    for (theme, dark) in [(Theme::Light, false), (Theme::Dark, true)] {
+        let mut s = Settings::default();
+        s.gui.theme = theme;
+        let mut sh = shell(s, MAPDLG_TEST_SIZE);
+        sh.settle();
+        assert_eq!(dark_mode(&sh.harness.ctx), dark, "{theme:?}");
+        assert_eq!(
+            sh.harness.ctx.options(|o| o.theme_preference),
+            airscout::app::shell::theme_preference(theme)
+        );
+        let other = if dark { Theme::Light } else { Theme::Dark };
+        sh.state().settings.gui.theme = other;
+        sh.settle();
+        assert_eq!(
+            dark_mode(&sh.harness.ctx),
+            !dark,
+            "{theme:?} then {other:?}"
+        );
+    }
+}
+
+/// View → Theme → Light applies at once and writes the settings file.
+#[test]
+fn view_theme_menu_applies_and_saves_at_once() {
+    use egui::accesskit::Role;
+    let mut s = Settings::default();
+    s.gui.theme = Theme::Dark;
+    let mut sh = shell(s, MAPDLG_TEST_SIZE);
+    let path = sh.data_dir.path().join("settings.toml");
+    sh.state().settings_path = Some(path.clone());
+    sh.settle();
+    assert!(dark_mode(&sh.harness.ctx));
+    sh.harness
+        .get_by_role_and_label(Role::Button, "View")
+        .click();
+    sh.settle();
+    sh.harness
+        .get_by_role_and_label(Role::Button, "Theme")
+        .click();
+    sh.settle();
+    sh.harness
+        .get_by_role_and_label(Role::RadioButton, "Light")
+        .click();
+    sh.settle();
+    assert_eq!(sh.state().settings.gui.theme, Theme::Light);
+    let text = std::fs::read_to_string(&path).expect("the menu saved the settings");
+    assert!(text.contains("theme = \"Light\""), "{text}");
+    assert!(!dark_mode(&sh.harness.ctx));
 }

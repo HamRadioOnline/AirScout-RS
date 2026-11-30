@@ -496,5 +496,17 @@
     "what": "moved",
     "reason": "The Rust-only donation links sit right of label19, before label20 in reading order; every Designer rect of the page is pinned by info_matches_designer.",
     "deviation": "D-064"
+  },
+  {
+    "name": "lbl_Options_General_Appearance",
+    "what": "extra",
+    "reason": "Rust-only caption of the theme combo box below the Covered Area bound boxes.",
+    "deviation": "D-066"
+  },
+  {
+    "name": "cb_Options_General_Appearance",
+    "what": "extra",
+    "reason": "Rust-only theme combo box (System, Light, Dark) below the Covered Area bound boxes.",
+    "deviation": "D-066"
   }
 ]

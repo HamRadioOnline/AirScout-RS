@@ -75,6 +75,50 @@ impl Default for InfoWin {
     }
 }
 
+/// The colour theme of the window (Rust-only, D-066). Stored by name; a missing key or an
+/// unknown value gives [`Theme::System`], so one bad value never fails the settings file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+pub enum Theme {
+    /// Follow the theme of the operating system.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    /// Every theme, in the order the combo box and the menu list them.
+    pub const ALL: [Theme; 3] = [Theme::System, Theme::Light, Theme::Dark];
+
+    /// The stored and shown name.
+    pub fn name(self) -> &'static str {
+        match self {
+            Theme::System => "System",
+            Theme::Light => "Light",
+            Theme::Dark => "Dark",
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Theme {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        // Any value is accepted; only the three names select a theme.
+        #[derive(serde::Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Name(String),
+            Other(serde::de::IgnoredAny),
+        }
+        Ok(match Raw::deserialize(d)? {
+            Raw::Name(n) => Theme::ALL
+                .into_iter()
+                .find(|t| t.name() == n)
+                .unwrap_or_default(),
+            Raw::Other(_) => Theme::System,
+        })
+    }
+}
+
 /// `Locator_MaxLength` (`Settings.settings:369`): the default for the Options field.
 pub const LOCATOR_MAX_LENGTH: i32 = 10;
 
@@ -85,6 +129,10 @@ pub const LOCATOR_AUTO_LENGTH: bool = true;
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct GuiSettings {
+    /// The colour theme (Rust-only, D-066 and D-067).
+    pub theme: Theme,
+    /// "Dark map in dark mode" (Rust-only): a dark basemap while the theme is dark. Default on.
+    pub map_dark: bool,
     pub map_provider: String,
     /// `Map_Provider_Accepted`: the map provider terms (`MapProviderDlg`) were accepted. The
     /// C# stores a machine and user identifier; the port stores only this flag (D-053).
@@ -182,6 +230,8 @@ pub struct GuiSettings {
 impl std::fmt::Debug for GuiSettings {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("GuiSettings")
+            .field("theme", &self.theme)
+            .field("map_dark", &self.map_dark)
             .field("map_provider", &self.map_provider)
             .field("map_provider_accepted", &self.map_provider_accepted)
             .field("map_update_s", &self.map_update_s)
@@ -267,6 +317,8 @@ fn clamped_preloader_zoom<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, 
 impl Default for GuiSettings {
     fn default() -> Self {
         Self {
+            theme: Theme::System,
+            map_dark: true,
             map_provider: "OpenStreetMap".into(),
             map_provider_accepted: false,
             map_update_s: 1,

@@ -1,5 +1,5 @@
 use as_aircraft::PlaneCategory;
-use as_settings::{Area, GuiSettings, InfoWin, Settings};
+use as_settings::{Area, GuiSettings, InfoWin, Settings, Theme};
 
 #[test]
 fn gui_defaults_match_csharp() {
@@ -75,4 +75,39 @@ fn gui_roundtrip() {
     s.save(&p).unwrap();
     let back = Settings::load_or_default(&p).unwrap();
     assert_eq!(back, s);
+}
+
+#[test]
+fn theme_defaults_to_system_and_keeps_stored_values() {
+    let s: Settings = toml::from_str("[gui]\n").unwrap();
+    assert_eq!(s.gui.theme, Theme::System);
+    assert!(s.gui.map_dark);
+    let s: Settings = toml::from_str("[gui]\ntheme = \"Dark\"\nmap_dark = false\n").unwrap();
+    assert_eq!(s.gui.theme, Theme::Dark);
+    assert!(!s.gui.map_dark);
+    let s: Settings = toml::from_str("[gui]\ntheme = \"Light\"\n").unwrap();
+    assert_eq!(s.gui.theme, Theme::Light);
+}
+
+#[test]
+fn unknown_theme_falls_back_to_system_and_keeps_the_rest() {
+    let s: Settings =
+        toml::from_str("[gui]\ntheme = \"Blue\"\nmap_provider = \"OpenTopoMap\"\n").unwrap();
+    assert_eq!(s.gui.theme, Theme::System);
+    assert_eq!(s.gui.map_provider, "OpenTopoMap");
+    // a value of another type falls back too
+    let s: Settings = toml::from_str("[gui]\ntheme = 3\nmap_dark = false\n").unwrap();
+    assert_eq!(s.gui.theme, Theme::System);
+    assert!(!s.gui.map_dark);
+}
+
+#[test]
+fn theme_is_stored_by_name() {
+    let mut s = Settings::default();
+    s.gui.theme = Theme::Dark;
+    let text = toml::to_string(&s).unwrap();
+    assert!(text.contains("theme = \"Dark\""), "{text}");
+    assert!(text.contains("map_dark = true"), "{text}");
+    let back: Settings = toml::from_str(&text).unwrap();
+    assert_eq!(back.gui.theme, Theme::Dark);
 }
