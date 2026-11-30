@@ -3,10 +3,11 @@
 
 mod gui_ref;
 
-use airscout::app::{BottomTab, ControlTab, MapTab};
+use airscout::app::{BottomTab, ControlTab, MapTab, PathEntry};
 use airscout::ui::forms::trace::{self, Entry, Kind};
 use as_aircraft::{PlaneCategory, PlaneInfo};
 use as_geo::maidenhead::{lat_lon_from_loc, PositionInRectangle};
+use as_propagation::{PathParams, PropagationPath};
 use as_settings::{Settings, Theme, WatchlistItem};
 use eframe::egui::{self, Color32};
 use gui_ref::contrast::{disabled_rects, low_contrast, LowText};
@@ -71,9 +72,38 @@ fn map_rects(t: &[Entry]) -> Vec<egui::Rect> {
         .collect()
 }
 
-/// The dark main window shell, settled.
+/// The dark main window shell with a synthetic TE1ST–TE2ST path over flat terrain, so the
+/// path profile chart is drawn; settled.
 fn dark_shell() -> Shell {
     let mut sh = shell(settings(Theme::Dark), MAPDLG_TEST_SIZE);
+    let st = sh.state();
+    let path = PropagationPath::new(
+        PathParams {
+            lat1: st.settings.my_lat,
+            lon1: st.settings.my_lon,
+            h1: 100.0,
+            lat2: st.settings.dx_lat,
+            lon2: st.settings.dx_lon,
+            h2: 100.0,
+            qrg_ghz: 0.144,
+            radius_km: 6371.0 * 1.33,
+            f1_clearance: 0.6,
+            step_width_m: 1000.0,
+            local_obstruction: f64::MIN,
+        },
+        0.0,
+        0.0,
+        true,
+    );
+    let n = path.info_points().expect("path points").len();
+    st.paths = vec![PathEntry {
+        index: 0,
+        call: "TE2ST".into(),
+        path,
+        terrain: vec![300.0; n],
+        my_gain_dbi: 10.0,
+        dx_gain_dbi: 10.0,
+    }];
     sh.settle();
     assert!(sh.harness.ctx.global_style().visuals.dark_mode);
     sh
@@ -145,6 +175,29 @@ fn selected_planes_are_readable_in_dark_mode() {
                 .into_iter()
                 .map(|l| (p.potential, l)),
         );
+    }
+    assert!(low.is_empty(), "{low:#?}");
+}
+
+/// egui_plot fades tick labels in as their spacing grows. Over a sweep of window sizes and
+/// profile heights some labels would be mid-fade; none may fall below the contrast minimum.
+#[test]
+fn chart_ticks_are_readable_in_dark_mode_at_every_size() {
+    let mut sh = dark_shell();
+    let mut low = Vec::new();
+    for step in 0..24u16 {
+        let size = MAPDLG_TEST_SIZE + egui::vec2(f32::from(step) * 9.0, f32::from(step) * 7.0);
+        sh.harness.set_size(size);
+        // A full decade of heights, so the profile's label spacing crosses the fade band.
+        sh.state().settings.planes_max_alt_m = (1_500.0 * 1.1f64.powi(i32::from(step))) as i32;
+        for bottom in [BottomTab::Profile, BottomTab::Spectrum] {
+            let tabs = (MapTab::Map, bottom, ControlTab::Single);
+            low.extend(
+                low_texts(&mut sh, tabs)
+                    .into_iter()
+                    .map(|l| (step, bottom, l)),
+            );
+        }
     }
     assert!(low.is_empty(), "{low:#?}");
 }

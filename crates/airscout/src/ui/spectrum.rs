@@ -10,7 +10,7 @@ use crate::ui::forms::widgets::{group_box, label, label_truncated, put_left, sco
 use crate::ui::palette;
 use as_aircraft::PlaneInfo;
 use eframe::egui::{self, vec2, Rect, RichText};
-use egui_plot::{AxisHints, Line, Plot, PlotBounds, PlotPoints, Polygon};
+use egui_plot::{Axis, AxisHints, Line, Plot, PlotBounds, PlotPoints, Polygon};
 
 /// X ranges `[from, to)` of the runs of samples taken while recording.
 pub fn recorded_runs(sp: &SpectrumState) -> Vec<(f64, f64)> {
@@ -169,12 +169,16 @@ fn plot(ui: &mut egui::Ui, sp: &SpectrumState, group: Rect) {
             .allow_drag(false)
             .allow_boxed_zoom(false)
             .auto_bounds(false)
-            .custom_x_axes(vec![AxisHints::new_x()
-                .label("samples")
-                .tick_label_color(palette::CHART_TICK.get(dark))])
-            .custom_y_axes(vec![AxisHints::new_y()
-                .label("dB")
-                .tick_label_color(palette::CHART_TICK.get(dark))])
+            .custom_x_axes(vec![palette::chart_axis(
+                AxisHints::new_x().label("samples"),
+                Axis::X,
+                dark,
+            )])
+            .custom_y_axes(vec![palette::chart_axis(
+                AxisHints::new_y().label("dB"),
+                Axis::Y,
+                dark,
+            )])
             .show(ui, |pu| {
                 pu.set_plot_bounds(PlotBounds::from_min_max(
                     [0.0, y_min],

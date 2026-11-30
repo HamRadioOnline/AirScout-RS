@@ -7,7 +7,8 @@ use crate::pipeline::ChartPlane;
 use crate::ui::palette;
 use eframe::egui::{self, Color32};
 use egui_plot::{
-    AxisHints, Line, LineStyle, MarkerShape, Plot, PlotPoint, PlotPoints, Points, Polygon, Text,
+    Axis, AxisHints, Line, LineStyle, MarkerShape, Plot, PlotPoint, PlotPoints, Points, Polygon,
+    Text,
 };
 
 /// Closed polygon between an upper and a lower edge.
@@ -55,12 +56,16 @@ pub fn show(ui: &mut egui::Ui, state: &AppState) {
     let min_h = palette::CHART_MIN_H.get(dark);
     Plot::new("path_profile")
         .allow_scroll(false)
-        .custom_x_axes(vec![AxisHints::new_x()
-            .label("km")
-            .tick_label_color(palette::CHART_TICK.get(dark))])
-        .custom_y_axes(vec![AxisHints::new_y()
-            .label("m")
-            .tick_label_color(palette::CHART_TICK.get(dark))])
+        .custom_x_axes(vec![palette::chart_axis(
+            AxisHints::new_x().label("km"),
+            Axis::X,
+            dark,
+        )])
+        .custom_y_axes(vec![palette::chart_axis(
+            AxisHints::new_y().label("m"),
+            Axis::Y,
+            dark,
+        )])
         .include_y(0.0)
         .include_y(top)
         .show(ui, |pu| {

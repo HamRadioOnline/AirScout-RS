@@ -9,7 +9,8 @@
 
 use crate::background::LedState;
 use crate::style::PlaneColor;
-use eframe::egui::{self, Color32};
+use eframe::egui::{self, Color32, Rangef};
+use egui_plot::{Axis, AxisHints};
 
 /// One semantic colour in the light and in the dark theme.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,8 +110,7 @@ pub const CHART_PLANE_HI: Pair = pair(rgb(255, 0, 255), rgb(255, 0, 255));
 /// Spectrum chart: the level line and the recording bands.
 pub const CHART_LEVEL: Pair = pair(rgb(218, 165, 32), rgb(218, 165, 32));
 pub const CHART_RECORDING: Pair = pair(rgb(255, 0, 255), rgb(255, 0, 255));
-/// Plot tick labels. egui_plot fades minor labels from this colour, so the dark value is
-/// brighter than egui's dark text colour; the light value is egui's light text colour.
+/// Plot tick labels ([`chart_axis`]); the light value is egui's light text colour.
 pub const CHART_TICK: Pair = pair(gray(80), gray(215));
 /// Watch list rows by the best plane potential ([`crate::ui::multi::watch_row_color`]).
 pub const WATCH_ORANGE: Pair = pair(rgb(255, 165, 0), rgb(0x6b, 0x4a, 0x10));
@@ -280,6 +280,22 @@ pub fn tooltip_tint(c: Color32, dark: bool) -> Color32 {
     } else {
         Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 150)
     }
+}
+
+/// The plot axis `hints` for the theme: tick labels in [`CHART_TICK`]. egui_plot fades a label
+/// in while its spacing grows from the low to the high end of `label_spacing`, and a faded label
+/// falls below 4.5:1 on the dark panel. So dark mode shows a label only once it would be at full
+/// strength (the high end of egui_plot's default spacing); light mode keeps the default fade.
+pub fn chart_axis(hints: AxisHints<'_>, axis: Axis, dark: bool) -> AxisHints<'_> {
+    let hints = hints.tick_label_color(CHART_TICK.get(dark));
+    if !dark {
+        return hints;
+    }
+    let full = match axis {
+        Axis::X => 80.0,
+        Axis::Y => 30.0,
+    };
+    hints.label_spacing(Rangef::point(full))
 }
 
 /// The WCAG 2 relative luminance of an sRGB colour.
