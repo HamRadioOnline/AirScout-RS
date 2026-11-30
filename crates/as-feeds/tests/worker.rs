@@ -459,6 +459,10 @@ fn finding_50_live_events_use_winners_and_older_reports_stay_history_only() {
         e => panic!("{e:?}"),
     }
     assert_eq!(cache.latest("3C0001").unwrap().time, newer.time.unwrap());
+    // The live event goes out before the slower DB and history writes of the
+    // same cycle; join the worker so those writes have finished.
+    h.stop();
+    h.join();
     assert_eq!(
         db.aircraft_find_by_hex("3C0001")
             .unwrap()
@@ -479,9 +483,6 @@ fn finding_50_live_events_use_winners_and_older_reports_stay_history_only() {
             newer.time.unwrap().timestamp(),
         ]
     );
-
-    h.stop();
-    h.join();
 }
 
 #[test]
