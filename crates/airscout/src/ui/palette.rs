@@ -146,6 +146,13 @@ pub const LABEL_BG: Pair = pair(rgba(255, 255, 225, 230), rgba(44, 44, 34, 230))
 /// The map provider credit.
 pub const CREDIT_BG: Pair = pair(rgba(255, 255, 255, 190), rgba(20, 20, 20, 200));
 pub const CREDIT_TEXT: Pair = pair(Color32::BLACK, gray(210));
+/// The caution box of Options → Network (`label86`, `LightSalmon` with white text).
+pub const CAUTION_BG: Pair = pair(rgb(255, 160, 122), rgb(0x6e, 0x2f, 0x24));
+pub const CAUTION_TEXT: Pair = pair(Color32::WHITE, rgb(0xff, 0xd8, 0xcc));
+/// An error message or an invalid entry; light: egui's `error_fg_color`.
+pub const ERROR_TEXT: Pair = pair(rgb(255, 0, 0), rgb(255, 100, 100));
+/// The border of a colour swatch (Options → Map, Gauge ForeColor).
+pub const SWATCH_BORDER: Pair = pair(Color32::BLACK, gray(110));
 
 /// Every pair by name, one per line so later windows can add theirs.
 pub const ALL: &[(&str, Pair)] = &[
@@ -210,6 +217,10 @@ pub const ALL: &[(&str, Pair)] = &[
     ("LABEL_BG", LABEL_BG),
     ("CREDIT_BG", CREDIT_BG),
     ("CREDIT_TEXT", CREDIT_TEXT),
+    ("CAUTION_BG", CAUTION_BG),
+    ("CAUTION_TEXT", CAUTION_TEXT),
+    ("ERROR_TEXT", ERROR_TEXT),
+    ("SWATCH_BORDER", SWATCH_BORDER),
 ];
 
 /// Every text pair with the background pair it is drawn on, one per line. Translucent
@@ -238,6 +249,8 @@ pub const TEXT_ON: &[(&str, Pair, Pair)] = &[
     ("orange tooltip", TOOLTIP_TEXT, TOOLTIP_ORANGE_BG),
     ("label", TOOLTIP_TEXT, LABEL_BG),
     ("credit", CREDIT_TEXT, CREDIT_BG),
+    ("caution", CAUTION_TEXT, CAUTION_BG),
+    ("error in field", ERROR_TEXT, FIELD_BG),
 ];
 
 /// The colour of a database LED.
@@ -422,6 +435,10 @@ mod tests {
             Color32::from_rgba_unmultiplied_const(255, 255, 255, 190),
         ),
         ("CREDIT_TEXT", Color32::BLACK),
+        ("CAUTION_BG", Color32::from_rgb(255, 160, 122)),
+        ("CAUTION_TEXT", Color32::WHITE),
+        ("ERROR_TEXT", Color32::from_rgb(255, 0, 0)),
+        ("SWATCH_BORDER", Color32::BLACK),
     ];
 
     #[test]
@@ -462,6 +479,11 @@ mod tests {
         assert_eq!(FIELD_BG.dark, v.extreme_bg_color);
         assert_eq!(FIELD_TEXT.dark, v.text_color());
         assert_eq!(STATUS_IDLE_BG.dark, v.panel_fill);
+        assert_eq!(
+            ERROR_TEXT.light,
+            eframe::egui::Visuals::light().error_fg_color
+        );
+        assert!(contrast_ratio(ERROR_TEXT.dark, v.window_fill) >= 4.5);
         assert_eq!(
             CHART_TICK.light,
             eframe::egui::Visuals::light().text_color()

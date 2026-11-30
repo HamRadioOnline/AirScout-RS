@@ -7,6 +7,7 @@ use crate::ui::forms::{
     trace::{self, Kind},
     widgets,
 };
+use crate::ui::palette;
 use as_geo::band::Band;
 use as_geo::latlon::GPoint;
 use as_geo::maidenhead::{self, PositionInRectangle};
@@ -707,7 +708,7 @@ fn station(
                     designer_rect(r, [84, 197], [145, 18]),
                     egui::Label::new(
                         egui::RichText::new(format!("{name} call is not valid"))
-                            .color(ui.visuals().error_fg_color),
+                            .color(palette::ERROR_TEXT.of(ui)),
                     ),
                 );
             }
@@ -910,7 +911,7 @@ pub(crate) fn station_text(
             .text_color(egui::Color32::BLACK);
     }
     if !valid {
-        widget = widget.text_color(ui.visuals().error_fg_color);
+        widget = widget.text_color(palette::ERROR_TEXT.of(ui));
     }
     ui.put(rect, widget).labelled_by(label.id)
 }
@@ -1083,7 +1084,7 @@ fn qrv_group(ui: &mut Ui, body: Rect, who: Who, row: &mut QrvRow, editable: bool
                     .id_salt(field)
                     .interactive(editable);
                 if !valid {
-                    input = input.text_color(ui.visuals().error_fg_color);
+                    input = input.text_color(palette::ERROR_TEXT.of(ui));
                 }
                 changed |= ui.put(rect, input).labelled_by(label.id).changed();
             }

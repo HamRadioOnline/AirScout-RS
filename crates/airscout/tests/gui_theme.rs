@@ -1,15 +1,18 @@
-//! The main window in the light and the dark theme: dark mode keeps every text readable, light
-//! mode keeps the Designer layout.
+//! The main window and every Options page in the light and the dark theme: dark mode keeps
+//! every text readable, light mode keeps the Designer layout.
 
 mod gui_ref;
 
 use airscout::app::{BottomTab, ControlTab, MapTab, PathEntry};
 use airscout::ui::forms::trace::{self, Entry, Kind};
+use airscout::ui::options::OptionsTab;
+use airscout::ui::palette::contrast_ratio;
 use as_aircraft::{PlaneCategory, PlaneInfo};
 use as_geo::maidenhead::{lat_lon_from_loc, PositionInRectangle};
 use as_propagation::{PathParams, PropagationPath};
 use as_settings::{Settings, Theme, WatchlistItem};
 use eframe::egui::{self, Color32};
+use egui_kittest::kittest::Queryable;
 use gui_ref::contrast::{disabled_rects, low_contrast, LowText};
 use gui_ref::fidelity::assert_window;
 use gui_ref::shell::{shell, Shell};
@@ -315,4 +318,137 @@ fn main_window_keeps_its_designer_layout_in_light_mode() {
         }
     }
     assert_window("MapDlg", &merged);
+}
+
+/// The window for the Options tests: the Options reference size.
+const OPTIONS_TEST_SIZE: egui::Vec2 = egui::vec2(1366.0, 768.0);
+
+/// The Options window part of a shell trace: the main window is traced first, so the entries
+/// from the last top-level `$this` on.
+fn options_part(t: &[Entry]) -> Vec<Entry> {
+    let start = t
+        .iter()
+        .rposition(|e| e.path.is_empty() && e.name == "$this")
+        .expect("the Options window is traced");
+    assert!(start > 0, "the main window is traced before Options");
+    t[start..].to_vec()
+}
+
+/// A shell with `theme` and Options open on `tab`, settled; the trace of the last pass.
+fn options_shell(theme: Theme, tab: OptionsTab) -> (Shell, Vec<Entry>) {
+    let mut sh = shell(settings(theme), OPTIONS_TEST_SIZE);
+    sh.open_options(tab);
+    sh.settle();
+    assert_eq!(
+        sh.harness.ctx.global_style().visuals.dark_mode,
+        theme == Theme::Dark
+    );
+    let t = trace::take(&sh.harness.ctx);
+    (sh, t)
+}
+
+#[test]
+fn every_options_page_is_readable_in_dark_mode() {
+    let mut low = Vec::new();
+    for tab in OptionsTab::all() {
+        low.extend(options_low_texts(tab, |_| {}).into_iter().map(|l| (tab, l)));
+    }
+    assert!(low.is_empty(), "{low:#?}");
+}
+
+/// The low-contrast texts of Options open on `tab` in dark mode with `edit` applied to the
+/// settings, outside the maps and disabled widgets.
+fn options_low_texts(tab: OptionsTab, edit: impl FnOnce(&mut Settings)) -> Vec<LowText> {
+    let mut s = settings(Theme::Dark);
+    edit(&mut s);
+    let mut sh = shell(s, OPTIONS_TEST_SIZE);
+    sh.open_options(tab);
+    sh.settle();
+    assert!(sh.harness.ctx.global_style().visuals.dark_mode);
+    let t = trace::take(&sh.harness.ctx);
+    let base = sh.harness.ctx.global_style().visuals.panel_fill;
+    // The main window maps behind the dialog and the map previews of the pages.
+    let mut skip = map_rects(&t);
+    skip.extend(
+        options_part(&t)
+            .iter()
+            .filter(|e| e.kind == Kind::Container && e.name.starts_with("gm_"))
+            .map(|e| e.rect),
+    );
+    skip.extend(disabled_rects(&sh.harness));
+    low_contrast(sh.harness.output(), base, &skip)
+}
+
+/// Texts the pages draw only in some states: invalid station entries and their messages, and
+/// the rigctld rows of an active CAT.
+#[test]
+fn options_page_states_are_readable_in_dark_mode() {
+    let mut low = Vec::new();
+    let invalid = |s: &mut Settings| {
+        s.my_call = "TE1ST!".into();
+        s.dx_call = "TE2ST!".into();
+    };
+    low.extend(options_low_texts(OptionsTab::Stations, invalid));
+    let rigctld = |s: &mut Settings| {
+        s.cat.activate = true;
+        s.cat.engine = as_settings::CatEngine::Rigctld;
+    };
+    low.extend(options_low_texts(OptionsTab::Cat, rigctld));
+    assert!(low.is_empty(), "{low:#?}");
+}
+
+/// The strokes of the filled rects of `shapes` (nested ones included) whose fill is `fill`.
+fn strokes_around(shapes: &[egui::epaint::ClippedShape], fill: Color32) -> Vec<egui::Stroke> {
+    fn walk(shape: &egui::Shape, fill: Color32, out: &mut Vec<egui::Stroke>) {
+        match shape {
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, fill, out)),
+            egui::Shape::Rect(r) if r.fill == fill && r.stroke.width > 0.0 => out.push(r.stroke),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    shapes.iter().for_each(|c| walk(&c.shape, fill, &mut out));
+    out
+}
+
+/// The open Gauge ForeColor list keeps its texts readable, and the border of the black swatch
+/// stands out from the popup (WCAG 1.4.11: 3:1 for a graphical object).
+#[test]
+fn gauge_colour_list_is_readable_in_dark_mode() {
+    let mut sh = shell(settings(Theme::Dark), OPTIONS_TEST_SIZE);
+    sh.open_options(OptionsTab::Map);
+    sh.harness
+        .get_by_role_and_label(egui::accesskit::Role::ComboBox, "Gauge ForeColor:")
+        .click();
+    sh.settle();
+    sh.harness.get_by_label("Color [Black]");
+    let visuals = sh.harness.ctx.global_style().visuals.clone();
+    let t = trace::take(&sh.harness.ctx);
+    let mut skip = map_rects(&t);
+    skip.extend(disabled_rects(&sh.harness));
+    let low = low_contrast(sh.harness.output(), visuals.panel_fill, &skip);
+    assert!(low.is_empty(), "{low:#?}");
+    let strokes = strokes_around(&sh.harness.output().shapes, Color32::BLACK);
+    assert!(!strokes.is_empty(), "the black swatch is drawn");
+    for stroke in strokes {
+        let ratio = contrast_ratio(stroke.color, visuals.window_fill);
+        assert!(ratio >= 3.0, "{stroke:?}: {ratio:.2}");
+    }
+}
+
+#[test]
+fn every_options_page_keeps_its_layout_in_light_mode() {
+    let mut merged: Vec<Entry> = Vec::new();
+    for tab in OptionsTab::all() {
+        let (_, t) = options_shell(Theme::Light, tab);
+        for entry in options_part(&t) {
+            if !merged
+                .iter()
+                .any(|p| p.path == entry.path && p.name == entry.name && p.kind == entry.kind)
+            {
+                merged.push(entry);
+            }
+        }
+    }
+    assert_window("OptionsDlg", &merged);
 }

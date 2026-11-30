@@ -9,6 +9,7 @@ use super::fields::{
 use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::trace::{self, Kind};
 use crate::ui::forms::widgets;
+use crate::ui::palette;
 use crate::web_service::WebState;
 use as_settings::{Settings, TrackUdp};
 use eframe::egui::{self, vec2, Color32, Rect, RichText, Ui};
@@ -25,9 +26,6 @@ const LABEL86: &str = "CAUTION: Running a web service is a potential security ho
 activate this function only inside a private network.\n\nDepending on your user profile you will \
 prompted several times by the Operating System on first run. Please accept all security queries \
 with \"Yes\" or \"Accept\". \nOtherwise the web service will not run properly.";
-
-/// `label86`: `Color.LightSalmon` background, `Color.White` text.
-const LIGHT_SALMON: Color32 = Color32::from_rgb(255, 160, 122);
 
 /// Gap between `label86` and the Rust-only block, and between the block's lines.
 const BLOCK_GAP: f32 = 8.0;
@@ -105,8 +103,10 @@ pub fn show(ui: &mut Ui, s: &mut Settings, web: &WebState) {
 
     let caution = designer_rect(body, [12, 339], [647, 116]);
     trace::record(ui, "label86", Kind::Text, LABEL86, caution);
-    ui.painter().rect_filled(caution, 0.0, LIGHT_SALMON);
-    let text = fitted_wrapped(ui, LABEL86, caution).color(Color32::WHITE);
+    // `Color.LightSalmon` background, `Color.White` text.
+    ui.painter()
+        .rect_filled(caution, 0.0, palette::CAUTION_BG.of(ui));
+    let text = fitted_wrapped(ui, LABEL86, caution).color(palette::CAUTION_TEXT.of(ui));
     widgets::put_left(ui, caution, egui::Label::new(text).wrap());
 
     let block = rust_only_block(ui, s, web, caution);

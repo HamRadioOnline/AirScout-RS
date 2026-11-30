@@ -14,6 +14,7 @@ use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::trace::{self, Kind};
 use crate::ui::forms::widgets;
 use crate::ui::map_track::{known_color, KNOWN_COLORS};
+use crate::ui::palette;
 use as_geo::latlon::GRect;
 use as_maps::preload_tile_count;
 use as_settings::{Secret, Settings, MAP_PRELOADER_MAX_ZOOM};
@@ -973,7 +974,7 @@ fn gauge_color_combo(ui: &mut Ui, value: &mut String, rect: Rect) -> egui::Respo
                             swatch,
                             0.0,
                             Color32::from_rgba_unmultiplied(r, g, b, a),
-                            Stroke::new(1.0, Color32::BLACK),
+                            Stroke::new(1.0, palette::SWATCH_BORDER.of(ui)),
                             StrokeKind::Inside,
                         );
                         let text = format!("Color [{name}]");
