@@ -5,9 +5,10 @@ use super::map_geom::toggle_selection;
 use crate::app::AppState;
 use crate::pipeline::TickResult;
 use crate::style::{plane_color, rgb};
+use crate::ui::palette;
 use as_aircraft::crossing::minutes_to_crossing;
 use as_aircraft::PlaneInfo;
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 use egui_extras::{Column, TableBuilder};
 
 /// One table row; all values are display-ready.
@@ -59,10 +60,6 @@ fn type_text(p: &PlaneInfo) -> String {
     }
 }
 
-fn color32(c: [u8; 3]) -> Color32 {
-    Color32::from_rgb(c[0], c[1], c[2])
-}
-
 pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
     nearest_box(ui, state.tick.nearest.as_ref());
     let rows = plane_rows(&state.tick);
@@ -73,6 +70,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
     }
     let selected = state.selected.clone();
     let mut clicked: Option<String> = None;
+    let dark = ui.visuals().dark_mode;
     TableBuilder::new(ui)
         .striped(true)
         .column(Column::auto().at_least(80.0))
@@ -96,7 +94,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
         .body(|body| {
             body.rows(18.0, rows.len(), |mut row| {
                 let r = &rows[row.index()];
-                let col = color32(r.color);
+                let col = palette::plane_text(plane_color(r.potential)).get(dark);
                 row.col(|ui| {
                     let on = selected.as_deref() == Some(r.hex.as_str());
                     if ui

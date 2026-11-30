@@ -1,0 +1,522 @@
+//! Light and dark values of every fixed UI colour.
+//!
+//! Each semantic colour is a [`Pair`]. The light value is the exact WinForms colour the port
+//! used before themes, so light mode does not change. Neutral dark values come from egui's dark
+//! `Visuals`; signal colours are darker, less saturated variants with light text on them.
+//!
+//! Colours drawn over the map tiles (tracks, planes, markers, the area rectangle, coverage,
+//! the locator grid) are map content and stay out of the palette.
+
+use crate::background::LedState;
+use crate::style::PlaneColor;
+use eframe::egui::{self, Color32};
+
+/// One semantic colour in the light and in the dark theme.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pair {
+    pub light: Color32,
+    pub dark: Color32,
+}
+
+impl Pair {
+    /// The value for the dark (`true`) or the light theme.
+    pub const fn get(&self, dark: bool) -> Color32 {
+        if dark {
+            self.dark
+        } else {
+            self.light
+        }
+    }
+
+    /// The value for the theme `ui` draws in.
+    pub fn of(&self, ui: &egui::Ui) -> Color32 {
+        self.get(ui.visuals().dark_mode)
+    }
+}
+
+const fn pair(light: Color32, dark: Color32) -> Pair {
+    Pair { light, dark }
+}
+
+const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
+    Color32::from_rgb(r, g, b)
+}
+
+const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color32 {
+    Color32::from_rgba_unmultiplied_const(r, g, b, a)
+}
+
+const fn gray(l: u8) -> Color32 {
+    Color32::from_gray(l)
+}
+
+/// A text box (`FloralWhite`); dark: egui's `extreme_bg_color`.
+pub const FIELD_BG: Pair = pair(rgb(255, 250, 240), gray(10));
+/// Text in a text box; dark: egui's `text_color()`.
+pub const FIELD_TEXT: Pair = pair(Color32::BLACK, gray(140));
+/// A precise locator (`PaleGreen`).
+pub const VALID_BG: Pair = pair(rgb(152, 251, 152), rgb(0x24, 0x4a, 0x24));
+pub const VALID_TEXT: Pair = pair(Color32::BLACK, rgb(0xc9, 0xf2, 0xc9));
+/// An invalid entry or an error (`Red`).
+pub const INVALID_BG: Pair = pair(Color32::RED, rgb(0x5a, 0x20, 0x20));
+pub const INVALID_TEXT: Pair = pair(Color32::WHITE, rgb(0xff, 0xd0, 0xd0));
+/// The UTC box with online time (`LightSalmon`).
+pub const UTC_BG: Pair = pair(rgb(255, 160, 122), rgb(0x6e, 0x2f, 0x24));
+pub const UTC_TEXT: Pair = pair(Color32::BLACK, rgb(0xff, 0xd8, 0xcc));
+/// An alarm, and the UTC box with offline time (`Plum`).
+pub const ALARM_BG: Pair = pair(rgb(221, 160, 221), rgb(0x4f, 0x2a, 0x4f));
+pub const ALARM_TEXT: Pair = pair(Color32::BLACK, rgb(0xf5, 0xd5, 0xf5));
+/// The status strip's "Settings not loaded" text.
+pub const SETTINGS_ERROR_TEXT: Pair = pair(Color32::LIGHT_RED, Color32::LIGHT_RED);
+/// TRK, ROT and CAT while running (`DarkGreen`).
+pub const SIGNAL_OK_BG: Pair = pair(rgb(0, 100, 0), rgb(0x1e, 0x4a, 0x1e));
+pub const SIGNAL_OK_TEXT: Pair = pair(Color32::WHITE, rgb(0xd0, 0xf0, 0xd0));
+/// CAT offline (`DarkOrange`).
+pub const SIGNAL_WARN_BG: Pair = pair(rgb(255, 140, 0), rgb(0x6b, 0x3f, 0x00));
+pub const SIGNAL_WARN_TEXT: Pair = pair(Color32::WHITE, rgb(0xff, 0xe0, 0xb8));
+/// TRK, ROT and CAT errors: yellow on [`INVALID_BG`].
+pub const SIGNAL_ERROR_TEXT: Pair = pair(rgb(255, 255, 0), rgb(0xff, 0xf0, 0xa0));
+/// TRK, ROT and CAT when off (`Control`); dark: egui's `panel_fill`.
+pub const STATUS_IDLE_BG: Pair = pair(rgb(240, 240, 240), gray(27));
+pub const STATUS_IDLE_TEXT: Pair = pair(rgb(169, 169, 169), gray(140));
+/// TRK and ROT when stopped (`DarkGray`).
+pub const STATUS_STOPPED_BG: Pair = pair(rgb(169, 169, 169), gray(70));
+pub const STATUS_STOPPED_TEXT: Pair = pair(rgb(240, 240, 240), gray(230));
+/// The database LEDs ([`led`]).
+pub const LED_ERROR: Pair = pair(rgb(255, 0, 0), rgb(200, 60, 60));
+pub const LED_OK: Pair = pair(rgb(0, 128, 0), rgb(60, 150, 60));
+pub const LED_COMPLETE: Pair = pair(rgb(0, 0, 255), rgb(80, 110, 220));
+pub const LED_UPDATING: Pair = pair(rgb(255, 215, 0), rgb(210, 180, 50));
+pub const LED_EMPTY: Pair = pair(Color32::BLACK, gray(90));
+pub const LED_UNKNOWN: Pair = pair(rgb(221, 160, 221), rgb(170, 120, 170));
+/// The Analysis ON button when usable (`YellowGreen`).
+pub const ON_BG: Pair = pair(rgb(154, 205, 50), rgb(0x2e, 0x4a, 0x12));
+/// The Analysis OFF button when usable (`LightCoral`).
+pub const OFF_BG: Pair = pair(rgb(240, 128, 128), rgb(0x5a, 0x26, 0x26));
+/// The Analysis ON or OFF button when not usable (`Gray`).
+pub const ONOFF_DISABLED_BG: Pair = pair(rgb(128, 128, 128), gray(45));
+/// The report ticks under the Analysis time slider.
+pub const MARKER_TICK: Pair = pair(Color32::DARK_BLUE, Color32::LIGHT_BLUE);
+/// Path profile chart: terrain, minimum heights, line of sight and planes.
+pub const CHART_TERRAIN: Pair = pair(rgb(139, 90, 43), rgb(166, 116, 66));
+pub const CHART_MIN_H: Pair = pair(rgb(255, 0, 255), rgb(255, 0, 255));
+pub const CHART_MIN_H1: Pair = pair(Color32::RED, rgb(255, 90, 90));
+pub const CHART_MIN_H2: Pair = pair(rgb(255, 215, 0), rgb(255, 215, 0));
+pub const CHART_MAX_H: Pair = pair(rgb(0, 0, 139), rgb(120, 150, 255));
+pub const CHART_LOS: Pair = pair(Color32::BLACK, gray(220));
+pub const CHART_PLANE_LO: Pair = pair(rgb(128, 128, 128), gray(160));
+pub const CHART_PLANE_HI: Pair = pair(rgb(255, 0, 255), rgb(255, 0, 255));
+/// Spectrum chart: the level line and the recording bands.
+pub const CHART_LEVEL: Pair = pair(rgb(218, 165, 32), rgb(218, 165, 32));
+pub const CHART_RECORDING: Pair = pair(rgb(255, 0, 255), rgb(255, 0, 255));
+/// Plot tick labels. egui_plot fades minor labels from this colour, so the dark value is
+/// brighter than egui's dark text colour; the light value is egui's light text colour.
+pub const CHART_TICK: Pair = pair(gray(80), gray(215));
+/// Watch list rows by the best plane potential ([`crate::ui::multi::watch_row_color`]).
+pub const WATCH_ORANGE: Pair = pair(rgb(255, 165, 0), rgb(0x6b, 0x4a, 0x10));
+pub const WATCH_RED: Pair = pair(rgb(255, 0, 0), rgb(0x5a, 0x20, 0x20));
+pub const WATCH_MAGENTA: Pair = pair(rgb(255, 0, 255), rgb(0x5a, 0x20, 0x5a));
+/// Text on a coloured watch list row.
+pub const WATCH_TEXT: Pair = pair(Color32::BLACK, gray(235));
+/// Text of a watch list row out of range.
+pub const WATCH_OUT_TEXT: Pair = pair(Color32::GRAY, gray(135));
+/// Planes table text by potential ([`plane_text`]); the light values are [`crate::style::rgb`].
+pub const PLANE_MAGENTA_TEXT: Pair = pair(rgb(255, 0, 255), rgb(255, 110, 255));
+pub const PLANE_RED_TEXT: Pair = pair(rgb(255, 0, 0), rgb(255, 100, 100));
+pub const PLANE_ORANGE_TEXT: Pair = pair(rgb(255, 140, 0), rgb(255, 160, 50));
+pub const PLANE_GRAY_TEXT: Pair = pair(rgb(128, 128, 128), gray(150));
+/// Tooltips over the maps (`Info` colour).
+pub const TOOLTIP_BG: Pair = pair(rgba(255, 255, 225, 240), rgba(44, 44, 34, 240));
+pub const TOOLTIP_TEXT: Pair = pair(Color32::BLACK, gray(225));
+pub const TOOLTIP_BORDER: Pair = pair(Color32::BLACK, gray(110));
+/// The tooltip of a plane without a crossing potential.
+pub const TOOLTIP_PLANE_BG: Pair = pair(rgba(255, 255, 255, 180), rgba(32, 32, 32, 230));
+/// The tooltip of a plane with potential 100.
+pub const TOOLTIP_ALARM_BG: Pair = pair(rgba(221, 160, 221, 150), rgba(79, 42, 79, 230));
+/// A permanent call label on the map; text and border as [`TOOLTIP_TEXT`], [`TOOLTIP_BORDER`].
+pub const LABEL_BG: Pair = pair(rgba(255, 255, 225, 230), rgba(44, 44, 34, 230));
+/// The map provider credit.
+pub const CREDIT_BG: Pair = pair(rgba(255, 255, 255, 190), rgba(20, 20, 20, 200));
+pub const CREDIT_TEXT: Pair = pair(Color32::BLACK, gray(210));
+
+/// Every pair by name, one per line so later windows can add theirs.
+pub const ALL: &[(&str, Pair)] = &[
+    ("FIELD_BG", FIELD_BG),
+    ("FIELD_TEXT", FIELD_TEXT),
+    ("VALID_BG", VALID_BG),
+    ("VALID_TEXT", VALID_TEXT),
+    ("INVALID_BG", INVALID_BG),
+    ("INVALID_TEXT", INVALID_TEXT),
+    ("UTC_BG", UTC_BG),
+    ("UTC_TEXT", UTC_TEXT),
+    ("ALARM_BG", ALARM_BG),
+    ("ALARM_TEXT", ALARM_TEXT),
+    ("SETTINGS_ERROR_TEXT", SETTINGS_ERROR_TEXT),
+    ("SIGNAL_OK_BG", SIGNAL_OK_BG),
+    ("SIGNAL_OK_TEXT", SIGNAL_OK_TEXT),
+    ("SIGNAL_WARN_BG", SIGNAL_WARN_BG),
+    ("SIGNAL_WARN_TEXT", SIGNAL_WARN_TEXT),
+    ("SIGNAL_ERROR_TEXT", SIGNAL_ERROR_TEXT),
+    ("STATUS_IDLE_BG", STATUS_IDLE_BG),
+    ("STATUS_IDLE_TEXT", STATUS_IDLE_TEXT),
+    ("STATUS_STOPPED_BG", STATUS_STOPPED_BG),
+    ("STATUS_STOPPED_TEXT", STATUS_STOPPED_TEXT),
+    ("LED_ERROR", LED_ERROR),
+    ("LED_OK", LED_OK),
+    ("LED_COMPLETE", LED_COMPLETE),
+    ("LED_UPDATING", LED_UPDATING),
+    ("LED_EMPTY", LED_EMPTY),
+    ("LED_UNKNOWN", LED_UNKNOWN),
+    ("ON_BG", ON_BG),
+    ("OFF_BG", OFF_BG),
+    ("ONOFF_DISABLED_BG", ONOFF_DISABLED_BG),
+    ("MARKER_TICK", MARKER_TICK),
+    ("CHART_TERRAIN", CHART_TERRAIN),
+    ("CHART_MIN_H", CHART_MIN_H),
+    ("CHART_MIN_H1", CHART_MIN_H1),
+    ("CHART_MIN_H2", CHART_MIN_H2),
+    ("CHART_MAX_H", CHART_MAX_H),
+    ("CHART_LOS", CHART_LOS),
+    ("CHART_PLANE_LO", CHART_PLANE_LO),
+    ("CHART_PLANE_HI", CHART_PLANE_HI),
+    ("CHART_LEVEL", CHART_LEVEL),
+    ("CHART_RECORDING", CHART_RECORDING),
+    ("CHART_TICK", CHART_TICK),
+    ("WATCH_ORANGE", WATCH_ORANGE),
+    ("WATCH_RED", WATCH_RED),
+    ("WATCH_MAGENTA", WATCH_MAGENTA),
+    ("WATCH_TEXT", WATCH_TEXT),
+    ("WATCH_OUT_TEXT", WATCH_OUT_TEXT),
+    ("PLANE_MAGENTA_TEXT", PLANE_MAGENTA_TEXT),
+    ("PLANE_RED_TEXT", PLANE_RED_TEXT),
+    ("PLANE_ORANGE_TEXT", PLANE_ORANGE_TEXT),
+    ("PLANE_GRAY_TEXT", PLANE_GRAY_TEXT),
+    ("TOOLTIP_BG", TOOLTIP_BG),
+    ("TOOLTIP_TEXT", TOOLTIP_TEXT),
+    ("TOOLTIP_BORDER", TOOLTIP_BORDER),
+    ("TOOLTIP_PLANE_BG", TOOLTIP_PLANE_BG),
+    ("TOOLTIP_ALARM_BG", TOOLTIP_ALARM_BG),
+    ("LABEL_BG", LABEL_BG),
+    ("CREDIT_BG", CREDIT_BG),
+    ("CREDIT_TEXT", CREDIT_TEXT),
+];
+
+/// Every text pair with the background pair it is drawn on, one per line. Translucent
+/// backgrounds are judged as drawn over black (their premultiplied value).
+pub const TEXT_ON: &[(&str, Pair, Pair)] = &[
+    ("field", FIELD_TEXT, FIELD_BG),
+    ("valid", VALID_TEXT, VALID_BG),
+    ("invalid", INVALID_TEXT, INVALID_BG),
+    ("utc", UTC_TEXT, UTC_BG),
+    ("alarm", ALARM_TEXT, ALARM_BG),
+    ("signal ok", SIGNAL_OK_TEXT, SIGNAL_OK_BG),
+    ("signal warn", SIGNAL_WARN_TEXT, SIGNAL_WARN_BG),
+    ("signal error", SIGNAL_ERROR_TEXT, INVALID_BG),
+    ("status idle", STATUS_IDLE_TEXT, STATUS_IDLE_BG),
+    ("status stopped", STATUS_STOPPED_TEXT, STATUS_STOPPED_BG),
+    ("watch orange", WATCH_TEXT, WATCH_ORANGE),
+    ("watch red", WATCH_TEXT, WATCH_RED),
+    ("watch magenta", WATCH_TEXT, WATCH_MAGENTA),
+    ("tooltip", TOOLTIP_TEXT, TOOLTIP_BG),
+    ("plane tooltip", TOOLTIP_TEXT, TOOLTIP_PLANE_BG),
+    ("alarm tooltip", TOOLTIP_TEXT, TOOLTIP_ALARM_BG),
+    ("label", TOOLTIP_TEXT, LABEL_BG),
+    ("credit", CREDIT_TEXT, CREDIT_BG),
+];
+
+/// The colour of a database LED.
+pub const fn led(s: LedState) -> Pair {
+    match s {
+        LedState::Error => LED_ERROR,
+        LedState::UpToDate => LED_OK,
+        LedState::Complete => LED_COMPLETE,
+        LedState::Updating => LED_UPDATING,
+        LedState::Empty => LED_EMPTY,
+        LedState::Unknown => LED_UNKNOWN,
+    }
+}
+
+/// The Planes table text of a plane colour class.
+pub const fn plane_text(c: PlaneColor) -> Pair {
+    match c {
+        PlaneColor::Magenta => PLANE_MAGENTA_TEXT,
+        PlaneColor::Red => PLANE_RED_TEXT,
+        PlaneColor::DarkOrange => PLANE_ORANGE_TEXT,
+        PlaneColor::Gray => PLANE_GRAY_TEXT,
+    }
+}
+
+/// The (text, background) pairs of a TRK, ROT or CAT field from its WinForms colours
+/// ([`crate::tracking::status_colors`], [`crate::tracking::rot_colors`],
+/// [`crate::cat_service::cat_colors`]). Unknown colours keep their value in both themes.
+pub fn status_field(fg: [u8; 3], bg: [u8; 3]) -> (Pair, Pair) {
+    let known = [
+        (SIGNAL_OK_TEXT, SIGNAL_OK_BG),
+        (SIGNAL_WARN_TEXT, SIGNAL_WARN_BG),
+        (SIGNAL_ERROR_TEXT, INVALID_BG),
+        (STATUS_IDLE_TEXT, STATUS_IDLE_BG),
+        (STATUS_STOPPED_TEXT, STATUS_STOPPED_BG),
+    ];
+    let (fg, bg) = (rgb(fg[0], fg[1], fg[2]), rgb(bg[0], bg[1], bg[2]));
+    known
+        .into_iter()
+        .find(|(t, b)| t.light == fg && b.light == bg)
+        .unwrap_or((pair(fg, fg), pair(bg, bg)))
+}
+
+/// The tooltip of a plane with potential 75 or 50, tinted with its plane colour `c`. Light:
+/// `c` at alpha 150, as the C# draws it. Dark: `c` darkened to a third, nearly opaque.
+pub fn tooltip_tint(c: Color32, dark: bool) -> Color32 {
+    if dark {
+        let third = |v: u8| v / 3;
+        Color32::from_rgba_unmultiplied(third(c.r()), third(c.g()), third(c.b()), 230)
+    } else {
+        Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 150)
+    }
+}
+
+/// The WCAG 2 relative luminance of an sRGB colour.
+fn luminance(c: Color32) -> f32 {
+    let lin = |v: u8| {
+        let s = f32::from(v) / 255.0;
+        if s <= 0.04045 {
+            s / 12.92
+        } else {
+            ((s + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * lin(c.r()) + 0.7152 * lin(c.g()) + 0.0722 * lin(c.b())
+}
+
+/// The WCAG 2 contrast ratio of two colours, from 1 to 21. The colours are taken as opaque
+/// (a translucent `Color32` counts as drawn over black).
+pub fn contrast_ratio(a: Color32, b: Color32) -> f32 {
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui::Color32;
+
+    #[test]
+    fn contrast_ratio_matches_wcag() {
+        assert!((contrast_ratio(Color32::BLACK, Color32::WHITE) - 21.0).abs() < 0.01);
+        assert!((contrast_ratio(Color32::WHITE, Color32::WHITE) - 1.0).abs() < 0.01);
+        assert!((contrast_ratio(Color32::WHITE, Color32::BLACK) - 21.0).abs() < 0.01);
+    }
+
+    /// The colour each pair replaced, as written at the replaced line.
+    const REPLACED: &[(&str, Color32)] = &[
+        ("FIELD_BG", Color32::from_rgb(255, 250, 240)),
+        ("FIELD_TEXT", Color32::BLACK),
+        ("VALID_BG", Color32::from_rgb(152, 251, 152)),
+        ("VALID_TEXT", Color32::BLACK),
+        ("INVALID_BG", Color32::RED),
+        ("INVALID_TEXT", Color32::WHITE),
+        ("UTC_BG", Color32::from_rgb(255, 160, 122)),
+        ("UTC_TEXT", Color32::BLACK),
+        ("ALARM_BG", Color32::from_rgb(221, 160, 221)),
+        ("ALARM_TEXT", Color32::BLACK),
+        ("SETTINGS_ERROR_TEXT", Color32::LIGHT_RED),
+        ("SIGNAL_OK_BG", Color32::from_rgb(0, 100, 0)),
+        ("SIGNAL_OK_TEXT", Color32::from_rgb(255, 255, 255)),
+        ("SIGNAL_WARN_BG", Color32::from_rgb(255, 140, 0)),
+        ("SIGNAL_WARN_TEXT", Color32::from_rgb(255, 255, 255)),
+        ("SIGNAL_ERROR_TEXT", Color32::from_rgb(255, 255, 0)),
+        ("STATUS_IDLE_BG", Color32::from_rgb(240, 240, 240)),
+        ("STATUS_IDLE_TEXT", Color32::from_rgb(169, 169, 169)),
+        ("STATUS_STOPPED_BG", Color32::from_rgb(169, 169, 169)),
+        ("STATUS_STOPPED_TEXT", Color32::from_rgb(240, 240, 240)),
+        ("LED_ERROR", Color32::from_rgb(255, 0, 0)),
+        ("LED_OK", Color32::from_rgb(0, 128, 0)),
+        ("LED_COMPLETE", Color32::from_rgb(0, 0, 255)),
+        ("LED_UPDATING", Color32::from_rgb(255, 215, 0)),
+        ("LED_EMPTY", Color32::BLACK),
+        ("LED_UNKNOWN", Color32::from_rgb(221, 160, 221)),
+        ("ON_BG", Color32::from_rgb(154, 205, 50)),
+        ("OFF_BG", Color32::from_rgb(240, 128, 128)),
+        ("ONOFF_DISABLED_BG", Color32::from_rgb(128, 128, 128)),
+        ("MARKER_TICK", Color32::DARK_BLUE),
+        ("CHART_TERRAIN", Color32::from_rgb(139, 90, 43)),
+        ("CHART_MIN_H", Color32::from_rgb(255, 0, 255)),
+        ("CHART_MIN_H1", Color32::RED),
+        ("CHART_MIN_H2", Color32::from_rgb(255, 215, 0)),
+        ("CHART_MAX_H", Color32::from_rgb(0, 0, 139)),
+        ("CHART_LOS", Color32::BLACK),
+        ("CHART_PLANE_LO", Color32::from_rgb(128, 128, 128)),
+        ("CHART_PLANE_HI", Color32::from_rgb(255, 0, 255)),
+        ("CHART_LEVEL", Color32::from_rgb(218, 165, 32)),
+        ("CHART_RECORDING", Color32::from_rgb(255, 0, 255)),
+        ("CHART_TICK", Color32::from_gray(80)),
+        ("WATCH_ORANGE", Color32::from_rgb(255, 165, 0)),
+        ("WATCH_RED", Color32::from_rgb(255, 0, 0)),
+        ("WATCH_MAGENTA", Color32::from_rgb(255, 0, 255)),
+        ("WATCH_TEXT", Color32::BLACK),
+        ("WATCH_OUT_TEXT", Color32::GRAY),
+        ("PLANE_MAGENTA_TEXT", Color32::from_rgb(255, 0, 255)),
+        ("PLANE_RED_TEXT", Color32::from_rgb(255, 0, 0)),
+        ("PLANE_ORANGE_TEXT", Color32::from_rgb(255, 140, 0)),
+        ("PLANE_GRAY_TEXT", Color32::from_rgb(128, 128, 128)),
+        (
+            "TOOLTIP_BG",
+            Color32::from_rgba_unmultiplied_const(255, 255, 225, 240),
+        ),
+        ("TOOLTIP_TEXT", Color32::BLACK),
+        ("TOOLTIP_BORDER", Color32::BLACK),
+        (
+            "TOOLTIP_PLANE_BG",
+            Color32::from_rgba_unmultiplied_const(255, 255, 255, 180),
+        ),
+        (
+            "TOOLTIP_ALARM_BG",
+            Color32::from_rgba_unmultiplied_const(221, 160, 221, 150),
+        ),
+        (
+            "LABEL_BG",
+            Color32::from_rgba_unmultiplied_const(255, 255, 225, 230),
+        ),
+        (
+            "CREDIT_BG",
+            Color32::from_rgba_unmultiplied_const(255, 255, 255, 190),
+        ),
+        ("CREDIT_TEXT", Color32::BLACK),
+    ];
+
+    #[test]
+    fn light_values_are_the_replaced_colours() {
+        for (name, pair) in ALL {
+            let replaced = REPLACED
+                .iter()
+                .find(|(n, _)| n == name)
+                .unwrap_or_else(|| panic!("{name} has no replaced colour in the table"));
+            assert_eq!(pair.light, replaced.1, "{name}");
+        }
+        for (name, _) in REPLACED {
+            assert!(ALL.iter().any(|(n, _)| n == name), "{name} is not in ALL");
+        }
+        assert_eq!(ALL.len(), REPLACED.len(), "a name is in ALL twice");
+    }
+
+    #[test]
+    fn dark_text_pairs_reach_4_5() {
+        for (n, fg, bg) in TEXT_ON {
+            let ratio = contrast_ratio(fg.dark, bg.dark);
+            assert!(ratio >= 4.5, "{n}: {ratio:.2}");
+        }
+    }
+
+    /// Every text pair of `TEXT_ON` is a named pair of `ALL`.
+    #[test]
+    fn text_pairs_are_named_pairs() {
+        for (n, fg, bg) in TEXT_ON {
+            assert!(ALL.iter().any(|(_, p)| p == fg), "{n}: text");
+            assert!(ALL.iter().any(|(_, p)| p == bg), "{n}: background");
+        }
+    }
+
+    #[test]
+    fn dark_neutrals_follow_egui() {
+        let v = eframe::egui::Visuals::dark();
+        assert_eq!(FIELD_BG.dark, v.extreme_bg_color);
+        assert_eq!(FIELD_TEXT.dark, v.text_color());
+        assert_eq!(STATUS_IDLE_BG.dark, v.panel_fill);
+        assert_eq!(
+            CHART_TICK.light,
+            eframe::egui::Visuals::light().text_color()
+        );
+    }
+
+    #[test]
+    fn get_picks_the_theme_value() {
+        assert_eq!(FIELD_BG.get(false), FIELD_BG.light);
+        assert_eq!(FIELD_BG.get(true), FIELD_BG.dark);
+    }
+
+    #[test]
+    fn led_and_plane_pairs_keep_the_shared_colours() {
+        use crate::background::{led_color, LedState};
+        use crate::style::{rgb, PlaneColor};
+        for s in [
+            LedState::Error,
+            LedState::UpToDate,
+            LedState::Complete,
+            LedState::Updating,
+            LedState::Empty,
+            LedState::Unknown,
+        ] {
+            assert_eq!(led(s).light, led_color(s), "{s:?}");
+        }
+        for c in [
+            PlaneColor::Magenta,
+            PlaneColor::Red,
+            PlaneColor::DarkOrange,
+            PlaneColor::Gray,
+        ] {
+            let [r, g, b] = rgb(c);
+            assert_eq!(plane_text(c).light, Color32::from_rgb(r, g, b), "{c:?}");
+        }
+    }
+
+    /// Every TRK, ROT and CAT colour pair maps to palette pairs with the same light values.
+    #[test]
+    fn status_field_pairs_keep_the_shared_colours() {
+        use crate::cat_service::cat_colors;
+        use crate::tracking::{rot_colors, status_colors, RotStatus, TrackStatus};
+        use as_cat::RigStatus;
+        let mut all: Vec<([u8; 3], [u8; 3])> = [
+            TrackStatus::None,
+            TrackStatus::Stopped,
+            TrackStatus::Single,
+            TrackStatus::Tracking,
+            TrackStatus::Error,
+        ]
+        .into_iter()
+        .map(status_colors)
+        .collect();
+        all.extend(
+            [
+                RotStatus::None,
+                RotStatus::Stopped,
+                RotStatus::Tracking,
+                RotStatus::Error,
+            ]
+            .map(rot_colors),
+        );
+        all.extend(
+            [
+                RigStatus::Online,
+                RigStatus::Error,
+                RigStatus::NoCat,
+                RigStatus::NoPort,
+                RigStatus::NoRig,
+                RigStatus::NotSuitable,
+                RigStatus::Offline,
+                RigStatus::None,
+            ]
+            .map(cat_colors),
+        );
+        let rgb = |c: [u8; 3]| Color32::from_rgb(c[0], c[1], c[2]);
+        for (fg, bg) in all {
+            let (text, back) = status_field(fg, bg);
+            assert_eq!(text.light, rgb(fg), "{fg:?} on {bg:?}");
+            assert_eq!(back.light, rgb(bg), "{fg:?} on {bg:?}");
+            assert!(
+                TEXT_ON.iter().any(|(_, t, b)| *t == text && *b == back),
+                "{fg:?} on {bg:?} is not in TEXT_ON"
+            );
+        }
+    }
+
+    #[test]
+    fn tooltip_tint_keeps_the_light_alpha() {
+        let c = Color32::from_rgb(255, 140, 0);
+        assert_eq!(
+            tooltip_tint(c, false),
+            Color32::from_rgba_unmultiplied(255, 140, 0, 150)
+        );
+        let dark = tooltip_tint(c, true);
+        assert!(contrast_ratio(TOOLTIP_TEXT.dark, dark) >= 4.5);
+    }
+}

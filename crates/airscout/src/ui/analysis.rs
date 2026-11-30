@@ -11,6 +11,7 @@ use crate::ui::dialogs::traffic::{self, TrafficDlg};
 use crate::ui::forms::geometry::{anchored, designer_rect, dock_layout, Anchor, Dock};
 use crate::ui::forms::trace::{self, Kind};
 use crate::ui::forms::widgets::{button, button_fill, group_box, label, put_left, scoped};
+use crate::ui::palette;
 use as_aircraft::enums::LifeMode;
 use chrono::{DateTime, NaiveDateTime, Utc};
 use eframe::egui::{self, pos2, vec2, Color32, Rect, Slider};
@@ -20,11 +21,6 @@ use std::path::{Path, PathBuf};
 const DATE_FORMAT: &str = "%Y-%m-%d %H:%M:%S";
 /// Extra height below the Designer 137 for the Rust file list inside `gb_Analysis_Database`.
 const FILE_AREA: f32 = 160.0;
-
-/// The `BackColor` of the ON/OFF buttons in `MapDlg.cs` (active and disabled).
-const ON_ACTIVE: Color32 = Color32::from_rgb(154, 205, 50); // YellowGreen
-const OFF_ACTIVE: Color32 = Color32::from_rgb(240, 128, 128); // LightCoral
-const ONOFF_DISABLED: Color32 = Color32::from_rgb(128, 128, 128); // Gray
 
 /// Which controls are usable; pure function of the state, see [`analysis_enabled`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -212,7 +208,11 @@ fn mode_group(ui: &mut egui::Ui, state: &mut AppState, b: AnalysisButtons, rect:
                 "btn_Analysis_ON",
                 "ON",
                 designer_rect(rect, [8, 20], [64, 52]),
-                if b.on { ON_ACTIVE } else { ONOFF_DISABLED },
+                if b.on {
+                    palette::ON_BG
+                } else {
+                    palette::ONOFF_DISABLED_BG
+                },
             )
         });
         if on.inner.clicked() && !history {
@@ -226,7 +226,11 @@ fn mode_group(ui: &mut egui::Ui, state: &mut AppState, b: AnalysisButtons, rect:
                 "btn_Analysis_OFF",
                 "OFF",
                 designer_rect(rect, [8, 76], [64, 52]),
-                if b.off { OFF_ACTIVE } else { ONOFF_DISABLED },
+                if b.off {
+                    palette::OFF_BG
+                } else {
+                    palette::ONOFF_DISABLED_BG
+                },
             )
         });
         if off.inner.clicked() && history {
@@ -796,11 +800,7 @@ fn marker_strip(ui: &mut egui::Ui, state: &mut AppState, rect: Rect) {
         u.bins = player::marker_bins(&h.markers, h.min, h.max, px);
         u.bins_key = key;
     }
-    let color = if ui.visuals().dark_mode {
-        Color32::LIGHT_BLUE
-    } else {
-        Color32::DARK_BLUE
-    };
+    let color = palette::MARKER_TICK.of(ui);
     for (i, _) in u.bins.iter().enumerate().filter(|(_, on)| **on) {
         let x = rect.left() + i as f32 + 0.5;
         ui.painter().line_segment(

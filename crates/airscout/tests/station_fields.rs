@@ -8,9 +8,16 @@ use as_geo::maidenhead::{gpoint_from_loc, PositionInRectangle};
 use as_settings::{Settings, WatchlistItem};
 use as_stations::{GeoSource, Location};
 use chrono::{DateTime, Duration};
-use eframe::egui::{accesskit::Role, Color32, Key, Shape};
+use eframe::egui::{self, accesskit::Role, Color32, Key, Shape};
 use egui_kittest::{kittest::Queryable, Harness};
 use std::sync::Arc;
+
+/// The control panel in the light theme, whose field colours these tests assert.
+fn light_harness(st: AppState) -> Harness<'static, AppState> {
+    Harness::builder()
+        .with_theme(egui::Theme::Light)
+        .build_ui_state(control::show, st)
+}
 
 struct Stations;
 
@@ -253,7 +260,7 @@ fn locator_harness() -> Harness<'static, AppState> {
         p.lat += 0.001;
         select(&mut st, p);
     }
-    Harness::new_ui_state(control::show, st)
+    light_harness(st)
 }
 
 fn edit_locator(h: &mut Harness<'_, AppState>, label: &str, text: &str) {
@@ -411,7 +418,7 @@ fn station_dropdowns_apply_selected_rows() {
         loc: "JO61AA".into(),
         ..Default::default()
     }];
-    let mut h = Harness::new_ui_state(control::show, st);
+    let mut h = light_harness(st);
     h.run();
 
     for (button, item) in [

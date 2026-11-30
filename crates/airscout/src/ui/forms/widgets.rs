@@ -384,15 +384,16 @@ pub fn grown_checkbox(
     })
 }
 
-/// A push button with a fixed background fill (the WinForms `BackColor`).
+/// A push button with a fixed background fill (the WinForms `BackColor`) in the theme of `ui`.
 pub fn button_fill(
     ui: &mut egui::Ui,
     name: &str,
     text: &str,
     rect: Rect,
-    fill: Color32,
+    fill: crate::ui::palette::Pair,
 ) -> egui::Response {
     let display = strip_mnemonic(text);
+    let fill = fill.of(ui);
     trace::record(ui, name, Kind::Text, &display, rect);
     trace::painted(ui, name, None, |ui| {
         ui.put(rect, egui::Button::new(display.clone()).fill(fill))

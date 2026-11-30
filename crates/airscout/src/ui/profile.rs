@@ -4,14 +4,11 @@
 use crate::app::AppState;
 use crate::charts::{profile, ProfileSeries};
 use crate::pipeline::ChartPlane;
+use crate::ui::palette;
 use eframe::egui::{self, Color32};
-use egui_plot::{Line, LineStyle, MarkerShape, Plot, PlotPoint, PlotPoints, Points, Polygon, Text};
-
-const BROWN: Color32 = Color32::from_rgb(139, 90, 43);
-const GOLD: Color32 = Color32::from_rgb(255, 215, 0);
-const DARK_BLUE: Color32 = Color32::from_rgb(0, 0, 139);
-const MAGENTA: Color32 = Color32::from_rgb(255, 0, 255);
-const GRAY: Color32 = Color32::from_rgb(128, 128, 128);
+use egui_plot::{
+    AxisHints, Line, LineStyle, MarkerShape, Plot, PlotPoint, PlotPoints, Points, Polygon, Text,
+};
 
 /// Closed polygon between an upper and a lower edge.
 fn band(upper: &[[f64; 2]], lower: &[[f64; 2]]) -> Vec<[f64; 2]> {
@@ -53,34 +50,52 @@ pub fn show(ui: &mut egui::Ui, state: &AppState) {
     let top = s
         .elevation_y_max
         .max(state.settings.planes_max_alt_m as f64);
+    let dark = ui.visuals().dark_mode;
+    let terrain = palette::CHART_TERRAIN.get(dark);
+    let min_h = palette::CHART_MIN_H.get(dark);
     Plot::new("path_profile")
         .allow_scroll(false)
-        .x_axis_label("km")
-        .y_axis_label("m")
+        .custom_x_axes(vec![AxisHints::new_x()
+            .label("km")
+            .tick_label_color(palette::CHART_TICK.get(dark))])
+        .custom_y_axes(vec![AxisHints::new_y()
+            .label("m")
+            .tick_label_color(palette::CHART_TICK.get(dark))])
         .include_y(0.0)
         .include_y(top)
         .show(ui, |pu| {
             pu.polygon(
                 Polygon::new("Elevation", band(&s.elevation, &ground))
-                    .fill_color(BROWN.gamma_multiply(0.6))
-                    .stroke((1.0, BROWN)),
+                    .fill_color(terrain.gamma_multiply(0.6))
+                    .stroke((1.0, terrain)),
             );
             pu.polygon(
                 Polygon::new("Min H", band(&max_h_upper, &min_h_lower))
-                    .fill_color(MAGENTA.gamma_multiply(0.25))
-                    .stroke((0.0, MAGENTA)),
+                    .fill_color(min_h.gamma_multiply(0.25))
+                    .stroke((0.0, min_h)),
             );
-            pu.line(Line::new("Min H1", PlotPoints::from(s.min_h1.clone())).color(Color32::RED));
-            pu.line(Line::new("Min H2", PlotPoints::from(s.min_h2.clone())).color(GOLD));
+            pu.line(
+                Line::new("Min H1", PlotPoints::from(s.min_h1.clone()))
+                    .color(palette::CHART_MIN_H1.get(dark)),
+            );
+            pu.line(
+                Line::new("Min H2", PlotPoints::from(s.min_h2.clone()))
+                    .color(palette::CHART_MIN_H2.get(dark)),
+            );
             pu.line(
                 Line::new("Max H", PlotPoints::from(s.max_h.clone()))
-                    .color(DARK_BLUE)
+                    .color(palette::CHART_MAX_H.get(dark))
                     .style(LineStyle::dotted_dense()),
             );
-            pu.line(Line::new("LOS", PlotPoints::from(s.los.clone())).color(Color32::BLACK));
-            for p in plane_points(&state.tick.chart_lo, GRAY)
+            pu.line(
+                Line::new("LOS", PlotPoints::from(s.los.clone()))
+                    .color(palette::CHART_LOS.get(dark)),
+            );
+            let lo = palette::CHART_PLANE_LO.get(dark);
+            let hi = palette::CHART_PLANE_HI.get(dark);
+            for p in plane_points(&state.tick.chart_lo, lo)
                 .into_iter()
-                .chain(plane_points(&state.tick.chart_hi, MAGENTA))
+                .chain(plane_points(&state.tick.chart_hi, hi))
             {
                 pu.points(p);
             }

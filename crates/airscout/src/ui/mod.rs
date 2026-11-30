@@ -10,6 +10,7 @@ pub mod map_track;
 pub mod multi;
 mod news;
 pub mod options;
+pub mod palette;
 pub mod planes;
 pub mod profile;
 pub mod spectrum;

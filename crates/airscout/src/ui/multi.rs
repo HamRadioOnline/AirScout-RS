@@ -3,22 +3,16 @@
 use crate::app::AppState;
 use crate::ui::forms::trace;
 use crate::ui::forms::widgets::{button, label, scoped};
+use crate::ui::palette::{self, Pair};
 use eframe::egui::{self, pos2, vec2, Color32, Rect, RichText, Sense};
 
-/// `Color.Orange`.
-pub const ORANGE: Color32 = Color32::from_rgb(255, 165, 0);
-/// `Color.Red`.
-pub const RED: Color32 = Color32::from_rgb(255, 0, 0);
-/// `Color.Magenta`.
-pub const MAGENTA: Color32 = Color32::from_rgb(255, 0, 255);
-
 /// Row background of the best plane potential (`DrawItem`): above 75 magenta, above 50 red,
-/// above 0 orange.
-pub fn watch_row_color(potential: i32) -> Option<Color32> {
+/// above 0 orange (`Color.Magenta`, `Color.Red`, `Color.Orange` in light mode).
+pub fn watch_row_color(potential: i32) -> Option<Pair> {
     match potential {
-        76.. => Some(MAGENTA),
-        51.. => Some(RED),
-        1.. => Some(ORANGE),
+        76.. => Some(palette::WATCH_MAGENTA),
+        51.. => Some(palette::WATCH_RED),
+        1.. => Some(palette::WATCH_ORANGE),
         _ => None,
     }
 }
@@ -108,7 +102,8 @@ fn watch_rows(ui: &mut egui::Ui, state: &mut AppState) {
             let fill = state
                 .watch_potential
                 .get(&row.call)
-                .and_then(|p| watch_row_color(*p));
+                .and_then(|p| watch_row_color(*p))
+                .map(|p| p.of(ui));
             let frame = egui::Frame::new().fill(fill.unwrap_or(Color32::TRANSPARENT));
             let mut clicked = false;
             let mut hover = None;
@@ -141,9 +136,9 @@ fn watch_rows(ui: &mut egui::Ui, state: &mut AppState) {
                 for (text, rect) in [(&row.call, call), (&row.loc, loc)] {
                     let mut t = RichText::new(text);
                     if row.out_of_range {
-                        t = t.color(Color32::GRAY);
+                        t = t.color(palette::WATCH_OUT_TEXT.of(ui));
                     } else if fill.is_some() {
-                        t = t.color(Color32::BLACK);
+                        t = t.color(palette::WATCH_TEXT.of(ui));
                     }
                     let r = ui.put(rect, egui::Label::new(t).truncate().sense(Sense::click()));
                     clicked |= r.clicked();

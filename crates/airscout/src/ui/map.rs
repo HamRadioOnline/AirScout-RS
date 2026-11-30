@@ -12,6 +12,7 @@ use crate::style::{plane_color, plane_icon_px, rgb, tooltip_lines};
 use crate::tiles::{self, TileProvider};
 pub use crate::ui::map_geom::{bbox_of, fit_view};
 use crate::ui::map_geom::{beam_wedges, contains, hit_plane, pad, paths_bbox, HIT_SLACK_PX};
+use crate::ui::palette;
 use as_aircraft::PlaneInfo;
 use as_geo::latlon::{GPoint, GRect};
 use as_geo::maidenhead::check_lat_lon;
@@ -335,12 +336,11 @@ impl MapView {
                     let my = GPoint::new(state.settings.my_lat, state.settings.my_lon);
                     let lines =
                         tooltip_lines(plane, &gui.info_win, my, Utc::now(), state.tooltip_track());
+                    let dark = dark_mode(&frame.painter);
                     let tooltip_fill = match plane.potential {
-                        100 => Color32::from_rgba_unmultiplied(221, 160, 221, 150),
-                        75 | 50 => {
-                            Color32::from_rgba_unmultiplied(fill.r(), fill.g(), fill.b(), 150)
-                        }
-                        _ => Color32::from_rgba_unmultiplied(255, 255, 255, 180),
+                        100 => palette::TOOLTIP_ALARM_BG.get(dark),
+                        75 | 50 => palette::tooltip_tint(fill, dark),
+                        _ => palette::TOOLTIP_PLANE_BG.get(dark),
                     };
                     paint_tooltip(&frame.painter, rect, pos, &lines, tooltip_fill);
                 }
@@ -945,33 +945,36 @@ impl Frame<'_> {
     }
 }
 
+/// Whether `painter` draws in the dark theme.
+fn dark_mode(painter: &Painter) -> bool {
+    painter.ctx().global_style().visuals.dark_mode
+}
+
 /// A permanent call label next to a location (`MarkerTooltipMode.Always`).
 fn label_box(painter: &Painter, at: Pos2, text: &str) {
-    let galley =
-        painter.layout_no_wrap(text.to_string(), FontId::proportional(10.0), Color32::BLACK);
+    let dark = dark_mode(painter);
+    let ink = palette::TOOLTIP_TEXT.get(dark);
+    let galley = painter.layout_no_wrap(text.to_string(), FontId::proportional(10.0), ink);
     let r = Rect::from_min_size(at + Vec2::new(6.0, -galley.size().y / 2.0), galley.size());
     painter.rect(
         r.expand(2.0),
         2.0,
-        Color32::from_rgba_unmultiplied(255, 255, 225, 230),
-        Stroke::new(1.0, Color32::BLACK),
+        palette::LABEL_BG.get(dark),
+        Stroke::new(1.0, palette::TOOLTIP_BORDER.get(dark)),
         StrokeKind::Outside,
     );
-    painter.galley(r.min, galley, Color32::BLACK);
+    painter.galley(r.min, galley, ink);
 }
 
 fn draw_tooltip(painter: &Painter, bounds: Rect, anchor: Pos2, lines: &[String]) {
-    paint_tooltip(
-        painter,
-        bounds,
-        anchor,
-        lines,
-        Color32::from_rgba_unmultiplied(255, 255, 225, 240),
-    );
+    let fill = palette::TOOLTIP_BG.get(dark_mode(painter));
+    paint_tooltip(painter, bounds, anchor, lines, fill);
 }
 
 fn paint_tooltip(painter: &Painter, bounds: Rect, anchor: Pos2, lines: &[String], fill: Color32) {
-    let galley = painter.layout_no_wrap(lines.join("\n"), FontId::monospace(11.0), Color32::BLACK);
+    let dark = dark_mode(painter);
+    let ink = palette::TOOLTIP_TEXT.get(dark);
+    let galley = painter.layout_no_wrap(lines.join("\n"), FontId::monospace(11.0), ink);
     let size = galley.size() + Vec2::splat(8.0);
     let mut min = anchor + Vec2::new(14.0, 14.0);
     if min.x + size.x > bounds.right() {
@@ -985,10 +988,10 @@ fn paint_tooltip(painter: &Painter, bounds: Rect, anchor: Pos2, lines: &[String]
         r,
         3.0,
         fill,
-        Stroke::new(1.0, Color32::BLACK),
+        Stroke::new(1.0, palette::TOOLTIP_BORDER.get(dark)),
         StrokeKind::Inside,
     );
-    painter.galley(r.min + Vec2::splat(4.0), galley, Color32::BLACK);
+    painter.galley(r.min + Vec2::splat(4.0), galley, ink);
 }
 
 /// The provider credit of a dialog or wizard map's layer ([`tiles::MapLayer::credit`]) over the
@@ -1002,16 +1005,13 @@ pub(crate) fn draw_credit(painter: &Painter, rect: Rect, credit: Option<&str>) {
 /// The provider credit `text` over the bottom-right corner of `rect`, on the main and Spectrum
 /// maps and ([`draw_credit`]) on every dialog map with a tile layer.
 fn draw_attribution(painter: &Painter, rect: Rect, text: &str) {
-    let galley =
-        painter.layout_no_wrap(text.to_string(), FontId::proportional(10.0), Color32::BLACK);
+    let dark = dark_mode(painter);
+    let ink = palette::CREDIT_TEXT.get(dark);
+    let galley = painter.layout_no_wrap(text.to_string(), FontId::proportional(10.0), ink);
     let r = Rect::from_min_size(
         rect.right_bottom() - galley.size() - Vec2::splat(4.0),
         galley.size(),
     );
-    painter.rect_filled(
-        r.expand(2.0),
-        2.0,
-        Color32::from_rgba_unmultiplied(255, 255, 255, 190),
-    );
-    painter.galley(r.min, galley, Color32::BLACK);
+    painter.rect_filled(r.expand(2.0), 2.0, palette::CREDIT_BG.get(dark));
+    painter.galley(r.min, galley, ink);
 }

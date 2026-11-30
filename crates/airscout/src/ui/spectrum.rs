@@ -7,12 +7,10 @@ use crate::speclab::{SpectrumState, SPECTRUM_MAX_POINTS};
 use crate::ui::forms::geometry::{anchored, designer_rect, Anchor};
 use crate::ui::forms::trace::{self, Kind};
 use crate::ui::forms::widgets::{group_box, label, label_truncated, put_left, scoped};
+use crate::ui::palette;
 use as_aircraft::PlaneInfo;
-use eframe::egui::{self, vec2, Color32, Rect, RichText};
-use egui_plot::{Line, Plot, PlotBounds, PlotPoints, Polygon};
-
-const GOLDENROD: Color32 = Color32::from_rgb(218, 165, 32);
-const MAGENTA: Color32 = Color32::from_rgb(255, 0, 255);
+use eframe::egui::{self, vec2, Rect, RichText};
+use egui_plot::{AxisHints, Line, Plot, PlotBounds, PlotPoints, Polygon};
 
 /// X ranges `[from, to)` of the runs of samples taken while recording.
 pub fn recorded_runs(sp: &SpectrumState) -> Vec<(f64, f64)> {
@@ -142,8 +140,8 @@ fn status_text(ui: &mut egui::Ui, sp: &SpectrumState, group: Rect) {
     );
     let text: RichText = if sp.is_error {
         RichText::new(&sp.status)
-            .color(Color32::WHITE)
-            .background_color(Color32::RED)
+            .color(palette::INVALID_TEXT.of(ui))
+            .background_color(palette::INVALID_BG.of(ui))
     } else if sp.status.is_empty() {
         RichText::new("Spectrum Lab: no data")
     } else {
@@ -163,14 +161,20 @@ fn plot(ui: &mut egui::Ui, sp: &SpectrumState, group: Rect) {
             .map(|(i, l)| [i as f64, l])
             .collect();
         let bands = recorded_runs(sp);
+        let dark = ui.visuals().dark_mode;
+        let recording = palette::CHART_RECORDING.get(dark);
         Plot::new("spectrum")
             .allow_scroll(false)
             .allow_zoom(false)
             .allow_drag(false)
             .allow_boxed_zoom(false)
             .auto_bounds(false)
-            .x_axis_label("samples")
-            .y_axis_label("dB")
+            .custom_x_axes(vec![AxisHints::new_x()
+                .label("samples")
+                .tick_label_color(palette::CHART_TICK.get(dark))])
+            .custom_y_axes(vec![AxisHints::new_y()
+                .label("dB")
+                .tick_label_color(palette::CHART_TICK.get(dark))])
             .show(ui, |pu| {
                 pu.set_plot_bounds(PlotBounds::from_min_max(
                     [0.0, y_min],
@@ -182,13 +186,13 @@ fn plot(ui: &mut egui::Ui, sp: &SpectrumState, group: Rect) {
                             format!("Recording {i}"),
                             vec![[a, y_min], [b, y_min], [b, y_max], [a, y_max]],
                         )
-                        .fill_color(MAGENTA.gamma_multiply(0.08))
-                        .stroke((0.0, MAGENTA)),
+                        .fill_color(recording.gamma_multiply(0.08))
+                        .stroke((0.0, recording)),
                     );
                 }
                 pu.line(
                     Line::new("Level", PlotPoints::from(line))
-                        .color(GOLDENROD)
+                        .color(palette::CHART_LEVEL.get(dark))
                         .width(3.0),
                 );
             });

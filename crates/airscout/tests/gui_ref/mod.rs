@@ -6,6 +6,7 @@
 #![allow(dead_code)]
 
 pub mod adapters;
+pub mod contrast;
 pub mod designer;
 pub mod dialog;
 pub mod fidelity;

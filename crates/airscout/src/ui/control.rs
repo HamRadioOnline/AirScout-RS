@@ -7,14 +7,16 @@ use crate::ui::forms::widgets::{
     button, checkbox, egui_number, group_box, label, number_field, number_text, scoped,
     tab_control_with_selection,
 };
+use crate::ui::palette::{self, Pair};
 use as_aircraft::{enums::LifeMode, PlaneCategory};
 use as_geo::band::Band;
 use as_geo::maidenhead;
 use eframe::egui::{self, pos2, vec2, Color32, ComboBox, DragValue, Rect, Sense, TextEdit};
 
-const LIGHT_SALMON: Color32 = Color32::from_rgb(255, 160, 122);
-pub(crate) const PALE_GREEN: Color32 = Color32::from_rgb(152, 251, 152);
-pub(crate) const FLORAL_WHITE: Color32 = Color32::from_rgb(255, 250, 240);
+/// The light values of [`palette::VALID_BG`] and [`palette::FIELD_BG`], for the dialogs that
+/// are not themed yet.
+pub(crate) const PALE_GREEN: Color32 = palette::VALID_BG.light;
+pub(crate) const FLORAL_WHITE: Color32 = palette::FIELD_BG.light;
 
 // GroupBox.Height - DisplayRectangle.Height: 16 pt above the body, 3 below it.
 const MINIMIZED_HEIGHT: f32 = 19.0;
@@ -91,17 +93,17 @@ fn common_info(ui: &mut egui::Ui, state: &mut AppState, rect: Rect) {
         let utc_label = label(ui, "label1", "UTC", designer_rect(rect, [4, 3], [29, 16]));
         let utc = state.current_time(chrono::Utc::now());
         let value = utc.format("%Y-%m-%d %H:%M:%S").to_string();
-        let fill = if state.settings.time.online {
-            LIGHT_SALMON
+        let colors = if state.settings.time.online {
+            (palette::UTC_BG, palette::UTC_TEXT)
         } else {
-            super::status::ALARM_PLUM
+            (palette::ALARM_BG, palette::ALARM_TEXT)
         };
         let utc = text_box(
             ui,
             "tb_UTC",
             &mut value.as_str(),
             designer_rect(rect, [4, 19], [144, 22]),
-            Some(fill),
+            Some(colors),
         )
         .labelled_by(utc_label.id);
         if utc.double_clicked() {
@@ -213,15 +215,16 @@ fn text_box(
     name: &str,
     value: &mut dyn egui::TextBuffer,
     rect: Rect,
-    fill: Option<Color32>,
+    colors: Option<(Pair, Pair)>,
 ) -> egui::Response {
     trace::record(ui, name, Kind::Text, value.as_str(), rect);
+    let dark = ui.visuals().dark_mode;
     edit_text(
         ui,
         ui.make_persistent_id(name),
         value,
         rect,
-        fill.map(|fill| (fill, Color32::BLACK)),
+        colors.map(|(fill, text)| (fill.get(dark), text.get(dark))),
     )
 }
 
@@ -248,17 +251,18 @@ fn edit_locator(
     id: egui::Id,
     text: &mut String,
     rect: Rect,
-    fill: Color32,
+    colors: (Pair, Pair),
 ) -> egui::Response {
     let error_id = id.with("validation_error");
     let error_text = ui.data(|data| data.get_temp::<String>(error_id));
     let has_error = error_text.as_ref() == Some(text);
-    let colors = if has_error {
-        (Color32::RED, Color32::WHITE)
+    let (fill, fg) = if has_error {
+        (palette::INVALID_BG, palette::INVALID_TEXT)
     } else {
-        (fill, Color32::BLACK)
+        colors
     };
-    let response = edit_text(ui, id, text, rect, Some(colors));
+    let dark = ui.visuals().dark_mode;
+    let response = edit_text(ui, id, text, rect, Some((fill.get(dark), fg.get(dark))));
     if error_text.is_some() && (response.changed() || !has_error) {
         ui.data_mut(|data| data.remove::<String>(error_id));
         ui.ctx().request_repaint();
@@ -289,7 +293,7 @@ fn station_field<T: Clone + Send + Sync + 'static>(
     (label_rect, field_rect): (Rect, Rect),
     text: &mut String,
     enabled: bool,
-    locator: Option<(egui::Id, Color32)>,
+    locator: Option<(egui::Id, (Pair, Pair))>,
     items: impl FnOnce() -> Vec<(String, T)>,
 ) -> (bool, Option<T>) {
     let label = label(ui, label_name, caption, label_rect);
@@ -299,7 +303,7 @@ fn station_field<T: Clone + Send + Sync + 'static>(
         let edit_rect = Rect::from_min_max(field_rect.min, pos2(split, field_rect.bottom()));
         let button_rect = Rect::from_min_max(pos2(split, field_rect.top()), field_rect.max);
         let edit = match locator {
-            Some((id, fill)) => edit_locator(ui, id, text, edit_rect, fill),
+            Some((id, colors)) => edit_locator(ui, id, text, edit_rect, colors),
             None => edit_text(ui, ui.make_persistent_id(field_name), text, edit_rect, None),
         };
         let changed = edit.labelled_by(label.id).changed();
@@ -363,15 +367,16 @@ fn call_choices(calls: Vec<String>) -> Vec<(String, String)> {
     calls.into_iter().map(|call| (call.clone(), call)).collect()
 }
 
-/// Pale green for a precise position, floral white for incomplete or invalid edits.
-fn loc_fill(text: &str, lat: f64, lon: f64) -> Color32 {
+/// The (background, text) of a locator: valid (pale green) for a precise position, a plain
+/// field (floral white) for incomplete or invalid edits.
+fn loc_fill(text: &str, lat: f64, lon: f64) -> (Pair, Pair) {
     if text.len() >= 6
         && maidenhead::check(text)
         && maidenhead::is_precise(lat, lon, 3).unwrap_or(false)
     {
-        PALE_GREEN
+        (palette::VALID_BG, palette::VALID_TEXT)
     } else {
-        FLORAL_WHITE
+        (palette::FIELD_BG, palette::FIELD_TEXT)
     }
 }
 
@@ -473,7 +478,7 @@ fn single(ui: &mut egui::Ui, state: &mut AppState, locators: [egui::Id; 2]) {
                 field,
                 &mut value.to_string().as_str(),
                 designer_rect(rect, [3, field_y], [133, 22]),
-                Some(FLORAL_WHITE),
+                Some((palette::FIELD_BG, palette::FIELD_TEXT)),
             )
             .labelled_by(l.id);
         }
@@ -509,7 +514,7 @@ fn zoom(ui: &mut egui::Ui, state: &mut AppState, rect: Rect) {
                 "tb_Zoom",
                 &mut value.as_str(),
                 designer_rect(panel, [53, 9], [41, 20]),
-                Some(FLORAL_WHITE),
+                Some((palette::FIELD_BG, palette::FIELD_TEXT)),
             );
             if button(
                 ui,
@@ -599,8 +604,8 @@ fn opt(ui: &mut egui::Ui, state: &mut AppState, filter_height: f32, alarm_height
         state.toggle_box(ControlBox::Filter);
     }
     if state.alarm_text().is_some() {
-        ui.painter()
-            .rect_filled(alarm_rect, 0.0, super::status::ALARM_PLUM);
+        let fill = palette::ALARM_BG.of(ui);
+        ui.painter().rect_filled(alarm_rect, 0.0, fill);
     }
     let alarm_expanded = state.settings.gui.show_alarm_box;
     group_box(ui, "gb_Map_Alarms", "Alarms", alarm_rect, |ui| {

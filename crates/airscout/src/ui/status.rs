@@ -2,14 +2,12 @@
 //! LEDs, the TRK, ROT and CAT fields, and the Rust-only status fields (D-010).
 
 use crate::app::AppState;
-use crate::background::{led_color, Led, LedState};
+use crate::background::{Led, LedState};
 use crate::cat_service::cat_colors;
 use crate::ui::forms::trace::{self, Kind};
+use crate::ui::palette;
 use as_elevation::ElevationModel;
-use eframe::egui::{self, vec2, Color32, Rect, RichText, Sense};
-
-/// C# `Color.Plum` (MapDlg.cs:3461).
-pub const ALARM_PLUM: Color32 = Color32::from_rgb(221, 160, 221);
+use eframe::egui::{self, vec2, Rect, RichText, Sense};
 
 /// Height of the status strip (`ss_Main`, `StatusStrip.Height`).
 pub const STATUS_HEIGHT: f32 = 24.0;
@@ -72,7 +70,7 @@ pub fn show(ui: &mut egui::Ui, state: &AppState, rect: Rect) {
         if let Some(e) = &state.settings_error {
             let text = format!("Settings not loaded, defaults in use and not saved: {e}");
             let resp = fixed.add(egui::Label::new(
-                RichText::new(&text).color(Color32::LIGHT_RED),
+                RichText::new(&text).color(palette::SETTINGS_ERROR_TEXT.of(&fixed)),
             ));
             record(&fixed, "tsl_SettingsError", &text, resp.rect, top);
         }
@@ -103,8 +101,9 @@ pub fn show(ui: &mut egui::Ui, state: &AppState, rect: Rect) {
             let text = if alarm {
                 RichText::new(&status)
                     .strong()
-                    .background_color(ALARM_PLUM)
-                    .color(Color32::BLACK)
+                    // C# `Color.Plum` (MapDlg.cs:3461).
+                    .background_color(palette::ALARM_BG.of(ui))
+                    .color(palette::ALARM_TEXT.of(ui))
             } else {
                 RichText::new(&status)
             };
@@ -163,10 +162,11 @@ fn label(ui: &mut egui::Ui, name: &str, text: &str, top: f32) {
 
 /// A coloured field (`TRK`, `ROT`), recorded under its Designer name.
 fn field(ui: &mut egui::Ui, name: &str, text: &str, (fg, bg): ([u8; 3], [u8; 3]), top: f32) {
+    let (fg, bg) = palette::status_field(fg, bg);
     let resp = ui.add(egui::Label::new(
         RichText::new(text)
-            .color(Color32::from_rgb(fg[0], fg[1], fg[2]))
-            .background_color(Color32::from_rgb(bg[0], bg[1], bg[2])),
+            .color(fg.of(ui))
+            .background_color(bg.of(ui)),
     ));
     record(ui, name, text, resp.rect, top);
 }
@@ -193,12 +193,13 @@ fn rot(ui: &mut egui::Ui, state: &AppState, top: f32) {
 
 fn cat(ui: &mut egui::Ui, state: &AppState, top: f32) {
     let (fg, bg) = cat_colors(state.cat_status);
+    let (fg, bg) = palette::status_field(fg, bg);
     let resp = ui
         .add(
             egui::Label::new(
                 RichText::new("CAT")
-                    .color(Color32::from_rgb(fg[0], fg[1], fg[2]))
-                    .background_color(Color32::from_rgb(bg[0], bg[1], bg[2])),
+                    .color(fg.of(ui))
+                    .background_color(bg.of(ui)),
             )
             .sense(egui::Sense::hover()),
         )
@@ -209,8 +210,8 @@ fn cat(ui: &mut egui::Ui, state: &AppState, top: f32) {
 /// A database LED whose tooltip shows its current status and whose trace uses Designer text.
 fn led(ui: &mut egui::Ui, name: &str, text: &str, state: LedState, tooltip: String, top: f32) {
     let (rect, resp) = ui.allocate_exact_size(vec2(12.0, 14.0), Sense::hover());
-    ui.painter()
-        .circle_filled(rect.center(), 5.0, led_color(state));
+    let fill = palette::led(state).of(ui);
+    ui.painter().circle_filled(rect.center(), 5.0, fill);
     resp.on_hover_text(tooltip);
     record(ui, name, text, rect, top);
 }

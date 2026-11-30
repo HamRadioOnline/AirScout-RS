@@ -88,9 +88,18 @@ fn harness(st: AppState) -> Harness<'static, AppState> {
 #[test]
 fn watch_row_color_thresholds() {
     assert_eq!(watch_row_color(0), None);
-    assert_eq!(watch_row_color(1), Some(Color32::from_rgb(255, 165, 0)));
-    assert_eq!(watch_row_color(51), Some(Color32::from_rgb(255, 0, 0)));
-    assert_eq!(watch_row_color(76), Some(Color32::from_rgb(255, 0, 255)));
+    assert_eq!(
+        watch_row_color(1).map(|p| p.light),
+        Some(Color32::from_rgb(255, 165, 0))
+    );
+    assert_eq!(
+        watch_row_color(51).map(|p| p.light),
+        Some(Color32::from_rgb(255, 0, 0))
+    );
+    assert_eq!(
+        watch_row_color(76).map(|p| p.light),
+        Some(Color32::from_rgb(255, 0, 255))
+    );
 }
 
 #[test]
