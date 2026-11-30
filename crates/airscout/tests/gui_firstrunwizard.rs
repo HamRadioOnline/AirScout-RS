@@ -1112,7 +1112,8 @@ fn model_pages_match_designer() {
     for (size, ppp) in RENDER_SETTINGS {
         let at = format!("{size:?} ppp {ppp}");
         for (page, _, page_name, label, text, m) in MODEL_PAGES {
-            let t = trace_wizard_page(page, size, ppp, |_| {});
+            // Download off: the status stays empty until "Show coverage".
+            let t = trace_wizard_page(page, size, ppp, |w| w.draft.gui.elevation_download = false);
             assert_subtree("FirstRunWizard", page_name, None, &t);
             let cb = format!("cb_{m}_EnableCache");
             let status = format!("lbl_{m}_Status");
@@ -1225,9 +1226,40 @@ fn model_page_tab_order() {
 }
 
 #[test]
-fn model_page_entry_is_local() {
-    // Walk every model page with no tile store: entering and leaving asks for nothing.
+fn model_page_entry_loads_the_catalogue_while_download_is_on() {
+    // On by default: entering a model page asks for its catalogue at once, as the C# does on
+    // page Enter (D-047).
     let mut w = wizard(WizardPage::Elevation, |_| {});
+    w.next().unwrap();
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1366.0, 768.0))
+        .build_ui_state(
+            |ui, w: &mut WizardState| {
+                let _ = w.show(ui, None);
+            },
+            w,
+        );
+    for (page, model, ..) in MODEL_PAGES {
+        h.run();
+        assert_eq!(h.state().page, page);
+        match h.state_mut().take_view_request() {
+            Some(airscout::ui::options::ViewRequest::Coverage { model: m, .. }) => {
+                assert_eq!(m, model, "{page:?}")
+            }
+            other => panic!("{page:?}: {other:?}"),
+        }
+        assert_eq!(h.state().coverage_pending, Some(model));
+        h.state_mut().next().unwrap();
+    }
+    assert_eq!(h.state().page, WizardPage::User);
+}
+
+#[test]
+fn model_page_entry_is_local() {
+    // Download off, no tile store: entering and leaving every model page asks for nothing.
+    let mut w = wizard(WizardPage::Elevation, |w| {
+        w.draft.gui.elevation_download = false
+    });
     let mut h = Harness::builder()
         .with_size(egui::vec2(1366.0, 768.0))
         .build_ui_state(
@@ -1255,7 +1287,9 @@ fn model_page_entry_is_local() {
 #[test]
 fn show_coverage_requests_once_and_leave_cancels() {
     use airscout::ui::options::ViewRequest;
-    let mut h = harness(WizardPage::Srtm3, egui::vec2(1366.0, 768.0), 1.0, |_| {});
+    let mut h = harness(WizardPage::Srtm3, egui::vec2(1366.0, 768.0), 1.0, |w| {
+        w.draft.gui.elevation_download = false
+    });
     h.run();
     h.get_by_label("Show coverage").click();
     h.run();
@@ -1324,7 +1358,10 @@ fn coverage_answer_draws_tiles_and_status() {
 
 #[test]
 fn late_reply_for_other_model_is_dropped() {
-    let mut w = wizard(WizardPage::Srtm3, |_| {});
+    // Download off: entering a page asks for nothing on its own.
+    let mut w = wizard(WizardPage::Srtm3, |w| {
+        w.draft.gui.elevation_download = false
+    });
     w.show_coverage();
     w.back();
     assert_eq!(w.page, WizardPage::Globe);

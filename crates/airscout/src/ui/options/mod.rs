@@ -432,9 +432,12 @@ impl OptionsDlg {
             self.cat_ports = Some(cat::port_names());
         }
         if let Some(model) = tab.model() {
-            // `OptionsDlg.cs:1429-1450`: fit the map and draw the area; the catalogue waits
-            // for "Show coverage" (Decision 1).
+            // `OptionsDlg.cs:1429-1450`: fit the map, draw the area and load the catalogue.
+            // With "Download missing elevation data" off it waits for "Show coverage".
             self.coverage.enter(model);
+            if self.draft.gui.elevation_download {
+                self.load_coverage(model);
+            }
         }
     }
 
@@ -1155,8 +1158,9 @@ impl OptionsDlg {
         outcome
     }
 
-    /// "Show coverage": the only start of the catalogue download. A press while the
-    /// catalogue of the model still loads starts nothing (the C# `if (!IsBusy)`).
+    /// Start the catalogue download: on page entry while "Download missing elevation data"
+    /// is on, and from "Show coverage". A start while the catalogue of the model still loads
+    /// starts nothing (the C# `if (!IsBusy)`).
     fn load_coverage(&mut self, model: ElevationModel) {
         if self.coverage_pending == Some(model) {
             return;

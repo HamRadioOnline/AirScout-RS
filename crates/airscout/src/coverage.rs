@@ -1,7 +1,8 @@
 //! Elevation coverage maps (Options Elevation tab) and the elevation grid of the station map.
 //!
 //! - Coverage (`OptionsDlg.cs:1356-1461`): which tiles of the update server's catalogue the
-//!   local database has. The C# starts on tab Enter; the port only after "Show coverage".
+//!   local database has. Starts on tab Enter like the C# while "Download missing elevation
+//!   data" is on, else only after "Show coverage".
 //! - Elevation grid (`MapStationDlg.cs:269-424`): the elevation of 1" x 2" cells over the view
 //!   at zoom 17 and above.
 //!

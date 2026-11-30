@@ -57,8 +57,28 @@ fn options_status(h: &Harness<'static, airscout::app::AppState>) -> String {
 }
 
 #[test]
-fn coverage_starts_only_from_the_button_and_leaving_the_page_cancels_it() {
+fn coverage_starts_on_tab_enter_and_leaving_the_page_cancels_it() {
     let (mut h, rec) = harness();
+    h.get_by_label("Options").click();
+    h.run();
+    select(&mut h, OptionsTab::Globe);
+    h.run();
+    // "Download missing elevation data" is on by default: the tab loads its catalogue
+    let jobs = coverage_jobs(&rec);
+    assert_eq!(jobs.len(), 1, "{jobs:?}");
+    assert!(matches!(
+        jobs[0].1,
+        MaintenanceJob::Coverage {
+            model: ElevationModel::Globe,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn coverage_starts_only_from_the_button_without_download_and_leaving_the_page_cancels_it() {
+    let (mut h, rec) = harness();
+    h.state_mut().settings.gui.elevation_download = false;
     h.get_by_label("Options").click();
     h.run();
     select(&mut h, OptionsTab::Globe);

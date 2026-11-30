@@ -177,7 +177,8 @@ pub enum MaintenanceJob {
     Locations(String),
     /// Which tiles of `model`'s catalogue on `base_url` (restricted to `area`) the database has
     /// (`OptionsDlg.cs:1356-1461`). Downloads the small `files.zip`; read-only otherwise. The
-    /// app starts it only from the "Show coverage" button.
+    /// app starts it on entering a model page while "Download missing elevation data" is on,
+    /// and from the "Show coverage" button.
     Coverage {
         model: ElevationModel,
         base_url: String,

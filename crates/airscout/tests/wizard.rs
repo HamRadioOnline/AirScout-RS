@@ -1363,7 +1363,8 @@ fn decline_keeps_slot() {
     assert_eq!(slots(h.state()), ["OpenSky", "", "VRSWebServer"]);
 }
 
-/// Walking every wizard page forward and back, all five models on and no tile store, makes no
+/// Walking every wizard page forward and back, all five models on, the elevation download off
+/// and no tile store, makes no
 /// request: no maintenance job (catalogue), no QRZ lookup, and no map gets a tile layer (plan
 /// Review Focus 1).
 #[test]
@@ -1389,6 +1390,8 @@ fn no_wizard_page_makes_network_requests() {
         let w = st.wizard.as_mut().expect("first run");
         assert_eq!(w.page, WizardPage::Terms);
         w.terms_accepted = true;
+        // the model pages load their catalogue while the elevation download is on
+        w.draft.gui.elevation_download = false;
         w.draft.my_call = "TE1ST".into();
         (w.draft.my_lat, w.draft.my_lon) = (50.020_833_333_333_336, 10.041_666_666_666_666);
         w.draft.feed = "OpenSky".into();

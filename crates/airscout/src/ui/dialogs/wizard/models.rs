@@ -2,8 +2,8 @@
 //! `wp_ASTER1`: the model's name, its "keep tiles" check box, the status label and the coverage
 //! map `gm_<M>` with the Rust-only "Show coverage" button (plan Decisions 1 and 8, D-047).
 //!
-//! Entering a page fits the map and draws the area only; the tile catalogue loads on the click
-//! (`super::WizardState::show_coverage`).
+//! Entering a page fits the map, draws the area and, while "Download missing elevation data" is
+//! on, loads the tile catalogue; else it loads on the click (`super::WizardState::show_coverage`).
 
 use super::WizardState;
 use crate::tiles::MapTiles;

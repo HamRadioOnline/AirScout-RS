@@ -3,9 +3,10 @@
 //! catalogue, green where the database has them and red where it has not, inside the magenta
 //! area rectangle.
 //!
-//! Entering the page fits the map to the one-degree padded area and draws the rectangle only;
-//! the catalogue loads from the Rust-only "Show coverage" button after the map (Decision 1;
-//! the C# starts the download on tab Enter and also zooms the General tab map by mistake).
+//! Entering the page fits the map to the one-degree padded area and draws the rectangle; the
+//! dialog then loads the catalogue as the C# does on tab Enter while "Download missing
+//! elevation data" is on, else from the Rust-only "Show coverage" button after the map (D-028;
+//! the C# also zooms the General tab map by mistake).
 //! Leaving the page cancels the job.
 
 use super::general::padded_extent;

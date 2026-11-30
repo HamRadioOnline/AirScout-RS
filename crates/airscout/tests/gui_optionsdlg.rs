@@ -2214,11 +2214,50 @@ fn requests_harness(
     (h, requests)
 }
 
+/// Settings with "Download missing elevation data" off.
+fn without_download() -> Settings {
+    let mut s = Settings::default();
+    s.gui.elevation_download = false;
+    s
+}
+
+#[test]
+fn elevation_entry_loads_the_catalogue_while_download_is_on() {
+    // On by default: entering a model page loads its catalogue at once, as the C# does on
+    // tab Enter (`OptionsDlg.cs:1429-1450`, D-028).
+    let s = Settings::default();
+    let a = &s.area;
+    let (mut h, requests) = requests_harness(&s);
+    h.run();
+    for (tab, ..) in ELEVATION_PAGES {
+        requests.borrow_mut().clear();
+        assert!(h.state_mut().try_select_tab(tab));
+        h.run();
+        h.run();
+        let model = tab.model().unwrap();
+        let loads: Vec<_> = requests
+            .borrow()
+            .iter()
+            .filter(|r| matches!(r, ViewRequest::Coverage { .. }))
+            .cloned()
+            .collect();
+        assert_eq!(
+            loads,
+            vec![ViewRequest::Coverage {
+                model,
+                base_url: s.gui.elevation_base_url.clone(),
+                area: GRect::new(a.min_lat, a.min_lon, a.max_lat, a.max_lon),
+            }],
+            "{tab:?}"
+        );
+    }
+}
+
 #[test]
 fn elevation_entry_is_local() {
-    // No tile store: entering every model page queues no job and loads no tile layer, so
-    // nothing can be fetched (Decision 1). The map is fitted to the padded area on entry.
-    let (mut h, requests) = requests_harness(&Settings::default());
+    // Download off, no tile store: entering every model page queues no job and loads no tile
+    // layer, so nothing can be fetched. The map is fitted to the padded area on entry.
+    let (mut h, requests) = requests_harness(&without_download());
     h.run();
     for (tab, ..) in ELEVATION_PAGES {
         assert!(h.state_mut().try_select_tab(tab));
@@ -2243,7 +2282,7 @@ fn elevation_entry_is_local() {
 
 #[test]
 fn coverage_starts_on_click_and_cancels_on_leave() {
-    let s = Settings::default();
+    let s = without_download();
     let (mut h, requests) = requests_harness(&s);
     h.run();
     assert!(h.state_mut().try_select_tab(OptionsTab::Srtm3));
@@ -2280,7 +2319,7 @@ fn coverage_starts_on_click_and_cancels_on_leave() {
 
 #[test]
 fn late_coverage_for_other_model_is_dropped() {
-    let (mut h, requests) = requests_harness(&Settings::default());
+    let (mut h, requests) = requests_harness(&without_download());
     h.run();
     assert!(h.state_mut().try_select_tab(OptionsTab::Srtm3));
     h.run();
@@ -5394,13 +5433,14 @@ impl airscout::app::Services for NetCalls {
 
 #[test]
 fn no_options_page_makes_network_requests() {
-    // With the default settings (network off), opening Options and entering all nineteen
+    // With the default settings and "Download missing elevation data" off (the elevation
+    // pages load their catalogue while it is on), opening Options and entering all nineteen
     // pages starts no feed, download, lookup or server and opens no link: only the local
     // `Sizes` job runs.
     use airscout::app::AppState;
     let calls = NetCalls::default();
     let st = AppState::new(
-        Settings::default(),
+        without_download(),
         None,
         Box::new(calls.clone()),
         std::sync::Arc::new(as_aircraft::PlaneInfoCache::new()),

@@ -17,8 +17,8 @@ use eframe::egui::Ui;
 pub enum ElevationAction {
     /// The model's copyright text (`ElevationCopyrightDlg`).
     Copyright(ElevationModel),
-    /// "Show coverage" on the model's map: load its catalogue. The C# starts the download on
-    /// tab Enter (Decision 1).
+    /// "Show coverage" on the model's map: load its catalogue again. Entering the tab loads it
+    /// too while "Download missing elevation data" is on, as the C# does (D-028).
     Coverage(ElevationModel),
 }
 

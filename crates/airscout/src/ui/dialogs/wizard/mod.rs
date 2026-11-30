@@ -435,6 +435,11 @@ impl WizardState {
             self.coverage.enter(m);
             self.model_status.clear();
             self.space_blocked = None;
+            // The C# loads the catalogue on page Enter; the port does while "Download missing
+            // elevation data" is on, else on "Show coverage" (D-047).
+            if self.draft.gui.elevation_download {
+                self.show_coverage();
+            }
         }
     }
 
@@ -446,8 +451,9 @@ impl WizardState {
         }
     }
 
-    /// "Show coverage" on the current model page: ask the app for the model's tile catalogue
-    /// within the covered area (plan Decision 1). Nothing while that catalogue still loads (the
+    /// "Show coverage" on the current model page, and its entry while "Download missing
+    /// elevation data" is on: ask the app for the model's tile catalogue within the covered
+    /// area (D-047). Nothing while that catalogue still loads (the
     /// C# `if (!IsBusy)`), off a model page or with an invalid area.
     pub fn show_coverage(&mut self) {
         let Some(model) = self.page.model() else {
