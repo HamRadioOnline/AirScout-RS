@@ -18,7 +18,7 @@ use std::process::ExitCode;
 #[derive(Parser)]
 #[command(
     name = "elevation-tile-gen",
-    version,
+    version = env!("AIRSCOUT_VERSION"),
     about = "Build .loc elevation tiles from SRTM and GLOBE files (local files only)"
 )]
 struct Cli {

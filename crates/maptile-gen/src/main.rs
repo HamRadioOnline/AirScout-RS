@@ -17,7 +17,7 @@ pub(crate) type Error = Box<dyn std::error::Error>;
 #[derive(Parser)]
 #[command(
     name = "maptile-gen",
-    version,
+    version = env!("AIRSCOUT_VERSION"),
     about = "Export, import and combine GMap .gmdb map tiles (local files only)"
 )]
 struct Cli {

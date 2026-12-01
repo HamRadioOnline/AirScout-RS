@@ -29,7 +29,7 @@ const STEP: Duration = Duration::from_millis(250);
 #[derive(Parser)]
 #[command(
     name = "catcheck",
-    version,
+    version = env!("AIRSCOUT_VERSION"),
     about = "AirScout-RS CAT test bench: rig status, set commands and a Doppler test"
 )]
 struct Cli {

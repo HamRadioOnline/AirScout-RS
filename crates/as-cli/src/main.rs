@@ -31,7 +31,7 @@ type Res<T> = Result<T, Box<dyn std::error::Error>>;
 #[derive(Parser)]
 #[command(
     name = "airscout-cli",
-    version,
+    version = env!("AIRSCOUT_VERSION"),
     about = "AirScout-RS core: propagation path, horizon, aircraft data and plane feeds"
 )]
 struct Cli {

@@ -43,12 +43,11 @@ fn the_manifest_display_version_matches_the_workspace_version() {
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml"))
             .expect("workspace manifest");
     let display = version::display_from_manifest(&manifest).expect("metadata table");
-    assert_eq!(display, "1.4.5.1.001");
     assert_eq!(
         version::cargo_version(&display).unwrap(),
         env!("CARGO_PKG_VERSION")
     );
-    assert_eq!(env!("AIRSCOUT_VERSION"), "1.4.5.1.001");
+    assert_eq!(env!("AIRSCOUT_VERSION"), display);
 }
 
 #[test]
