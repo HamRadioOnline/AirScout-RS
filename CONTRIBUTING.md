@@ -54,8 +54,10 @@ A pushed tag builds plain, unpackaged binaries for Linux x86_64, Windows x64 and
 silicon and Intel) on GitHub-hosted runners and publishes them as a release
 (`.github/workflows/release.yml`):
 
-- `vX.Y.Z` is a release. `alpha-vX.Y.Z-<suffix>` and `beta-vX.Y.Z-<suffix>` are pre-releases.
-- `X.Y.Z` must equal the workspace version in `Cargo.toml`, or the workflow stops.
+- `v<U1.U2.U3.U4.PPP>` is a release (for example `v1.4.5.1.001`).
+  `alpha-v<U1.U2.U3.U4.PPP>-<suffix>` and `beta-v<U1.U2.U3.U4.PPP>-<suffix>` are pre-releases.
+- The display version in the tag must equal `version` under `[workspace.metadata.airscout]` in
+  `Cargo.toml`, or the workflow stops. The Cargo package version is derived from it.
 - Use an annotated tag: its message opens the release notes, followed by the commits on `main`
   since the previous tag, merged pull requests, the download list and `SHA256SUMS`.
 - The binaries are not signed.

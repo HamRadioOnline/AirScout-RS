@@ -153,6 +153,10 @@ to run the six `.exe` tools from any shell. Update an MSI install by running the
 newer MSI — its `MajorUpgrade` rule replaces the previous version in place — or
 with `winget upgrade`.
 
+MSI upgrade detection ignores the fourth version field. Releases that share the same
+`U1.U2.U3` (for example `1.4.5.1.001` and `1.4.5.2.001`) can be installed over each other, so
+Windows does not block a downgrade within the same upstream base.
+
 ### macOS
 
 When the Apple signing secrets are configured, the release ships a signed,

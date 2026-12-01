@@ -30,7 +30,8 @@ env:
   CARGO_PROFILE_TEST_DEBUG: "0"
 
 jobs:
-  # A tag whose X.Y.Z differs from Cargo.toml would ship binaries that report another
+  # A tag whose display version U1.U2.U3.U4.PPP differs from the
+  # [workspace.metadata.airscout] version in Cargo.toml would ship binaries that report another
   # version than their file names. Fail before an hour of building.
   check-tag:
     name: Check tag
