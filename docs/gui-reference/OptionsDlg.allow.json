@@ -114,6 +114,12 @@
     "deviation": "D-026"
   },
   {
+    "name": "cb_Options_Map_DarkMap",
+    "what": "extra",
+    "reason": "Rust-only \"Dark map in dark mode\" check box right of the Thunderforest API key row.",
+    "deviation": "D-068"
+  },
+  {
     "name": "btn_Options_GLOBE_ShowCoverage",
     "what": "extra",
     "reason": "Rust-only button after the GLOBE coverage map that starts the catalogue download.",

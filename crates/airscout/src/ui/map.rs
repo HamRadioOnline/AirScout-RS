@@ -9,7 +9,7 @@ use crate::overlay_image::{self, OverlayImage, OverlayLayer};
 use crate::overlays::{self, LocatorCell, PathOverlay};
 use crate::services::{AirportMark, WatchMark};
 use crate::style::{plane_color, plane_icon_px, rgb, tooltip_lines};
-use crate::tiles::{self, TileProvider};
+use crate::tiles::{self, Basemap};
 pub use crate::ui::map_geom::{bbox_of, fit_view};
 use crate::ui::map_geom::{beam_wedges, contains, hit_plane, pad, paths_bbox, HIT_SLACK_PX};
 use crate::ui::palette;
@@ -156,8 +156,8 @@ struct Overlays {
 pub struct MapView {
     memory: MapMemory,
     tiles: Option<StyledSources>,
-    /// The provider of the map, from [`AppState::tile_policy`].
-    provider: TileProvider,
+    /// The basemap of the map, from [`AppState::tile_policy`] and the theme.
+    basemap: Basemap,
     overlays: Overlays,
     /// `path_gen` the view was last fitted to.
     fitted_for: Option<u64>,
@@ -196,7 +196,10 @@ impl MapView {
         Self {
             memory: MapMemory::default(),
             tiles: None,
-            provider: tiles::provider_by_name("", &Secret::default()),
+            basemap: Basemap {
+                provider: tiles::provider_by_name("", &Secret::default()),
+                darkened: false,
+            },
             overlays: Overlays::default(),
             fitted_for: None,
             fit_requested: false,
@@ -232,20 +235,20 @@ impl MapView {
     }
 
     /// Follow [`AppState::tile_policy`] ([`AppState::map_tiles`], the source the dialog maps
-    /// read too): while it may download, the store-first + HTTP layer of its provider, rebuilt
-    /// when the provider or its key changes (Options OK); else no tile layer. Records the probe
-    /// of the map `name`.
-    fn ensure_tiles(&mut self, ctx: &egui::Context, name: &str, state: &AppState) {
+    /// read too): while it may download, the store-first + HTTP layer of its basemap in the
+    /// theme (`dark_ui`), rebuilt when the basemap changes (Options OK, a theme switch); else no
+    /// tile layer. Records the probe of the map `name`.
+    fn ensure_tiles(&mut self, ctx: &egui::Context, name: &str, state: &AppState, dark_ui: bool) {
         let source = state.map_tiles();
-        let provider = source.provider_or(self.provider.clone());
+        let basemap = source.basemap(self.basemap.provider.clone(), dark_ui);
         let online = !source.is_cache_only();
         if !online {
             self.tiles = None;
-        } else if self.tiles.is_none() || provider != self.provider {
-            self.tiles = source.layer(&provider, ctx);
+        } else if self.tiles.is_none() || basemap != self.basemap {
+            self.tiles = source.layer(&basemap, ctx);
         }
-        tiles::record_map_probe(ctx, name, &provider, !online);
-        self.provider = provider;
+        tiles::record_basemap_probe(ctx, name, &basemap, !online);
+        self.basemap = basemap;
     }
 
     fn plane_texture(&mut self, ctx: &egui::Context) -> TextureId {
@@ -259,7 +262,7 @@ impl MapView {
     /// The Spectrum map has its own viewport and uses only the routes and nearest marker.
     pub fn show_nearest(&mut self, ui: &mut egui::Ui, state: &AppState) {
         let gui = &state.settings.gui;
-        self.ensure_tiles(ui.ctx(), "gm_Nearest", state);
+        self.ensure_tiles(ui.ctx(), "gm_Nearest", state, ui.visuals().dark_mode);
         self.update_overlays(state);
 
         let target = nearest_view(state);
@@ -342,7 +345,7 @@ impl MapView {
                 }
             }
             draw_nearest_scale(&frame.painter, projector, memory.zoom());
-            draw_attribution(&frame.painter, rect, self.provider.attribution);
+            draw_attribution(&frame.painter, rect, self.basemap.provider.attribution);
             nearest_wheel_view(
                 ui,
                 response,
@@ -360,7 +363,8 @@ impl MapView {
 
     /// Draw the map into the remaining space of `ui`.
     pub fn show(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
-        self.ensure_tiles(&ui.ctx().clone(), "gm_Main", state);
+        let dark_ui = ui.visuals().dark_mode;
+        self.ensure_tiles(&ui.ctx().clone(), "gm_Main", state, dark_ui);
         self.update_overlays(state);
         if let Some(e) = self.user_overlay.sync(ui.ctx(), &state.settings.gui) {
             state.status = e;
@@ -402,7 +406,7 @@ impl MapView {
             memory,
             tiles,
             overlays,
-            provider,
+            basemap,
             drawn,
             user_overlay,
             ..
@@ -439,7 +443,11 @@ impl MapView {
                 && response
                     .interact_pointer_pos()
                     .is_some_and(|p| f.pos(dx).distance(p) <= 5.0 + HIT_SLACK_PX);
-            draw_attribution(&f.painter, projector.map_rect(), provider.attribution);
+            draw_attribution(
+                &f.painter,
+                projector.map_rect(),
+                basemap.provider.attribution,
+            );
             let fit = ui
                 .put(
                     Rect::from_min_size(
@@ -490,7 +498,7 @@ impl MapView {
         let (centre, zoom) = fit_view(bbox, size.x, size.y);
         let _ = self
             .memory
-            .set_zoom(zoom.min(f64::from(self.provider.max_zoom)));
+            .set_zoom(zoom.min(f64::from(self.basemap.provider.max_zoom)));
         if auto_center {
             self.memory.follow_my_position();
         } else {

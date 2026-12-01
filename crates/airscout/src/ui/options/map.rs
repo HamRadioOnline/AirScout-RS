@@ -2,7 +2,7 @@
 //! switches (`groupBox23`), the user-supplied overlay (`groupBox58`), the tracking gauges
 //! (`groupBox22`), the multi-path marks (`groupBox49`), the plane icon sizes (`groupBox30`) and
 //! the plane info window rows (`groupBox7`). The Rust-only preloader estimate and Thunderforest
-//! key follow below them (D-026).
+//! key follow below them (D-026), then the "Dark map in dark mode" check box (D-068).
 
 use super::fields::{
     fitted_checkbox, fitted_label, small_label, small_wrapped_label, whole_number,
@@ -593,7 +593,8 @@ fn info_window_group(ui: &mut Ui, s: &mut Settings, body: Rect) {
 }
 
 /// The Rust-only Map controls (D-026), after the Designer groups: the preloader tile estimate
-/// and the Thunderforest API key with its "show" toggle.
+/// and the Thunderforest API key with its "show" toggle; then the "Dark map in dark mode"
+/// check box (D-068).
 fn rust_only_controls(ui: &mut Ui, s: &mut Settings, key: &mut KeyEdit, body: Rect) {
     let g = &mut s.gui;
     // O(zoom levels), no list: cheap enough for every frame
@@ -641,6 +642,18 @@ fn rust_only_controls(ui: &mut Ui, s: &mut Settings, key: &mut KeyEdit, body: Re
     );
     widgets::put_left(ui, toggle, egui::Checkbox::new(&mut key.show, "show"));
     ui.advance_cursor_after_rect(row);
+
+    // D-068: right of the key row, after it in reading order.
+    let rect = designer_rect(body, [415, 504], [242, 17]);
+    fitted_checkbox(
+        ui,
+        "cb_Options_Map_DarkMap",
+        "Dark map in dark mode",
+        &mut g.map_dark,
+        rect,
+        rect,
+    );
+    ui.advance_cursor_after_rect(rect);
 }
 
 /// `groupBox23` "General": the overlay switches. `groupBox39` (an empty placeholder group,

@@ -4,19 +4,21 @@
 mod gui_ref;
 
 use airscout::app::{BottomTab, ControlTab, MapTab, PathEntry};
+use airscout::tiles::{take_map_probes, transport_dark, MapProbe, TileProvider};
 use airscout::ui::forms::trace::{self, Entry, Kind};
 use airscout::ui::options::OptionsTab;
 use airscout::ui::palette::contrast_ratio;
 use as_aircraft::{PlaneCategory, PlaneInfo};
 use as_geo::maidenhead::{lat_lon_from_loc, PositionInRectangle};
 use as_propagation::{PathParams, PropagationPath};
-use as_settings::{Settings, Theme, WatchlistItem};
+use as_settings::{Secret, Settings, Theme, WatchlistItem};
 use eframe::egui::{self, Color32};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use gui_ref::contrast::{disabled_rects, low_contrast, low_contrast_from, LowText};
 use gui_ref::fidelity::assert_window;
 use gui_ref::options_pages::{assert_page_matches_designer, CAT_ENGINES};
-use gui_ref::shell::{shell, Shell};
+use gui_ref::shell::{shell, tile_server, Shell, TileServer};
+use std::time::{Duration, Instant};
 
 /// The test window: the reference client is 1008×730, plus the 24 pt menu bar.
 const MAPDLG_TEST_SIZE: egui::Vec2 = egui::vec2(1008.0, 754.0);
@@ -575,4 +577,191 @@ fn every_options_page_keeps_its_layout_in_light_mode() {
         }
     }
     assert_window("OptionsDlg", &merged);
+}
+
+/// A provider named Transport Dark on the localhost `server`, the stand-in for the real one
+/// ([`airscout::tiles::TilePolicy::set_dark_override`]): tests never reach Thunderforest.
+fn local_transport_dark(server: &TileServer) -> TileProvider {
+    TileProvider {
+        name: airscout::tiles::TRANSPORT_DARK_NAME,
+        ..server.provider()
+    }
+}
+
+/// A shell with `s` whose chosen provider is `chosen` and whose Transport Dark is `dark`, both
+/// on localhost; with `download` the maps may download into the shell's tile cache.
+fn map_shell(s: Settings, chosen: &TileServer, dark: &TileServer, download: bool) -> Shell {
+    // As `main` does before the first HTTP client.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let mut sh = shell(s, OPTIONS_TEST_SIZE);
+    let dir = airscout::tiles::tiles_cache_dir(sh.data_dir.path());
+    let policy = &sh.state().tile_policy;
+    policy.set_provider_override(Some(chosen.provider()));
+    policy.set_dark_override(Some(local_transport_dark(dark)));
+    policy.set_http_cache(download.then_some(dir));
+    sh
+}
+
+/// The map probes of one pass of every map: the main map with the Spectrum map below it, then
+/// Options open on the General tab with its coverage map.
+fn every_map_probe(sh: &mut Shell) -> Vec<MapProbe> {
+    let st = sh.state();
+    st.map_tab = MapTab::Map;
+    st.bottom_tab = BottomTab::Spectrum;
+    sh.settle();
+    take_map_probes(&sh.harness.ctx);
+    sh.harness.step();
+    let mut probes = take_map_probes(&sh.harness.ctx);
+    sh.open_options(OptionsTab::General);
+    take_map_probes(&sh.harness.ctx);
+    sh.harness.step();
+    probes.extend(take_map_probes(&sh.harness.ctx));
+    for name in ["gm_Main", "gm_Nearest", "gm_Options_Coverage"] {
+        assert!(probes.iter().any(|p| p.name == name), "{name}: {probes:?}");
+    }
+    probes
+}
+
+/// The probes of `probes` that differ from `url`, `darkened` and `cached_only`.
+fn other_probes(
+    probes: &[MapProbe],
+    url: &str,
+    darkened: bool,
+    cached_only: bool,
+) -> Vec<MapProbe> {
+    probes
+        .iter()
+        .filter(|p| p.url != url || p.darkened != darkened || p.cached_only != cached_only)
+        .cloned()
+        .collect()
+}
+
+/// Dark settings with the dark map on and the user's key "TE1STKEY".
+fn dark_with_key() -> Settings {
+    let mut s = settings(Theme::Dark);
+    s.gui.map_dark = true;
+    s.gui.thunderforest_api_key = Secret::from("TE1STKEY");
+    s
+}
+
+/// With a key and downloads allowed every dark map draws Transport Dark, not darkened, and loads
+/// it over HTTP (the store has no Transport Dark tiles). The probe keeps the `{apikey}`
+/// template; only localhost is contacted.
+#[test]
+fn dark_maps_probe_transport_dark_with_a_key() {
+    let (chosen, dark) = (tile_server(), tile_server());
+    let mut sh = map_shell(dark_with_key(), &chosen, &dark, true);
+    let probes = every_map_probe(&mut sh);
+    let other = other_probes(&probes, &dark.url, false, false);
+    assert!(other.is_empty(), "{other:#?}");
+    let until = Instant::now() + Duration::from_secs(5);
+    while dark.hits() == 0 && Instant::now() < until {
+        sh.harness.step();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(dark.hits() > 0, "Transport Dark tiles load over HTTP");
+    assert!(probes.iter().all(|p| !p.url.contains("TE1STKEY")));
+    // Without the stand-in the policy picks the real Transport Dark template with the key.
+    let policy = &sh.state().tile_policy;
+    policy.set_dark_override(None);
+    let b = policy.basemap(chosen.provider(), true);
+    assert_eq!(b.provider, transport_dark(&Secret::from("TE1STKEY")));
+    assert!(!b.darkened);
+}
+
+/// Without a key the dark maps darken the chosen provider's tiles.
+#[test]
+fn dark_maps_probe_darkened_tiles_without_a_key() {
+    let (chosen, dark) = (tile_server(), tile_server());
+    let mut s = dark_with_key();
+    s.gui.thunderforest_api_key = Secret::default();
+    let mut sh = map_shell(s, &chosen, &dark, true);
+    let probes = every_map_probe(&mut sh);
+    let other = other_probes(&probes, &chosen.url, true, false);
+    assert!(other.is_empty(), "{other:#?}");
+    assert_eq!(dark.hits(), 0);
+}
+
+/// In light mode, or with the box off, the maps draw the chosen tiles as they are.
+#[test]
+fn light_or_box_off_probes_the_chosen_tiles() {
+    let mut light = dark_with_key();
+    light.gui.theme = Theme::Light;
+    let mut off = dark_with_key();
+    off.gui.map_dark = false;
+    for (at, s) in [("light", light), ("box off", off)] {
+        let (chosen, dark) = (tile_server(), tile_server());
+        let mut sh = map_shell(s, &chosen, &dark, true);
+        let probes = every_map_probe(&mut sh);
+        let other = other_probes(&probes, &chosen.url, false, false);
+        assert!(other.is_empty(), "{at}: {other:#?}");
+        assert_eq!(dark.hits(), 0, "{at}");
+    }
+}
+
+/// Review Focus 3: without an HTTP cache the maps are cache-only, so a key does not give a
+/// Transport Dark layer that could only stay blank; they darken the chosen provider's stored
+/// tiles.
+#[test]
+fn cache_only_dark_maps_are_darkened() {
+    let (chosen, dark) = (tile_server(), tile_server());
+    let mut sh = map_shell(dark_with_key(), &chosen, &dark, false);
+    let probes = every_map_probe(&mut sh);
+    let other = other_probes(&probes, &chosen.url, true, true);
+    assert!(other.is_empty(), "{other:#?}");
+    assert_eq!(dark.hits() + chosen.hits(), 0);
+}
+
+/// "Dark map in dark mode" edits the draft: Cancel keeps the stored value, OK takes it and the
+/// dark maps draw the chosen tiles as they are.
+#[test]
+fn dark_map_check_box_applies_on_ok() {
+    use egui::accesskit::{Role, Toggled};
+    let (chosen, dark) = (tile_server(), tile_server());
+    let mut sh = map_shell(dark_with_key(), &chosen, &dark, false);
+    let click = |sh: &mut Shell, name: &str| {
+        sh.harness.get_by_role_and_label(Role::Button, name).click();
+        sh.settle();
+    };
+    sh.open_options(OptionsTab::Map);
+    // The Rust-only rows lie below the Designer page: scroll there first.
+    let toggle = |sh: &mut Shell| {
+        let label = "Dark map in dark mode";
+        sh.harness
+            .get_by_role_and_label(Role::CheckBox, label)
+            .scroll_to_me();
+        sh.settle();
+        sh.harness
+            .get_by_role_and_label(Role::CheckBox, label)
+            .click();
+        sh.settle();
+    };
+    let toggled = |sh: &Shell| {
+        sh.harness
+            .get_by_role_and_label(Role::CheckBox, "Dark map in dark mode")
+            .accesskit_node()
+            .toggled()
+    };
+    assert_eq!(toggled(&sh), Some(Toggled::True));
+    toggle(&mut sh);
+    assert_eq!(toggled(&sh), Some(Toggled::False));
+    assert_eq!(
+        sh.state()
+            .options_dlg
+            .as_ref()
+            .map(|d| d.draft.gui.map_dark),
+        Some(false)
+    );
+    click(&mut sh, "Cancel");
+    assert!(sh.state().options_dlg.is_none(), "Cancel closes Options");
+    assert!(sh.state().settings.gui.map_dark);
+
+    sh.open_options(OptionsTab::Map);
+    toggle(&mut sh);
+    click(&mut sh, "OK");
+    assert!(sh.state().options_dlg.is_none(), "OK closes Options");
+    assert!(!sh.state().settings.gui.map_dark);
+    let probes = every_map_probe(&mut sh);
+    let other = other_probes(&probes, &chosen.url, false, true);
+    assert!(other.is_empty(), "{other:#?}");
 }

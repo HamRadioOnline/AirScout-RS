@@ -1,6 +1,7 @@
 //! Tile provider list and HTTP options of the map.
 use airscout::tiles::{
-    http_options, provider_by_name, providers, tile_url, tiles_cache_dir, ProviderSource,
+    http_options, provider_by_name, providers, tile_url, tiles_cache_dir, transport_dark,
+    ProviderSource, TRANSPORT_DARK_NAME,
 };
 use as_settings::Secret;
 use std::path::Path;
@@ -77,4 +78,30 @@ fn tile_url_with_key_not_in_status() {
     assert!(src.tile_url(id).contains("k3y-secret"));
     let a = src.attribution();
     assert!(!a.text.contains("k3y-secret") && !a.url.contains("k3y-secret"));
+}
+
+#[test]
+fn transport_dark_values_and_key_only_in_the_tile_url() {
+    let key = Secret::from("TE1STKEY");
+    let p = transport_dark(&key);
+    assert_eq!(p.name, TRANSPORT_DARK_NAME);
+    assert_eq!(
+        p.url,
+        "https://tile.thunderforest.com/transport-dark/{z}/{x}/{y}.png?apikey={apikey}"
+    );
+    assert_eq!(p.max_zoom, 22);
+    assert_eq!(
+        p.attribution,
+        "Maps © Thunderforest, Data © OpenStreetMap contributors"
+    );
+    assert_eq!(p.attribution_url, "https://www.thunderforest.com/");
+    assert_eq!(
+        tile_url(&p, 1, 2, 3),
+        "https://tile.thunderforest.com/transport-dark/3/1/2.png?apikey=TE1STKEY"
+    );
+    assert!(!format!("{p:?}").contains("TE1STKEY"));
+    // Never one the user picks in Options.
+    assert!(providers(&key)
+        .iter()
+        .all(|q| q.name != TRANSPORT_DARK_NAME));
 }

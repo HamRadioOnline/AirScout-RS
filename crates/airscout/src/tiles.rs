@@ -71,6 +71,167 @@ pub fn providers(key: &Secret) -> Vec<TileProvider> {
     list
 }
 
+/// Name of Thunderforest "Transport Dark", the dark basemap ([`TilePolicy::basemap`]).
+pub const TRANSPORT_DARK_NAME: &str = "Transport Dark";
+
+/// Thunderforest "Transport Dark" with `key`. It is not in [`providers`]: the user never picks
+/// it. It has no GMap `DbId`, so its tiles are never in the tile store, the map preloader or
+/// "Download data for the area"; they load over HTTP into the disk cache only.
+pub fn transport_dark(key: &Secret) -> TileProvider {
+    TileProvider {
+        name: TRANSPORT_DARK_NAME,
+        url: "https://tile.thunderforest.com/transport-dark/{z}/{x}/{y}.png?apikey={apikey}".into(),
+        attribution: "Maps © Thunderforest, Data © OpenStreetMap contributors",
+        attribution_url: "https://www.thunderforest.com/",
+        max_zoom: 22,
+        api_key: key.clone(),
+    }
+}
+
+/// The basemap a map draws: `provider`'s tiles, darkened while drawing if `darkened`
+/// ([`Darkened`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Basemap {
+    pub provider: TileProvider,
+    pub darkened: bool,
+}
+
+impl Basemap {
+    fn plain(provider: TileProvider) -> Self {
+        Self {
+            provider,
+            darkened: false,
+        }
+    }
+
+    fn darkened(provider: TileProvider) -> Self {
+        Self {
+            provider,
+            darkened: true,
+        }
+    }
+}
+
+/// One colour of a light map tile in the dark style: as the CSS filter
+/// `invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.7)`. Inverting
+/// makes the light ground dark, the hue turn brings water back to blue and parks to green, the
+/// rest softens the result. Each step is clamped to 0..=1, as CSS does.
+pub fn darken_rgb(p: [u8; 3]) -> [u8; 3] {
+    fn clamp(c: [f32; 3]) -> [f32; 3] {
+        c.map(|v| v.clamp(0.0, 1.0))
+    }
+    fn matrix(m: [[f32; 3]; 3], c: [f32; 3]) -> [f32; 3] {
+        clamp(m.map(|row| row[0] * c[0] + row[1] * c[1] + row[2] * c[2]))
+    }
+    // hue-rotate(180deg): the CSS matrix with cos = -1, sin = 0.
+    const HUE_180: [[f32; 3]; 3] = [
+        [-0.574, 1.430, 0.144],
+        [0.426, 0.430, 0.144],
+        [0.426, 1.430, -0.856],
+    ];
+    const S: f32 = 0.7;
+    const SATURATE: [[f32; 3]; 3] = [
+        [0.213 + 0.787 * S, 0.715 - 0.715 * S, 0.072 - 0.072 * S],
+        [0.213 - 0.213 * S, 0.715 + 0.285 * S, 0.072 - 0.072 * S],
+        [0.213 - 0.213 * S, 0.715 - 0.715 * S, 0.072 + 0.928 * S],
+    ];
+    let c = p.map(|v| 1.0 - f32::from(v) / 255.0);
+    let c = matrix(HUE_180, c);
+    let c = clamp(c.map(|v| v * 0.92));
+    let c = clamp(c.map(|v| (v - 0.5) * 0.88 + 0.5));
+    let c = matrix(SATURATE, c);
+    c.map(|v| (v * 255.0).round() as u8)
+}
+
+/// The encoded tile image `encoded` (PNG or JPEG) with every pixel through [`darken_rgb`],
+/// as a PNG; `None` if it does not decode (an error body, for example).
+pub fn darken_image(encoded: &[u8]) -> Option<Vec<u8>> {
+    use image::ImageEncoder as _;
+    let mut img = image::load_from_memory(encoded).ok()?.into_rgba8();
+    for px in img.pixels_mut() {
+        let [r, g, b] = darken_rgb([px[0], px[1], px[2]]);
+        px.0 = [r, g, b, px[3]];
+    }
+    let mut out = Vec::new();
+    image::codecs::png::PngEncoder::new_with_quality(
+        &mut out,
+        image::codecs::png::CompressionType::Fast,
+        image::codecs::png::FilterType::Adaptive,
+    )
+    .write_image(
+        img.as_raw(),
+        img.width(),
+        img.height(),
+        image::ExtendedColorType::Rgba8,
+    )
+    .ok()?;
+    Some(out)
+}
+
+/// A tile source whose ready tiles are darkened ([`darken_image`]); `Loading` and `Missing`
+/// pass through, and so does a tile that does not decode. Each tile is darkened once: the
+/// result is memoised per [`TileId`] while `inner` answers with the same data, and the memo is
+/// cleared when it holds [`MEMO_CAP`] tiles.
+pub struct Darkened<F: TiledSource> {
+    inner: F,
+    /// Per tile: the data `inner` gave and what it was turned into.
+    memo: HashMap<TileId, (Arc<SourceData>, Arc<SourceData>)>,
+}
+
+impl<F: TiledSource> Darkened<F> {
+    pub fn new(inner: F) -> Self {
+        Self {
+            inner,
+            memo: HashMap::new(),
+        }
+    }
+
+    fn remember(&mut self, id: TileId, from: Arc<SourceData>, to: Arc<SourceData>) {
+        if self.memo.len() >= MEMO_CAP {
+            self.memo.clear();
+        }
+        self.memo.insert(id, (from, to));
+    }
+}
+
+impl<F: TiledSource> TiledSource for Darkened<F> {
+    fn data(&mut self, tile_id: TileId) -> TileData {
+        let data = match self.inner.data(tile_id) {
+            TileData::Ready(data) => data,
+            other => return other,
+        };
+        if let Some((from, to)) = self.memo.get(&tile_id) {
+            if Arc::ptr_eq(from, &data) {
+                return TileData::Ready(to.clone());
+            }
+        }
+        let out = match data.as_ref() {
+            SourceData::Encoded(bytes) => darken_image(bytes)
+                .map(|png| Arc::new(SourceData::Encoded(png.into())))
+                .unwrap_or_else(|| data.clone()),
+            _ => data.clone(),
+        };
+        self.remember(tile_id, data, out.clone());
+        TileData::Ready(out)
+    }
+
+    fn attribution(&self) -> Attribution {
+        self.inner.attribution()
+    }
+
+    fn tile_size(&self) -> u32 {
+        self.inner.tile_size()
+    }
+
+    fn max_zoom(&self) -> u8 {
+        self.inner.max_zoom()
+    }
+
+    fn stats(&self) -> Stats {
+        self.inner.stats()
+    }
+}
+
 /// The registrable domains of every provider's tile server (`openstreetmap.org`,
 /// `opentopomap.org`, `thunderforest.com`), taken from [`providers`] so the list follows it.
 /// The map preloader refuses a mirror on any of them (owner decision Q3).
@@ -160,27 +321,49 @@ pub fn open_store(data_dir: &Path) -> (Option<Arc<TileStore>>, Option<String>) {
 
 /// The map layer of provider `p`: tiles from `store` first, else over HTTP with the disk cache
 /// in `cache_dir`.
-// `Style` is a unit struct only while the walkers `vector` feature is off; `default()` builds
-// in both cases.
-#[allow(clippy::default_constructed_unit_structs)]
 pub fn tile_layer(
     p: &TileProvider,
     store: Option<Arc<TileStore>>,
     cache_dir: &Path,
     ctx: &eframe::egui::Context,
 ) -> StyledSources {
-    StyledSources::new(Style::default(), ctx.clone()).with_tiled_source(
-        "",
-        StoreFirst::new(
-            store,
-            as_maps::db_id(p.name),
-            HttpSource::new(
-                ProviderSource(p.clone()),
-                http_options(cache_dir),
-                ctx.clone(),
-            ),
+    styled(http_source(p, store, cache_dir, ctx), false, ctx)
+}
+
+/// The source of [`tile_layer`]. A provider without a GMap `DbId` (Transport Dark) skips the
+/// store and loads every tile over HTTP.
+fn http_source(
+    p: &TileProvider,
+    store: Option<Arc<TileStore>>,
+    cache_dir: &Path,
+    ctx: &eframe::egui::Context,
+) -> StoreFirst<HttpSource> {
+    StoreFirst::new(
+        store,
+        as_maps::db_id(p.name),
+        HttpSource::new(
+            ProviderSource(p.clone()),
+            http_options(cache_dir),
+            ctx.clone(),
         ),
     )
+}
+
+/// The layer of one `source`, darkened while drawing if `darkened`.
+// `Style` is a unit struct only while the walkers `vector` feature is off; `default()` builds
+// in both cases.
+#[allow(clippy::default_constructed_unit_structs)]
+fn styled(
+    source: impl TiledSource + 'static,
+    darkened: bool,
+    ctx: &eframe::egui::Context,
+) -> StyledSources {
+    let layer = StyledSources::new(Style::default(), ctx.clone());
+    if darkened {
+        layer.with_tiled_source("", Darkened::new(source))
+    } else {
+        layer.with_tiled_source("", source)
+    }
 }
 
 /// The one runtime tile policy of the app ([`crate::app::AppState::tile_policy`]): whether a
@@ -194,11 +377,28 @@ pub fn tile_layer(
 #[derive(Clone, Default)]
 pub struct TilePolicy(Arc<RwLock<PolicyState>>);
 
-#[derive(Default)]
 struct PolicyState {
     http_cache: Option<PathBuf>,
     committed: Option<TileProvider>,
     provider_override: Option<TileProvider>,
+    /// `gui.map_dark`: dark UI draws a dark basemap.
+    dark_map: bool,
+    /// The Thunderforest key Transport Dark may use; never empty.
+    dark_key: Option<Secret>,
+    dark_override: Option<TileProvider>,
+}
+
+impl Default for PolicyState {
+    fn default() -> Self {
+        Self {
+            http_cache: None,
+            committed: None,
+            provider_override: None,
+            dark_map: true,
+            dark_key: None,
+            dark_override: None,
+        }
+    }
 }
 
 impl TilePolicy {
@@ -254,6 +454,48 @@ impl TilePolicy {
     #[doc(hidden)]
     pub fn provider_override(&self) -> Option<TileProvider> {
         self.read().provider_override.clone()
+    }
+
+    /// Whether dark UI draws a dark basemap (`gui.map_dark`).
+    pub fn set_dark_map(&self, on: bool) {
+        if self.read().dark_map != on {
+            self.write().dark_map = on;
+        }
+    }
+
+    /// The Thunderforest key in effect for Transport Dark: the user's key; `None` or an empty
+    /// key leaves the dark maps on darkened tiles.
+    pub fn set_dark_key(&self, key: Option<Secret>) {
+        let key = key.filter(|k| !k.is_empty());
+        if self.read().dark_key != key {
+            self.write().dark_key = key;
+        }
+    }
+
+    /// Draw `provider` wherever Transport Dark would be drawn. Test seam: a localhost tile
+    /// server, so tests never reach Thunderforest.
+    #[doc(hidden)]
+    pub fn set_dark_override(&self, provider: Option<TileProvider>) {
+        self.write().dark_override = provider;
+    }
+
+    /// The basemap of a map that would draw `chosen`. Light UI (`dark_ui` false) or the dark
+    /// map off: `chosen` as it is. Else Transport Dark while a key is in effect and the maps
+    /// may download, otherwise `chosen` darkened, so a map that cannot download never gets a
+    /// Transport Dark layer that could only stay blank.
+    pub fn basemap(&self, chosen: TileProvider, dark_ui: bool) -> Basemap {
+        let st = self.read();
+        if !dark_ui || !st.dark_map {
+            return Basemap::plain(chosen);
+        }
+        match (&st.dark_key, st.http_cache.is_some()) {
+            (Some(key), true) => Basemap::plain(
+                st.dark_override
+                    .clone()
+                    .unwrap_or_else(|| transport_dark(key)),
+            ),
+            _ => Basemap::darkened(chosen),
+        }
     }
 }
 
@@ -323,34 +565,47 @@ impl MapTiles {
         }
     }
 
-    /// The map layer of `p`; `None` for a cache-only layer without a store (a blank map).
-    pub(crate) fn layer(
-        &self,
-        p: &TileProvider,
-        ctx: &eframe::egui::Context,
-    ) -> Option<StyledSources> {
+    /// The basemap of a map whose own provider is `own`: with a policy its
+    /// [`TilePolicy::basemap`] of [`Self::provider_or`]; a cache-only map has no `gui.map_dark`
+    /// of its own and takes it as on (the default), so dark UI darkens its provider.
+    pub fn basemap(&self, own: TileProvider, dark_ui: bool) -> Basemap {
+        let provider = self.provider_or(own);
+        match &self.policy {
+            Some(p) => p.basemap(provider, dark_ui),
+            None if dark_ui => Basemap::darkened(provider),
+            None => Basemap::plain(provider),
+        }
+    }
+
+    /// The map layer of `b`; `None` for a cache-only layer without a store (a blank map).
+    pub fn layer(&self, b: &Basemap, ctx: &eframe::egui::Context) -> Option<StyledSources> {
+        let p = &b.provider;
         match self.http_cache() {
-            Some(dir) => Some(tile_layer(p, self.store.clone(), &dir, ctx)),
+            Some(dir) => Some(styled(
+                http_source(p, self.store.clone(), &dir, ctx),
+                b.darkened,
+                ctx,
+            )),
             None => self
                 .store
                 .as_ref()
-                .map(|st| cached_tile_layer(p, st.clone(), ctx)),
+                .map(|st| cached_tile_layer(b, st.clone(), ctx)),
         }
     }
 }
 
 /// The basemap layer of one dialog or wizard map: built from a [`MapTiles`] and rebuilt when
-/// the provider or the download policy changes.
+/// the basemap or the download policy changes.
 #[derive(Default)]
 pub(crate) struct MapLayer {
     tiles: Option<StyledSources>,
-    /// The provider of `tiles` and whether they download.
-    key: Option<(TileProvider, bool)>,
+    /// The basemap of `tiles` and whether they download.
+    key: Option<(Basemap, bool)>,
 }
 
 impl MapLayer {
-    /// Bring the layer up to date with `source` (the provider from
-    /// [`MapTiles::provider_or`] of `own`) and record the probe of the map `name`.
+    /// Bring the layer up to date with `source` (the basemap from [`MapTiles::basemap`] of
+    /// `own` in the context's theme) and record the probe of the map `name`.
     pub(crate) fn update(
         &mut self,
         ctx: &eframe::egui::Context,
@@ -358,13 +613,14 @@ impl MapLayer {
         source: &MapTiles,
         own: TileProvider,
     ) {
-        let provider = source.provider_or(own);
+        let basemap = source.basemap(own, ctx.global_style().visuals.dark_mode);
         let online = !source.is_cache_only();
-        if self.key.as_ref() != Some(&(provider.clone(), online)) {
-            self.tiles = source.layer(&provider, ctx);
-            self.key = Some((provider.clone(), online));
+        let key = (basemap, online);
+        if self.key.as_ref() != Some(&key) {
+            self.tiles = source.layer(&key.0, ctx);
+            self.key = Some(key.clone());
         }
-        record_map_probe(ctx, name, &provider, !online);
+        record_basemap_probe(ctx, name, &key.0, !online);
     }
 
     /// The layer, if any (none: a cache-only map without a store).
@@ -381,7 +637,7 @@ impl MapLayer {
     /// map's painter ([`crate::ui::map::draw_credit`]).
     pub(crate) fn credit(&self) -> Option<&'static str> {
         self.tiles.as_ref()?;
-        self.key.as_ref().map(|(p, _)| p.attribution)
+        self.key.as_ref().map(|(b, _)| b.provider.attribution)
     }
 }
 
@@ -396,6 +652,8 @@ pub struct MapProbe {
     /// Whether the layer is the cache-only one ([`cached_tile_layer`]); `false` for the main
     /// map's store-first + HTTP layer ([`tile_layer`], see [`MapTiles`]).
     pub cached_only: bool,
+    /// Whether the tiles are darkened while drawing ([`Basemap::darkened`]).
+    pub darkened: bool,
 }
 
 /// The per-context storage of [`MapProbe`]s.
@@ -412,6 +670,17 @@ pub fn record_map_probe(
     provider: &TileProvider,
     cached_only: bool,
 ) {
+    record_basemap_probe(ctx, name, &Basemap::plain(provider.clone()), cached_only);
+}
+
+/// [`record_map_probe`] of the basemap `b`, with its darkening.
+#[doc(hidden)]
+pub fn record_basemap_probe(
+    ctx: &eframe::egui::Context,
+    name: &str,
+    b: &Basemap,
+    cached_only: bool,
+) {
     if !crate::ui::forms::trace::is_enabled(ctx) {
         return;
     }
@@ -419,8 +688,9 @@ pub fn record_map_probe(
         d.get_temp_mut_or(eframe::egui::Id::unique(MAP_PROBES), Vec::new())
             .push(MapProbe {
                 name: name.to_owned(),
-                url: provider.url.clone(),
+                url: b.provider.url.clone(),
                 cached_only,
+                darkened: b.darkened,
             });
     });
 }
@@ -468,15 +738,12 @@ impl TiledSource for MissingTiles {
 /// on a cache miss the tile is left missing (blank) and nothing is downloaded.
 /// The dialog maps use it while the main map may not download, and the first-run wizard always
 /// ([`MapTiles`]).
-// `Style` is a unit struct only while the walkers `vector` feature is off; `default()` builds
-// in both cases.
-#[allow(clippy::default_constructed_unit_structs)]
 pub(crate) fn cached_tile_layer(
-    p: &TileProvider,
+    b: &Basemap,
     store: Arc<TileStore>,
     ctx: &eframe::egui::Context,
 ) -> StyledSources {
-    StyledSources::new(Style::default(), ctx.clone()).with_tiled_source("", cached_source(p, store))
+    styled(cached_source(&b.provider, store), b.darkened, ctx)
 }
 
 /// The source of [`cached_tile_layer`]: the store first, else a blank tile.
@@ -778,7 +1045,7 @@ mod tests {
         assert_eq!(s.stats().in_progress, 0);
         // The layer the views draw is built from that source.
         let ctx = eframe::egui::Context::default();
-        let layer = cached_tile_layer(&p, store, &ctx);
+        let layer = cached_tile_layer(&Basemap::plain(p.clone()), store, &ctx);
         let texts: Vec<&str> = layer.attributions().iter().map(|a| a.text).collect();
         assert_eq!(texts, [p.attribution]);
         assert_eq!(layer.stats().in_progress, 0);
@@ -815,17 +1082,19 @@ mod tests {
         let policy = TilePolicy::default();
         let off = MapTiles::like_main_map(None, &policy);
         assert!(off.is_cache_only());
-        assert!(off.layer(&p, &ctx).is_none());
+        assert!(off.layer(&Basemap::plain(p.clone()), &ctx).is_none());
         let (_dir, store) = store_with(DBID_OSM);
         let off = MapTiles::like_main_map(Some(store.clone()), &policy);
         assert!(off.is_cache_only());
-        assert!(off.layer(&p, &ctx).is_some());
+        assert!(off.layer(&Basemap::plain(p.clone()), &ctx).is_some());
         // It may: the main map's store-first + HTTP layer, also without a store; the change
         // reaches the `MapTiles` handed out before it, and so does its revocation.
         let on = MapTiles::like_main_map(None, &policy);
         policy.set_http_cache(Some(cache.path().to_path_buf()));
         assert!(!on.is_cache_only() && !off.is_cache_only());
-        let layer = on.layer(&p, &ctx).expect("an HTTP layer without a store");
+        let layer = on
+            .layer(&Basemap::plain(p.clone()), &ctx)
+            .expect("an HTTP layer without a store");
         let texts: Vec<&str> = layer.attributions().iter().map(|a| a.text).collect();
         assert_eq!(texts, [p.attribution]);
         policy.set_http_cache(None);
@@ -836,6 +1105,283 @@ mod tests {
         policy.set_committed("OpenTopoMap", &Secret::default());
         assert_eq!(on.provider_or(p.clone()), topo);
         assert!(MapTiles::cache_only(Some(store)).is_cache_only());
+    }
+
+    /// Relative luminance in 0..=255 (Rec. 709 weights).
+    fn luma([r, g, b]: [u8; 3]) -> f32 {
+        0.2126 * f32::from(r) + 0.7152 * f32::from(g) + 0.0722 * f32::from(b)
+    }
+
+    #[test]
+    fn darken_rgb_turns_white_dark_and_keeps_hue() {
+        assert!(luma(darken_rgb([255, 255, 255])) < 40.0);
+        // Black roads and labels turn light.
+        assert!(luma(darken_rgb([0, 0, 0])) > 180.0);
+        // OSM water stays bluish, parks stay greenish.
+        let water = darken_rgb([170, 211, 223]);
+        assert!(water[2] > water[0], "{water:?}");
+        let park = darken_rgb([200, 230, 180]);
+        assert!(park[1] > park[0] && park[1] > park[2], "{park:?}");
+    }
+
+    /// A PNG of `w`×`h` pixels, all `rgb`.
+    fn png_of(w: u32, h: u32, rgb: [u8; 3]) -> Vec<u8> {
+        let img = image::RgbImage::from_pixel(w, h, image::Rgb(rgb));
+        let mut out = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut out, image::ImageFormat::Png).unwrap();
+        out.into_inner()
+    }
+
+    #[test]
+    fn darken_image_round_trips_a_png() {
+        let out = darken_image(&png_of(2, 2, [255, 255, 255])).expect("a PNG");
+        assert_eq!(image::guess_format(&out).unwrap(), image::ImageFormat::Png);
+        let img = image::load_from_memory(&out).unwrap().into_rgba8();
+        assert_eq!(img.dimensions(), (2, 2));
+        for p in img.pixels() {
+            assert!(luma([p[0], p[1], p[2]]) < 40.0, "{p:?}");
+            assert_eq!(p[3], 255);
+        }
+    }
+
+    #[test]
+    fn darken_image_rejects_non_images() {
+        assert_eq!(darken_image(b"{\"error\":1}"), None);
+        assert_eq!(darken_image(PNG), None);
+    }
+
+    /// A source with a white PNG at `ID`, `Loading` at x 35 and `Missing` elsewhere; counts its
+    /// calls.
+    struct Tiles {
+        png: Arc<SourceData>,
+        calls: usize,
+    }
+
+    impl TiledSource for Tiles {
+        fn data(&mut self, tile_id: TileId) -> TileData {
+            self.calls += 1;
+            match tile_id.x {
+                _ if tile_id == ID => TileData::Ready(self.png.clone()),
+                35 => TileData::Loading,
+                _ => TileData::Missing,
+            }
+        }
+
+        fn attribution(&self) -> Attribution {
+            Fake::default().attribution()
+        }
+
+        fn max_zoom(&self) -> u8 {
+            17
+        }
+    }
+
+    #[test]
+    fn darkened_source_darkens_ready_tiles_and_passes_missing() {
+        let png = png_of(4, 4, [255, 255, 255]);
+        let mut s = Darkened::new(Tiles {
+            png: Arc::new(SourceData::Encoded(png.clone().into())),
+            calls: 0,
+        });
+        let TileData::Ready(first) = s.data(ID) else {
+            panic!("ready")
+        };
+        let bytes = ready_bytes(&TileData::Ready(first.clone())).unwrap();
+        assert_ne!(bytes, png);
+        let img = image::load_from_memory(&bytes).unwrap().into_rgb8();
+        assert!(img.pixels().all(|p| luma(p.0) < 40.0));
+        // Darkened once: the second answer is the memoised tile.
+        let TileData::Ready(second) = s.data(ID) else {
+            panic!("ready")
+        };
+        assert!(Arc::ptr_eq(&first, &second));
+        assert!(matches!(s.data(TileId { x: 35, ..ID }), TileData::Loading));
+        assert!(matches!(s.data(TileId { x: 36, ..ID }), TileData::Missing));
+        assert_eq!(s.inner.calls, 4);
+        assert_eq!(s.attribution().text, "fake");
+        assert_eq!(s.max_zoom(), 17);
+        // A body that is no image passes as it is.
+        let json = Arc::new(SourceData::Encoded(b"{\"error\":1}".to_vec().into()));
+        let mut s = Darkened::new(Tiles {
+            png: json.clone(),
+            calls: 0,
+        });
+        let TileData::Ready(got) = s.data(ID) else {
+            panic!("ready")
+        };
+        assert!(Arc::ptr_eq(&got, &json));
+    }
+
+    #[test]
+    fn darkened_memo_is_capped() {
+        let mut s = Darkened::new(Tiles {
+            png: Arc::new(SourceData::Encoded(png_of(1, 1, [9, 9, 9]).into())),
+            calls: 0,
+        });
+        for _ in 0..=MEMO_CAP {
+            let _ = s.data(ID);
+        }
+        for x in 0..MEMO_CAP as u32 + 2 {
+            s.remember(
+                TileId { x, y: 0, zoom: 3 },
+                s.inner.png.clone(),
+                s.inner.png.clone(),
+            );
+        }
+        assert!(s.memo.len() <= MEMO_CAP);
+    }
+
+    #[test]
+    fn basemap_rules() {
+        let key = Secret::from("TE1STKEY");
+        let chosen = osm_provider();
+        let dark = transport_dark(&key);
+        let plain = Basemap {
+            provider: chosen.clone(),
+            darkened: false,
+        };
+        let darkened = Basemap {
+            provider: chosen.clone(),
+            darkened: true,
+        };
+        let td = Basemap {
+            provider: dark.clone(),
+            darkened: false,
+        };
+        let some = Some(key.clone());
+        let empty = Some(Secret::default());
+        // (dark UI, map_dark, key in effect, may download) → basemap
+        let table = [
+            (false, true, some.clone(), true, &plain),
+            (false, false, some.clone(), true, &plain),
+            (false, true, None, false, &plain),
+            (true, false, some.clone(), true, &plain),
+            (true, false, None, false, &plain),
+            (true, true, some.clone(), true, &td),
+            (true, true, None, true, &darkened),
+            (true, true, empty, true, &darkened),
+            (true, true, some.clone(), false, &darkened),
+            (true, true, None, false, &darkened),
+        ];
+        let cache = tempfile::tempdir().unwrap();
+        for (dark_ui, map_dark, key, may_download, want) in table {
+            let p = TilePolicy::default();
+            p.set_dark_map(map_dark);
+            p.set_dark_key(key.clone());
+            p.set_http_cache(may_download.then(|| cache.path().to_path_buf()));
+            let at = format!("{dark_ui} {map_dark} {key:?} {may_download}");
+            assert_eq!(&p.basemap(chosen.clone(), dark_ui), want, "{at}");
+        }
+        // The dark map is on by default, as `gui.map_dark` is.
+        assert_eq!(
+            TilePolicy::default().basemap(chosen.clone(), true),
+            darkened
+        );
+        // A dialog map that follows the policy draws the policy's provider.
+        let p = TilePolicy::default();
+        p.set_dark_key(Some(key.clone()));
+        let topo = provider_by_name("OpenTopoMap", &Secret::default());
+        let follows = MapTiles::like_main_map(None, &p);
+        assert_eq!(follows.basemap(topo.clone(), true), darkened);
+        p.set_http_cache(Some(cache.path().to_path_buf()));
+        assert_eq!(follows.basemap(topo.clone(), true), td);
+        assert_eq!(follows.basemap(topo.clone(), false), plain);
+        // The test seam stands in for Transport Dark only.
+        let local = TileProvider {
+            name: TRANSPORT_DARK_NAME,
+            url: "http://127.0.0.1:1/{z}/{x}/{y}.png".into(),
+            ..dark.clone()
+        };
+        p.set_dark_override(Some(local.clone()));
+        assert_eq!(follows.basemap(topo.clone(), true).provider, local);
+        assert_eq!(follows.basemap(topo.clone(), false), plain);
+        p.set_dark_key(None);
+        assert_eq!(follows.basemap(topo.clone(), true), darkened);
+        // Cache-only maps have no policy: dark UI darkens their own (or override) provider.
+        let own = MapTiles::cache_only(None);
+        let topo_dark = Basemap {
+            provider: topo.clone(),
+            darkened: true,
+        };
+        assert_eq!(own.basemap(topo.clone(), true), topo_dark);
+        assert_eq!(
+            own.basemap(topo.clone(), false),
+            Basemap {
+                darkened: false,
+                ..topo_dark.clone()
+            }
+        );
+        let over = MapTiles::cache_only(None).with_provider_override(Some(chosen.clone()));
+        assert_eq!(over.basemap(topo, true), darkened);
+    }
+
+    #[test]
+    fn transport_dark_is_never_in_the_store() {
+        assert_eq!(as_maps::db_id(TRANSPORT_DARK_NAME), None);
+        // So its layer skips the store and asks the tile server for every tile.
+        let (_dir, store) = store_with(DBID_OSM);
+        let mut s = StoreFirst::new(
+            Some(store),
+            as_maps::db_id(TRANSPORT_DARK_NAME),
+            Fake::default(),
+        );
+        assert!(matches!(s.data(ID), TileData::Missing));
+        assert_eq!(s.fallback.calls, vec![ID]);
+        // No mirror: neither the preloader nor "Download data for the area" fetches it.
+        let mirror = as_settings::Settings::default().background.map_mirror_url;
+        assert!(crate::map_preloader::map_mirror_ok(TRANSPORT_DARK_NAME, &mirror).is_err());
+    }
+
+    #[test]
+    fn darkened_layers_keep_the_credit_of_the_chosen_provider() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let ctx = eframe::egui::Context::default();
+        let (_dir, store) = store_with(DBID_OSM);
+        let b = Basemap {
+            provider: osm_provider(),
+            darkened: true,
+        };
+        let cached = MapTiles::cache_only(Some(store.clone()));
+        let layer = cached.layer(&b, &ctx).expect("a cache-only layer");
+        let texts: Vec<&str> = layer.attributions().iter().map(|a| a.text).collect();
+        assert_eq!(texts, [b.provider.attribution]);
+        let policy = TilePolicy::default();
+        let cache = tempfile::tempdir().unwrap();
+        policy.set_http_cache(Some(cache.path().to_path_buf()));
+        let online = MapTiles::like_main_map(Some(store), &policy);
+        let layer = online.layer(&b, &ctx).expect("an HTTP layer");
+        let texts: Vec<&str> = layer.attributions().iter().map(|a| a.text).collect();
+        assert_eq!(texts, [b.provider.attribution]);
+    }
+
+    #[test]
+    fn map_layer_follows_the_basemap() {
+        let ctx = eframe::egui::Context::default();
+        ctx.set_theme(eframe::egui::Theme::Dark);
+        let (_dir, store) = store_with(DBID_OSM);
+        let source = MapTiles::cache_only(Some(store));
+        let mut layer = MapLayer::default();
+        let update = |ctx: &eframe::egui::Context, layer: &mut MapLayer| {
+            let mut out = ctx.run_ui(Default::default(), |ui| {
+                layer.update(ui.ctx(), "gm_Test", &source, osm_provider());
+            });
+            out.textures_delta.clear();
+        };
+        update(&ctx, &mut layer);
+        assert_eq!(
+            layer.key,
+            Some((
+                Basemap {
+                    provider: osm_provider(),
+                    darkened: true
+                },
+                false
+            ))
+        );
+        assert_eq!(layer.credit(), Some(osm_provider().attribution));
+        ctx.set_theme(eframe::egui::Theme::Light);
+        update(&ctx, &mut layer);
+        assert_eq!(layer.key.as_ref().map(|(b, _)| b.darkened), Some(false));
     }
 
     #[test]

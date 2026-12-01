@@ -569,12 +569,16 @@ impl AppState {
     }
 
     /// Mirror the stored (committed) provider, `gui.map_provider` with the Thunderforest key,
-    /// into [`Self::tile_policy`]; an unsaved Options draft never reaches it. The shell calls it
-    /// in each pass, and so do [`Self::map_tiles`] and [`Self::dialog_tile_provider`].
+    /// `gui.map_dark` and the key in effect for Transport Dark (the user's) into
+    /// [`Self::tile_policy`]; an unsaved Options draft never reaches it. The shell calls it in
+    /// each pass, and so do [`Self::map_tiles`] and [`Self::dialog_tile_provider`].
     pub fn sync_tile_policy(&self) {
         let gui = &self.settings.gui;
         self.tile_policy
             .set_committed(&gui.map_provider, &gui.thunderforest_api_key);
+        self.tile_policy.set_dark_map(gui.map_dark);
+        self.tile_policy
+            .set_dark_key(Some(gui.thunderforest_api_key.clone()));
     }
 
     /// The tile provider of the maps: the committed one ([`Self::tile_policy`]; the test

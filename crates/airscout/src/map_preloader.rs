@@ -657,6 +657,28 @@ mod tests {
         assert_eq!(preload_gate(&s), PreloadGate::Skip);
     }
 
+    /// The dark basemap (D-069) only changes what the maps draw: the preloader keeps the chosen
+    /// provider, so a dark theme with a Thunderforest key never preloads Transport Dark.
+    #[test]
+    fn dark_basemap_keeps_the_chosen_provider() {
+        let dark = |mut s: Settings| {
+            s.gui.theme = as_settings::Theme::Dark;
+            s.gui.map_dark = true;
+            s.gui.thunderforest_api_key = "TE1STKEY".into();
+            s
+        };
+        assert_eq!(
+            preload_gate(&dark(wanted())),
+            PreloadGate::Run { max_zoom: 11 }
+        );
+        let mut s = dark(wanted());
+        s.gui.map_provider = "OpenTopoMap".into();
+        assert_eq!(
+            preload_gate(&s),
+            PreloadGate::NoMirror("OpenTopoMap".into())
+        );
+    }
+
     /// C# returns at once without GLOBE, SRTM3 or SRTM1 (MapPreloader.cs:115-123).
     #[test]
     fn needs_an_elevation_model() {

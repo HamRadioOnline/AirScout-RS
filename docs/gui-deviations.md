@@ -476,3 +476,17 @@ Window: MapDlg
 Differs: The Rust-only menu bar (D-002) has a "View" menu after "File" with a "Theme" submenu of three radio items: System, Light and Dark. A choice applies at once and saves the settings file. Options is modal, as in the original, so the menu cannot be reached while Options is open; `AppState::set_theme` still sets an open Options draft too, so OK there never reverts a theme set while it is open.
 Why: Owner decision 2026-11-30: a quick switch without opening Options. The upstream window has no menu strip; the menu must not displace any original control.
 Approved: owner 2026-11-30
+
+## D-068 Dark map check box on the Map tab
+
+Window: OptionsDlg
+Differs: Below the Rust-only Thunderforest key row of the Map tab, AirScout-RS shows the Rust-only check box "Dark map in dark mode" (`cb_Options_Map_DarkMap`, at `[415, 504]` 242×17). It edits `gui.map_dark` (default on) and applies on OK like every Options edit; Cancel keeps the stored value. A settings file without the key gets on. With the box off, every map draws the chosen tiles unchanged in dark mode too (D-069).
+Why: Owner decision 2026-11-30: a dark window draws a dark map by default, and the user can keep the light tiles. Rust-only controls go after the original controls in their nearest container.
+Approved: owner 2026-11-30
+
+## D-069 Dark basemap
+
+Window: MapDlg, OptionsDlg, FirstRunWizard
+Differs: With a dark theme and "Dark map in dark mode" on (D-068), the maps (main map, Spectrum map, Options coverage map, the dialog and wizard maps) draw a dark basemap instead of the chosen tiles. While the main map may download and a Thunderforest API key is in effect, they draw Thunderforest Transport Dark (`https://tile.thunderforest.com/transport-dark/{z}/{x}/{y}.png?apikey={apikey}`), loaded over HTTP with the HTTP tile cache; the key in effect is the user's key (`gui.thunderforest_api_key`). Otherwise they draw the chosen tiles darkened on this computer (inverted, hue turned by 180°, brightness 0.92, contrast 0.88, saturation 0.7), from the same sources as before (HTTP and offline store, or the offline store only). Transport Dark tiles are never written to or read from the offline tile store, and the map preloader and the area download keep downloading the chosen provider only. The credit line shows the provider whose tiles are drawn. The key never appears in the credit, logs or test probes. A light theme, or the box off, draws the chosen tiles as before.
+Why: Owner decision 2026-11-30: light map tiles in a dark window glare; Transport Dark is a real dark style, and darkened tiles keep the map dark without a key or offline.
+Approved: owner 2026-11-30

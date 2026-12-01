@@ -1986,6 +1986,7 @@ fn map_probe_names_the_provider() {
             name: "gm_Test".into(),
             url: server.url.clone(),
             cached_only: true,
+            darkened: false,
         }]
     );
     assert!(airscout::tiles::take_map_probes(&h.ctx).is_empty());
