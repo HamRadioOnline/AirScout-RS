@@ -329,6 +329,11 @@ jobs:
       # upload and deploy steps/jobs run only on an actual publication so an
       # unsigned candidate (no FLATPAK_GPG_PRIVATE_KEY) never deploys.
       published: ${{ steps.publish.outputs.published }}
+      # The published flatpak-repo commit is the Pages build version: Pages keys
+      # deployments by it, and GITHUB_SHA is shared by a beta and a stable tag on
+      # the same commit, which made Pages keep serving the earlier deployment.
+      pages_version: ${{ steps.pages-tree.outputs.sha }}
+      pages_artifact: ${{ steps.pages-upload.outputs.artifact_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -468,6 +473,7 @@ jobs:
             exit "$rc"
           fi
       - name: Check out the preverified published commit for Pages
+        id: pages-tree
         if: ${{ steps.publish.outputs.published == 'true' }}
         run: |
           set -euo pipefail
@@ -481,7 +487,9 @@ jobs:
           [[ -z "$changes" ]] || { printf '%s\n' "$changes" >&2; exit 1; }
           packaging/tests/hosted/verify-flatpak.sh summary pages-tree
           echo "Deploying exact Flatpak repository commit $sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - name: Upload Pages artifact (published tree)
+        id: pages-upload
         if: ${{ steps.publish.outputs.published == 'true' }}
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
@@ -518,15 +526,23 @@ jobs:
       group: flatpak-repo-pages-deploy
       cancel-in-progress: false
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Deploy to Pages
         id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PAGES_BUILD_VERSION: ${{ needs.publish.outputs.pages_version }}
+          PAGES_ARTIFACT_ID: ${{ needs.publish.outputs.pages_artifact }}
+        run: python3 -I packaging/flatpak/deploy-pages.py
 
   verify-pages:
     name: Verify published Flatpak refs (${{ matrix.arch }})

@@ -1001,11 +1001,11 @@ class FlatpakTests(unittest.TestCase):
     def test_workflow_pages_deploy(self):
         workflow = WORKFLOW.read_text()
         # Actions Pages deployment: pages:write + id-token:write permissions and
-        # upload-pages-artifact + deploy-pages, both pinned by full commit SHA.
+        # upload-pages-artifact pinned by full commit SHA; the deployment itself
+        # is created by packaging/flatpak/deploy-pages.py (see test_pages_deploy).
         self.assertIn("pages: write", workflow)
         self.assertIn("id-token: write", workflow)
-        for action in ("upload-pages-artifact", "deploy-pages"):
-            self.assertRegex(workflow, rf"uses: actions/{action}@[0-9a-f]{{40}}")
+        self.assertRegex(workflow, r"uses: actions/upload-pages-artifact@[0-9a-f]{40}")
 
     def test_workflow_stale_base_reprepare(self):
         workflow = WORKFLOW.read_text()

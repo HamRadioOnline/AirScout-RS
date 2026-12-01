@@ -388,7 +388,11 @@ unlocks.
   package public. Unlocks the container channel.
 - **GitHub Pages.** Enable Pages with Source = "GitHub Actions" so the release
   workflow can deploy the `flatpak-repo` tree through the `github-pages`
-  environment. Unlocks the Flatpak channel.
+  environment. Unlocks the Flatpak channel. The deployment uses the published
+  `flatpak-repo` commit as its Pages build version
+  (`packaging/flatpak/deploy-pages.py`), not the tagged commit: Pages keys
+  deployments by build version, so a beta and a stable tag on the same commit
+  would otherwise leave Pages serving the beta deployment.
 
 ## Source and license
 
