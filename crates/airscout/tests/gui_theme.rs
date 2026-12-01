@@ -18,7 +18,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use gui_ref::contrast::{disabled_rects, low_contrast, low_contrast_from, LowText};
 use gui_ref::fidelity::assert_window;
 use gui_ref::options_pages::{assert_page_matches_designer, CAT_ENGINES};
-use gui_ref::shell::{shell, tile_server, Args, Call, Shell, TileServer};
+use gui_ref::shell::{shell, tile_server, tile_server_answering, Args, Call, Shell, TileServer};
 use std::time::{Duration, Instant};
 
 /// The test window: the reference client is 1008×730, plus the 24 pt menu bar.
@@ -697,6 +697,8 @@ fn dark_mode_requests_one_key_check_and_draws_darkened_until_ok() {
     assert!(probes.iter().any(|p| p.name == "gm_Main"), "{probes:?}");
     let other = other_probes(&probes, &chosen.url, true, false);
     assert!(other.is_empty(), "{other:#?}");
+    // Before a verdict the cached Transport Dark tiles come first (Ruling A).
+    assert!(probes.iter().all(|p| p.cached_dark), "{probes:#?}");
     let checks = key_checks(&sh);
     assert_eq!(checks.len(), 1, "{checks:?}");
     assert!(checks[0].is_network());
@@ -722,6 +724,7 @@ fn refused_key_check_keeps_the_dark_maps_darkened() {
     let probes = every_map_probe(&mut sh);
     let other = other_probes(&probes, &chosen.url, true, false);
     assert!(other.is_empty(), "{other:#?}");
+    assert!(probes.iter().all(|p| !p.cached_dark), "{probes:#?}");
     assert_eq!(key_checks(&sh).len(), 1);
 }
 
@@ -751,6 +754,66 @@ fn refused_builtin_key_is_not_checked_again_after_a_personal_key() {
     let other = other_probes(&probes, &chosen.url, true, false);
     assert!(other.is_empty(), "{other:#?}");
     assert_eq!(key_checks(&sh).len(), 2);
+}
+
+/// Review Important 2 (Ruling A): Thunderforest accepts the key check, then refuses the tiles
+/// (403). Every dark map falls back to darkened tiles, the status tells it once and the key is
+/// not checked again.
+#[test]
+fn a_refused_tile_after_an_ok_check_darkens_every_map() {
+    let (chosen, dark) = (tile_server(), tile_server_answering("403 Forbidden"));
+    let mut sh = map_shell(dark_with_key(), &chosen, &dark, true);
+    let st = sh.state();
+    st.map_tab = MapTab::Map;
+    st.bottom_tab = BottomTab::Spectrum;
+    sh.settle();
+    // The pass that takes the Ok draws Transport Dark; a refused tile comes in a later pass.
+    let key_id = key_checks(&sh)
+        .last()
+        .and_then(|c| c.id)
+        .expect("a key check was asked for");
+    sh.events
+        .send(ServiceEvent::DarkTilesChecked {
+            key_id,
+            result: DarkTilesCheck::Ok,
+        })
+        .expect("the shell holds the receiver");
+    take_map_probes(&sh.harness.ctx);
+    sh.harness.step();
+    let probes = take_map_probes(&sh.harness.ctx);
+    for name in ["gm_Main", "gm_Nearest"] {
+        assert!(probes.iter().any(|p| p.name == name), "{name}: {probes:?}");
+    }
+    let template = transport_dark(&Secret::from("TE1STKEY")).url;
+    let other = other_probes(&probes, &template, false, false);
+    assert!(other.is_empty(), "{other:#?}");
+    let until = Instant::now() + Duration::from_secs(5);
+    while dark.hits() == 0 && Instant::now() < until {
+        sh.harness.step();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(dark.hits() > 0, "Transport Dark tiles load over HTTP");
+    // The refusal reaches the policy and the status; then every map is darkened.
+    let until = Instant::now() + Duration::from_secs(5);
+    while !sh.state().status.starts_with("Thunderforest") && Instant::now() < until {
+        sh.settle();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let probes = every_map_probe(&mut sh);
+    let other = other_probes(&probes, &chosen.url, true, false);
+    assert!(other.is_empty(), "{other:#?}");
+    assert!(probes.iter().all(|p| !p.cached_dark), "{probes:#?}");
+    let status = sh.state().status.clone();
+    assert!(status.starts_with("Thunderforest"), "{status}");
+    assert!(!status.contains("TE1STKEY"), "{status}");
+    assert_eq!(key_checks(&sh).len(), 1);
+    // No more Transport Dark requests once the maps are darkened.
+    let hits = dark.hits();
+    for _ in 0..5 {
+        sh.settle();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(dark.hits(), hits);
 }
 
 /// No key check in light mode, with the box off, without a key or while the maps may not

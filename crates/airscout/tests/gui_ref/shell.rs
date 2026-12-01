@@ -757,7 +757,8 @@ pub fn root_outcome(h: &Harness<'static, RootApp>) -> Option<CleanupOutcome> {
         .flatten()
 }
 
-/// A tile server on localhost that counts accepted connections and answers each with 404.
+/// A tile server on localhost that counts accepted connections and answers each with 404
+/// (or the status of [`tile_server_answering`]).
 pub struct TileServer {
     /// The URL template, `http://127.0.0.1:<port>/{z}/{x}/{y}.png`.
     pub url: String,
@@ -766,6 +767,12 @@ pub struct TileServer {
 
 /// Start a [`TileServer`] on `127.0.0.1:0`. Its thread runs until the test process ends.
 pub fn tile_server() -> TileServer {
+    tile_server_answering("404 Not Found")
+}
+
+/// [`tile_server`] answering each request with the HTTP `status` (`"403 Forbidden"`) and no
+/// body.
+pub fn tile_server_answering(status: &'static str) -> TileServer {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind localhost");
     let port = listener.local_addr().expect("local addr").port();
     let hits = Arc::new(AtomicUsize::new(0));
@@ -780,7 +787,8 @@ pub fn tile_server() -> TileServer {
             let mut request = [0u8; 2048];
             let _ = stream.read(&mut request);
             let _ = stream.write_all(
-                b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                    .as_bytes(),
             );
         }
     });

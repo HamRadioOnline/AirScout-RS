@@ -281,7 +281,7 @@ impl StationMap {
         underlay: impl FnOnce(&Ui, &Projector<'_>),
         overlay: impl FnOnce(&Ui, &Projector<'_>),
     ) -> NeedleDrag {
-        self.layer.update(ui.ctx(), name, source, provider.clone());
+        self.layer.update(ui, name, source, provider.clone());
         let drag = self.draw(ui, name, rect, call, opacity, underlay, overlay);
         if drag.started {
             self.dragging = true;
@@ -449,7 +449,7 @@ impl StationMap {
                     let bars = scale_bars(memory.zoom(), centre.y(), response.rect.width());
                     paint_scale(ui.painter(), response.rect.min, &bars);
                     *scale = bars.iter().map(|b| b.0).collect();
-                    crate::ui::map::draw_credit(ui.painter(), response.rect, credit);
+                    crate::ui::map::draw_credit(ui.painter(), response.rect, credit.as_deref());
                 });
             });
         });

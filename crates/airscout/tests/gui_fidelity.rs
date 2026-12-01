@@ -1987,6 +1987,7 @@ fn map_probe_names_the_provider() {
             url: server.url.clone(),
             cached_only: true,
             darkened: false,
+            cached_dark: false,
         }]
     );
     assert!(airscout::tiles::take_map_probes(&h.ctx).is_empty());

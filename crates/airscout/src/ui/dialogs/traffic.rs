@@ -300,7 +300,7 @@ impl TrafficDlg {
             self.fitted = Some(rect.size());
         }
         self.tiles.update(
-            ui.ctx(),
+            ui,
             "gm_Options_Traffic",
             &self.tiles_source,
             self.provider.clone(),
@@ -344,7 +344,7 @@ impl TrafficDlg {
                     corners.iter().map(|&p| to_pos(p)).collect(),
                     Stroke::new(3.0, Color32::MAGENTA),
                 ));
-                crate::ui::map::draw_credit(painter, projector.map_rect(), credit);
+                crate::ui::map::draw_credit(painter, projector.map_rect(), credit.as_deref());
             })
         });
     }

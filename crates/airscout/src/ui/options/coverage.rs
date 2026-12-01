@@ -149,7 +149,7 @@ impl CoverageView {
         button_name: &str,
     ) -> Option<CoverageAction> {
         let own = tiles::provider_by_name(&s.gui.map_provider, &s.gui.thunderforest_api_key);
-        self.layer.update(ui.ctx(), map_name, source, own);
+        self.layer.update(ui, map_name, source, own);
         let credit = self.layer.credit();
         let area = if self.inclusive {
             super::fields::covered_area_inclusive(&s.area)
@@ -184,7 +184,11 @@ impl CoverageView {
             widgets::scoped(ui, rect, |ui| {
                 map.show(ui, |ui, _response, projector, _memory| {
                     paint(ui, projector, area, data.as_ref(), inclusive);
-                    crate::ui::map::draw_credit(ui.painter(), projector.map_rect(), credit);
+                    crate::ui::map::draw_credit(
+                        ui.painter(),
+                        projector.map_rect(),
+                        credit.as_deref(),
+                    );
                 });
             });
         });

@@ -706,8 +706,13 @@ impl AppState {
 
     /// Ask the services for the Thunderforest key check that is due, if any
     /// ([`crate::tiles::TilePolicy::dark_check_due`]). The shell calls it after drawing the
-    /// main window or the first-run wizard, so only a dark map drawn in that pass asks.
+    /// main window or the first-run wizard, so only a dark map drawn in that pass asks. A
+    /// Transport Dark tile that refused the key in effect shows the refusal, as a refused check
+    /// does ([`crate::tiles::TilePolicy::take_dark_refusal`]).
     pub fn poll_dark_tiles(&mut self, now: Instant) {
+        if self.tile_policy.take_dark_refusal() {
+            self.status = DARK_KEY_REFUSED.into();
+        }
         if let Some((key_id, provider)) = self.tile_policy.dark_check_due(now) {
             self.services.check_dark_tiles(key_id, provider);
         }

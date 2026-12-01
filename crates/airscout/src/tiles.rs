@@ -2,6 +2,7 @@
 
 use as_maps::{TileKey, TileStore};
 use as_settings::Secret;
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
@@ -13,6 +14,9 @@ use walkers::{
     HeaderValue, HttpOptions, HttpSource, SourceData, Stats, Style, StyledSources, TileData,
     TileId, TiledSource,
 };
+
+mod transport_dark;
+use transport_dark::TransportDarkSource;
 
 /// A slippy-map tile server.
 ///
@@ -187,25 +191,41 @@ pub fn run_dark_check(p: &TileProvider) -> DarkTilesCheck {
 }
 
 /// The basemap a map draws: `provider`'s tiles, darkened while drawing if `darkened`
-/// ([`Darkened`]).
+/// ([`Darkened`]). With `cached_dark` (Transport Dark while its key is not checked Ok yet,
+/// [`TilePolicy::basemap`]) the Transport Dark tiles already in the disk cache come first and
+/// `provider`'s fill the rest; nothing is requested from Transport Dark then.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Basemap {
     pub provider: TileProvider,
     pub darkened: bool,
+    pub cached_dark: Option<TileProvider>,
 }
 
 impl Basemap {
-    fn plain(provider: TileProvider) -> Self {
+    pub(crate) fn plain(provider: TileProvider) -> Self {
         Self {
             provider,
             darkened: false,
+            cached_dark: None,
         }
     }
 
-    fn darkened(provider: TileProvider) -> Self {
+    pub(crate) fn darkened(provider: TileProvider) -> Self {
         Self {
             provider,
             darkened: true,
+            cached_dark: None,
+        }
+    }
+
+    /// The credit the map shows: the provider's; with `cached_dark` Transport Dark's, followed
+    /// by the provider's unless Transport Dark's already names it.
+    pub fn credit(&self) -> Cow<'static, str> {
+        let own = self.provider.attribution;
+        match &self.cached_dark {
+            Some(td) if td.attribution.contains(own) => Cow::Borrowed(td.attribution),
+            Some(td) => Cow::Owned(format!("{}; {own}", td.attribution)),
+            None => Cow::Borrowed(own),
         }
     }
 }
@@ -503,6 +523,9 @@ struct PolicyState {
     dark_wanted: AtomicBool,
     /// The URL template Transport Dark tiles are requested from instead (test seam).
     dark_request_url: Option<String>,
+    /// A Transport Dark tile refused the key in effect since the last
+    /// [`TilePolicy::take_dark_refusal`].
+    dark_refusal_notice: AtomicBool,
 }
 
 /// The verdict on the key in effect.
@@ -544,6 +567,7 @@ impl Default for PolicyState {
             key_hasher: RandomState::new(),
             dark_wanted: AtomicBool::new(false),
             dark_request_url: None,
+            dark_refusal_notice: AtomicBool::new(false),
         }
     }
 }
@@ -743,6 +767,40 @@ impl TilePolicy {
         true
     }
 
+    /// Whether a Transport Dark tile may be requested with `key`: the maps may download and
+    /// Thunderforest has not refused `key` this session.
+    pub(crate) fn may_fetch_dark(&self, key: &Secret) -> bool {
+        let st = self.read();
+        st.http_cache.is_some() && !st.refused.contains(&st.key_hash(key))
+    }
+
+    /// Note that Thunderforest refused a Transport Dark tile asked for with `key` (401, 403,
+    /// 429 or a body that is no image, [`classify_dark_answer`]). As a refused key check
+    /// ([`Self::dark_checked`]) it refuses that key for the session, so every dark map draws
+    /// darkened tiles and the key is not checked again. If it was the key in effect and not
+    /// refused yet, [`Self::take_dark_refusal`] tells the app once.
+    pub(crate) fn dark_tile_refused(&self, key: &Secret) {
+        let mut st = self.write();
+        let hash = st.key_hash(key);
+        let current = st
+            .check
+            .key
+            .as_ref()
+            .is_some_and(|k| st.key_hash(k) == hash);
+        if current && st.check.verdict != KeyVerdict::Refused {
+            st.dark_refusal_notice.store(true, Ordering::Relaxed);
+        }
+        st.refuse(hash);
+    }
+
+    /// Whether a Transport Dark tile refused the key in effect since the last call
+    /// ([`Self::dark_tile_refused`]).
+    pub fn take_dark_refusal(&self) -> bool {
+        self.read()
+            .dark_refusal_notice
+            .swap(false, Ordering::Relaxed)
+    }
+
     /// Request Transport Dark tiles from the URL template `url` instead. Only the requests
     /// change: the basemap, its probe and its credit stay the real Transport Dark. Test seam: a
     /// localhost tile server, so tests never reach Thunderforest.
@@ -758,8 +816,11 @@ impl TilePolicy {
     }
 
     /// The basemap of a map that would draw `chosen`. Light UI (`dark_ui` false) or the dark
-    /// map off: `chosen` as it is. Else Transport Dark while a key is in effect, its check said
-    /// Ok and the maps may download, otherwise `chosen` darkened, so a map that cannot download
+    /// map off: `chosen` as it is. Else, while the maps may download and a key is in effect:
+    /// Transport Dark once its check said Ok; before a verdict (not checked yet, or the checks
+    /// failed, offline for example) `chosen` darkened under the Transport Dark tiles already in
+    /// the disk cache ([`Basemap::cached_dark`]), with no Transport Dark request; after a
+    /// refusal `chosen` darkened. Otherwise `chosen` darkened, so a map that cannot download
     /// never gets a Transport Dark layer that could only stay blank. Each map calls it in each
     /// pass it is drawn; a dark one with a key and downloads marks the key check as wanted
     /// ([`Self::dark_check_due`]).
@@ -773,6 +834,10 @@ impl TilePolicy {
         }
         match (&st.check.key, st.check.verdict, st.http_cache.is_some()) {
             (Some(key), KeyVerdict::Ok, true) => Basemap::plain(transport_dark(key)),
+            (Some(key), KeyVerdict::Unchecked, true) => Basemap {
+                cached_dark: Some(transport_dark(key)),
+                ..Basemap::darkened(chosen)
+            },
             _ => Basemap::darkened(chosen),
         }
     }
@@ -784,7 +849,7 @@ impl TilePolicy {
 /// The local `store` comes first. [`Self::like_main_map`] follows the app's [`TilePolicy`] in
 /// each pass: while it may download, a missing tile is fetched with the main map's layer
 /// ([`tile_layer`]: same provider URL, user agent, attribution and disk cache), else the layer
-/// is the cache-only one ([`cached_tile_layer`]) and nothing is downloaded; the provider is the
+/// is the cache-only one ([`cached_source`]) and nothing is downloaded; the provider is the
 /// policy's committed one, never an unsaved Options draft. [`Self::cache_only`] (dialogs and
 /// the first-run wizard built without the app) never downloads and draws the caller's own
 /// provider. Each view builds its own layer and so its own HTTP downloader; the views share
@@ -866,22 +931,76 @@ impl MapTiles {
 
     /// The map layer of `b`; `None` for a cache-only layer without a store (a blank map).
     pub fn layer(&self, b: &Basemap, ctx: &eframe::egui::Context) -> Option<StyledSources> {
-        match self.http_cache() {
-            Some(dir) => Some(styled(
-                http_source(
-                    &self.request_provider(&b.provider),
-                    self.store.clone(),
-                    &dir,
-                    ctx,
-                ),
-                b.darkened,
-                ctx,
-            )),
-            None => self
+        self.source(b, ctx)
+            .map(|source| styled(AnySource(source), false, ctx))
+    }
+
+    /// The tile source of [`Self::layer`], darkened as `b` says. While the layer may download,
+    /// Transport Dark has a source of its own ([`TransportDarkSource`]: its own requests and
+    /// disk cache, never walkers' HTTP cache, which would keep the key), and a basemap with
+    /// [`Basemap::cached_dark`] draws its cached Transport Dark tiles over the provider's.
+    pub(crate) fn source(
+        &self,
+        b: &Basemap,
+        ctx: &eframe::egui::Context,
+    ) -> Option<Box<dyn TiledSource>> {
+        let maybe_darkened = |source: Box<dyn TiledSource>| -> Box<dyn TiledSource> {
+            if b.darkened {
+                Box::new(Darkened::new(AnySource(source)))
+            } else {
+                source
+            }
+        };
+        let (Some(dir), Some(policy)) = (self.http_cache(), &self.policy) else {
+            return self
                 .store
                 .as_ref()
-                .map(|st| cached_tile_layer(b, st.clone(), ctx)),
+                .map(|st| maybe_darkened(Box::new(cached_source(&b.provider, st.clone()))));
+        };
+        if b.provider.name == TRANSPORT_DARK_NAME {
+            return Some(Box::new(TransportDarkSource::online(
+                &b.provider,
+                self.request_provider(&b.provider),
+                &dir,
+                policy.clone(),
+                ctx,
+            )));
         }
+        let chosen = maybe_darkened(Box::new(http_source(
+            &b.provider,
+            self.store.clone(),
+            &dir,
+            ctx,
+        )));
+        Some(match &b.cached_dark {
+            Some(td) => Box::new(TransportDarkSource::cached(td, &dir, chosen)),
+            None => chosen,
+        })
+    }
+}
+
+/// Any tile source, so one layer type takes each of them.
+struct AnySource(Box<dyn TiledSource>);
+
+impl TiledSource for AnySource {
+    fn data(&mut self, tile_id: TileId) -> TileData {
+        self.0.data(tile_id)
+    }
+
+    fn attribution(&self) -> Attribution {
+        self.0.attribution()
+    }
+
+    fn tile_size(&self) -> u32 {
+        self.0.tile_size()
+    }
+
+    fn max_zoom(&self) -> u8 {
+        self.0.max_zoom()
+    }
+
+    fn stats(&self) -> Stats {
+        self.0.stats()
     }
 }
 
@@ -896,15 +1015,16 @@ pub(crate) struct MapLayer {
 
 impl MapLayer {
     /// Bring the layer up to date with `source` (the basemap from [`MapTiles::basemap`] of
-    /// `own` in the context's theme) and record the probe of the map `name`.
+    /// `own` in the theme of `ui`, the map's own) and record the probe of the map `name`.
     pub(crate) fn update(
         &mut self,
-        ctx: &eframe::egui::Context,
+        ui: &eframe::egui::Ui,
         name: &str,
         source: &MapTiles,
         own: TileProvider,
     ) {
-        let basemap = source.basemap(own, ctx.global_style().visuals.dark_mode);
+        let ctx = ui.ctx();
+        let basemap = source.basemap(own, ui.visuals().dark_mode);
         let online = !source.is_cache_only();
         let key = (basemap, online);
         if self.key.as_ref() != Some(&key) {
@@ -924,11 +1044,11 @@ impl MapLayer {
         self.tiles.is_some()
     }
 
-    /// The credit of the drawn provider, `None` without a layer. The map paints it with the main
-    /// map's painter ([`crate::ui::map::draw_credit`]).
-    pub(crate) fn credit(&self) -> Option<&'static str> {
+    /// The credit of the drawn basemap ([`Basemap::credit`]), `None` without a layer. The map
+    /// paints it with the main map's painter ([`crate::ui::map::draw_credit`]).
+    pub(crate) fn credit(&self) -> Option<Cow<'static, str>> {
         self.tiles.as_ref()?;
-        self.key.as_ref().map(|(b, _)| b.provider.attribution)
+        self.key.as_ref().map(|(b, _)| b.credit())
     }
 }
 
@@ -940,11 +1060,13 @@ pub struct MapProbe {
     pub name: String,
     /// The provider's URL template (`{apikey}` is never substituted here).
     pub url: String,
-    /// Whether the layer is the cache-only one ([`cached_tile_layer`]); `false` for the main
+    /// Whether the layer is the cache-only one ([`cached_source`]); `false` for the main
     /// map's store-first + HTTP layer ([`tile_layer`], see [`MapTiles`]).
     pub cached_only: bool,
     /// Whether the tiles are darkened while drawing ([`Basemap::darkened`]).
     pub darkened: bool,
+    /// Whether cached Transport Dark tiles come first ([`Basemap::cached_dark`]).
+    pub cached_dark: bool,
 }
 
 /// The per-context storage of [`MapProbe`]s.
@@ -952,7 +1074,7 @@ const MAP_PROBES: &str = "airscout.tiles.map_probes";
 
 /// Record that the dialog map `name` is drawn with `provider` in this pass; every dialog map
 /// calls it in each pass in which it shows its walkers map. `cached_only` is true for a layer
-/// built by [`cached_tile_layer`]. A no-op while the forms trace is off
+/// built on [`cached_source`]. A no-op while the forms trace is off
 /// ([`crate::ui::forms::trace::enable`]), so production records nothing.
 #[doc(hidden)]
 pub fn record_map_probe(
@@ -982,6 +1104,7 @@ pub fn record_basemap_probe(
                 url: b.provider.url.clone(),
                 cached_only,
                 darkened: b.darkened,
+                cached_dark: b.cached_dark.is_some(),
             });
     });
 }
@@ -1025,19 +1148,9 @@ impl TiledSource for MissingTiles {
     }
 }
 
-/// The map layer of provider `p` drawn only from the tiles already in `store`:
-/// on a cache miss the tile is left missing (blank) and nothing is downloaded.
-/// The dialog maps use it while the main map may not download, and the first-run wizard always
-/// ([`MapTiles`]).
-pub(crate) fn cached_tile_layer(
-    b: &Basemap,
-    store: Arc<TileStore>,
-    ctx: &eframe::egui::Context,
-) -> StyledSources {
-    styled(cached_source(&b.provider, store), b.darkened, ctx)
-}
-
-/// The source of [`cached_tile_layer`]: the store first, else a blank tile.
+/// The source of provider `p` drawn only from the tiles already in `store`: on a cache miss
+/// the tile is left missing (blank) and nothing is downloaded. The dialog maps use it while the
+/// main map may not download, and the first-run wizard always ([`MapTiles`]).
 fn cached_source(p: &TileProvider, store: Arc<TileStore>) -> StoreFirst<MissingTiles> {
     StoreFirst::new(Some(store), as_maps::db_id(p.name), MissingTiles::of(p))
         .with_fallback_note("those tiles stay blank")
@@ -1336,7 +1449,9 @@ mod tests {
         assert_eq!(s.stats().in_progress, 0);
         // The layer the views draw is built from that source.
         let ctx = eframe::egui::Context::default();
-        let layer = cached_tile_layer(&Basemap::plain(p.clone()), store, &ctx);
+        let layer = MapTiles::cache_only(Some(store))
+            .layer(&Basemap::plain(p.clone()), &ctx)
+            .unwrap();
         let texts: Vec<&str> = layer.attributions().iter().map(|a| a.text).collect();
         assert_eq!(texts, [p.attribution]);
         assert_eq!(layer.stats().in_progress, 0);
@@ -1527,17 +1642,13 @@ mod tests {
         let key = Secret::from("TE1STKEY");
         let chosen = osm_provider();
         let dark = transport_dark(&key);
-        let plain = Basemap {
-            provider: chosen.clone(),
-            darkened: false,
-        };
-        let darkened = Basemap {
-            provider: chosen.clone(),
-            darkened: true,
-        };
-        let td = Basemap {
-            provider: dark.clone(),
-            darkened: false,
+        let plain = Basemap::plain(chosen.clone());
+        let darkened = Basemap::darkened(chosen.clone());
+        let td = Basemap::plain(dark.clone());
+        // Before a verdict: the chosen provider darkened under the cached Transport Dark tiles.
+        let mixed = Basemap {
+            cached_dark: Some(dark.clone()),
+            ..darkened.clone()
         };
         let some = Some(key.clone());
         let empty = Some(Secret::default());
@@ -1581,8 +1692,11 @@ mod tests {
         let follows = MapTiles::like_main_map(None, &p);
         assert_eq!(follows.basemap(topo.clone(), true), darkened);
         p.set_http_cache(Some(cache.path().to_path_buf()));
-        assert_eq!(follows.basemap(topo.clone(), true), darkened);
-        answer_check(&p, now, DarkTilesCheck::Ok);
+        assert_eq!(follows.basemap(topo.clone(), true), mixed);
+        // A failed check (offline) keeps it; only Ok makes it Transport Dark.
+        answer_check(&p, now, DarkTilesCheck::Failed);
+        assert_eq!(follows.basemap(topo.clone(), true), mixed);
+        answer_check(&p, now + RETRY_FAILED, DarkTilesCheck::Ok);
         assert_eq!(follows.basemap(topo.clone(), true), td);
         assert_eq!(follows.basemap(topo.clone(), false), plain);
         // The test seam redirects only the Transport Dark requests, never the basemap.
@@ -1596,12 +1710,13 @@ mod tests {
         assert_eq!(follows.request_provider(&topo), topo);
         p.set_dark_key(None);
         assert_eq!(follows.basemap(topo.clone(), true), darkened);
+        // A refused key: darkened only, no cached Transport Dark tiles.
+        p.set_dark_key(Some(Secret::from("TE2STKEY")));
+        answer_check(&p, now, DarkTilesCheck::Refused);
+        assert_eq!(follows.basemap(topo.clone(), true), darkened);
         // Cache-only maps have no policy: dark UI darkens their own (or override) provider.
         let own = MapTiles::cache_only(None);
-        let topo_dark = Basemap {
-            provider: topo.clone(),
-            darkened: true,
-        };
+        let topo_dark = Basemap::darkened(topo.clone());
         assert_eq!(own.basemap(topo.clone(), true), topo_dark);
         assert_eq!(
             own.basemap(topo.clone(), false),
@@ -1612,6 +1727,24 @@ mod tests {
         );
         let over = MapTiles::cache_only(None).with_provider_override(Some(chosen.clone()));
         assert_eq!(over.basemap(topo, true), darkened);
+    }
+
+    /// Ruling A: a map that draws cached Transport Dark tiles over the chosen provider's credits
+    /// both, the chosen one only if Transport Dark's credit does not already name it.
+    #[test]
+    fn a_mixed_basemap_credits_transport_dark_and_the_chosen_provider() {
+        let dark = transport_dark(&Secret::from("TE1STKEY"));
+        let mixed = |chosen| Basemap {
+            cached_dark: Some(dark.clone()),
+            ..Basemap::darkened(chosen)
+        };
+        assert_eq!(mixed(osm_provider()).credit(), dark.attribution);
+        let topo = provider_by_name("OpenTopoMap", &Secret::default());
+        assert_eq!(
+            mixed(topo.clone()).credit(),
+            format!("{}; {}", dark.attribution, topo.attribution)
+        );
+        assert_eq!(Basemap::darkened(topo.clone()).credit(), topo.attribution);
     }
 
     #[test]
@@ -1636,10 +1769,7 @@ mod tests {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let ctx = eframe::egui::Context::default();
         let (_dir, store) = store_with(DBID_OSM);
-        let b = Basemap {
-            provider: osm_provider(),
-            darkened: true,
-        };
+        let b = Basemap::darkened(osm_provider());
         let cached = MapTiles::cache_only(Some(store.clone()));
         let layer = cached.layer(&b, &ctx).expect("a cache-only layer");
         let texts: Vec<&str> = layer.attributions().iter().map(|a| a.text).collect();
@@ -1662,22 +1792,13 @@ mod tests {
         let mut layer = MapLayer::default();
         let update = |ctx: &eframe::egui::Context, layer: &mut MapLayer| {
             let mut out = ctx.run_ui(Default::default(), |ui| {
-                layer.update(ui.ctx(), "gm_Test", &source, osm_provider());
+                layer.update(ui, "gm_Test", &source, osm_provider());
             });
             out.textures_delta.clear();
         };
         update(&ctx, &mut layer);
-        assert_eq!(
-            layer.key,
-            Some((
-                Basemap {
-                    provider: osm_provider(),
-                    darkened: true
-                },
-                false
-            ))
-        );
-        assert_eq!(layer.credit(), Some(osm_provider().attribution));
+        assert_eq!(layer.key, Some((Basemap::darkened(osm_provider()), false)));
+        assert_eq!(layer.credit().as_deref(), Some(osm_provider().attribution));
         ctx.set_theme(eframe::egui::Theme::Light);
         update(&ctx, &mut layer);
         assert_eq!(layer.key.as_ref().map(|(b, _)| b.darkened), Some(false));
@@ -1712,6 +1833,15 @@ mod tests {
 
     fn dark_of(key: &str) -> Basemap {
         Basemap::plain(transport_dark(&Secret::from(key)))
+    }
+
+    /// The basemap before a verdict on `key`: OpenStreetMap darkened, under the cached
+    /// Transport Dark tiles.
+    fn unverified(key: &str) -> Basemap {
+        Basemap {
+            cached_dark: Some(transport_dark(&Secret::from(key))),
+            ..Basemap::darkened(osm_provider())
+        }
     }
 
     #[test]
@@ -1796,10 +1926,7 @@ mod tests {
         );
         // The user's key wins, after its own check.
         p.set_dark_key(Some(Secret::from("TE1STKEY")));
-        assert_eq!(
-            p.basemap(osm_provider(), true),
-            Basemap::darkened(osm_provider())
-        );
+        assert_eq!(p.basemap(osm_provider(), true), unverified("TE1STKEY"));
         let (_, asked) = answer_check(&p, now, DarkTilesCheck::Ok);
         assert_eq!(asked.api_key, Secret::from("TE1STKEY"));
         assert_eq!(p.basemap(osm_provider(), true), dark_of("TE1STKEY"));
@@ -1811,11 +1938,8 @@ mod tests {
         let now = Instant::now();
         let p = online_policy(&cache);
         p.set_dark_key(Some(Secret::from("TE1STKEY")));
-        // Unchecked: darkened until the check says Ok.
-        assert_eq!(
-            p.basemap(osm_provider(), true),
-            Basemap::darkened(osm_provider())
-        );
+        // Unchecked: darkened, with the cached Transport Dark tiles, until the check says Ok.
+        assert_eq!(p.basemap(osm_provider(), true), unverified("TE1STKEY"));
         answer_check(&p, now, DarkTilesCheck::Ok);
         assert_eq!(p.basemap(osm_provider(), true), dark_of("TE1STKEY"));
         // The re-check after 30 minutes is refused (quota used up, key revoked).
@@ -1854,10 +1978,7 @@ mod tests {
         assert_eq!(p.basemap(osm_provider(), true), dark_of("TE2STKEY"));
         // The key cleared while Transport Dark is drawn: the built-in key, after its check.
         p.set_dark_key(Some(Secret::default()));
-        assert_eq!(
-            p.basemap(osm_provider(), true),
-            Basemap::darkened(osm_provider())
-        );
+        assert_eq!(p.basemap(osm_provider(), true), unverified("BUILTIN"));
         let (_, asked) = answer_check(&p, now, DarkTilesCheck::Ok);
         assert_eq!(asked.api_key, Secret::from("BUILTIN"));
         assert_eq!(p.basemap(osm_provider(), true), dark_of("BUILTIN"));
@@ -1940,10 +2061,7 @@ mod tests {
         assert!(due(&p, now).is_none());
         // The answer for the old key changes nothing, but frees the way for the new key.
         assert!(!p.dark_checked(old, DarkTilesCheck::Ok, now));
-        assert_eq!(
-            p.basemap(osm_provider(), true),
-            Basemap::darkened(osm_provider())
-        );
+        assert_eq!(p.basemap(osm_provider(), true), unverified("TE2STKEY"));
         let (new, asked) = due(&p, now).expect("a check of the new key");
         assert_ne!(old, new);
         assert_eq!(asked.api_key, Secret::from("TE2STKEY"));
@@ -2004,10 +2122,7 @@ mod tests {
         p.set_http_cache(Some(cache.path().to_path_buf()));
         // A failure (network) does not switch: still unchecked, retried after 5 minutes.
         answer_check(&p, now, DarkTilesCheck::Failed);
-        assert_eq!(
-            p.basemap(osm_provider(), true),
-            Basemap::darkened(osm_provider())
-        );
+        assert_eq!(p.basemap(osm_provider(), true), unverified("TE1STKEY"));
         assert!(due(&p, now + FIVE_MIN - JUST).is_none());
         let t = now + FIVE_MIN;
         answer_check(&p, t, DarkTilesCheck::Ok);
@@ -2052,6 +2167,265 @@ mod tests {
             url,
             ..transport_dark(&Secret::from("TE1STKEY"))
         }
+    }
+
+    /// A localhost server that answers every request with `response`, until the test process
+    /// ends; its URL template (as [`serve_once`]) and the request lines so far.
+    fn serve_always(response: &'static [u8]) -> (String, Arc<std::sync::Mutex<Vec<String>>>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = requests.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let line = String::from_utf8_lossy(&buf[..n])
+                    .lines()
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned();
+                seen.lock().unwrap().push(line);
+                let _ = stream.write_all(response);
+            }
+        });
+        let url = format!(
+            "http://127.0.0.1:{port}/transport-dark/{{z}}/{{x}}/{{y}}.png?apikey={{apikey}}"
+        );
+        (url, requests)
+    }
+
+    /// The data of `id` once `source` stops loading it (or after 5 s).
+    fn poll(source: &mut dyn TiledSource, id: TileId) -> TileData {
+        let until = Instant::now() + Duration::from_secs(5);
+        loop {
+            let d = source.data(id);
+            if !matches!(d, TileData::Loading) || Instant::now() > until {
+                return d;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// Every file below `dir` with its contents.
+    fn files_under(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut out = Vec::new();
+        let mut todo = vec![dir.to_path_buf()];
+        while let Some(d) = todo.pop() {
+            for entry in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    todo.push(path);
+                } else {
+                    let bytes = std::fs::read(&path).unwrap_or_default();
+                    out.push((path, bytes));
+                }
+            }
+        }
+        out
+    }
+
+    fn holds(haystack: &[u8], needle: &[u8]) -> bool {
+        haystack.windows(needle.len()).any(|w| w == needle)
+    }
+
+    /// A policy whose maps may download into `cache`, with the key "TE1STKEY" checked Ok.
+    fn checked_ok(cache: &tempfile::TempDir) -> TilePolicy {
+        let p = online_policy(cache);
+        p.set_dark_key(Some(Secret::from("TE1STKEY")));
+        answer_check(&p, Instant::now(), DarkTilesCheck::Ok);
+        p
+    }
+
+    const TILE: TileId = TileId {
+        x: 1,
+        y: 2,
+        zoom: 3,
+    };
+
+    /// Review Critical 1 (Ruling A): a cacheable Transport Dark tile is kept in its own disk
+    /// cache, `transport-dark/{z}/{x}/{y}.png`; no path and no file below the tile cache
+    /// directory carries the key, though the request did.
+    #[test]
+    fn transport_dark_tiles_are_cached_without_the_key() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let png = png_bytes();
+        let (url, requests) = serve_always(http_answer(
+            &format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nCache-Control: public, max-age=86400\r\nContent-Length: {}",
+                png.len()
+            ),
+            &png,
+        ));
+        let cache = tempfile::tempdir().unwrap();
+        let p = checked_ok(&cache);
+        let ctx = eframe::egui::Context::default();
+        let td = Basemap::plain(local_dark(url));
+        let mut source = MapTiles::like_main_map(None, &p).source(&td, &ctx).unwrap();
+        assert_eq!(ready_bytes(&poll(&mut *source, TILE)), Some(png.clone()));
+        assert_eq!(
+            requests.lock().unwrap().as_slice(),
+            ["GET /transport-dark/3/1/2.png?apikey=TE1STKEY HTTP/1.1"]
+        );
+        drop(source);
+        let files = files_under(cache.path());
+        for (path, bytes) in &files {
+            assert!(!path.to_string_lossy().contains("TE1STKEY"), "{path:?}");
+            assert!(!holds(bytes, b"TE1STKEY"), "{path:?} holds the key");
+        }
+        let tile = cache
+            .path()
+            .join("transport-dark")
+            .join("3")
+            .join("1")
+            .join("2.png");
+        assert!(
+            files
+                .iter()
+                .any(|(path, bytes)| path == &tile && bytes == &png),
+            "{files:?}"
+        );
+    }
+
+    /// Review Critical 1: a Transport Dark tile request follows no redirect, so the key never
+    /// goes to another host; the tile stays missing.
+    #[test]
+    fn transport_dark_tiles_follow_no_redirect() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        other.set_nonblocking(true).unwrap();
+        let port = other.local_addr().unwrap().port();
+        let response = format!(
+            "HTTP/1.1 302 Found\r\nLocation: http://localhost:{port}/0.png?apikey=TE1STKEY\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        let (url, requests) = serve_always(Box::leak(response.into_bytes().into_boxed_slice()));
+        let cache = tempfile::tempdir().unwrap();
+        let p = checked_ok(&cache);
+        let ctx = eframe::egui::Context::default();
+        let td = Basemap::plain(local_dark(url));
+        let mut source = MapTiles::like_main_map(None, &p).source(&td, &ctx).unwrap();
+        assert!(matches!(poll(&mut *source, TILE), TileData::Missing));
+        assert_eq!(requests.lock().unwrap().len(), 1);
+        assert_eq!(
+            other.accept().map(|_| ()).map_err(|e| e.kind()),
+            Err(std::io::ErrorKind::WouldBlock),
+            "the redirect was followed"
+        );
+    }
+
+    /// Review Important 2 (Ruling A): a tile Thunderforest refuses after an Ok key check (the
+    /// requests go to the test seam, [`TilePolicy::set_dark_request_url`]) refuses the key: every
+    /// map draws darkened tiles, the old source asks for no more tiles, and the key is not
+    /// checked again.
+    #[test]
+    fn a_refused_tile_after_an_ok_check_refuses_the_key() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let (url, requests) = serve_always(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
+        let cache = tempfile::tempdir().unwrap();
+        let p = checked_ok(&cache);
+        p.set_dark_request_url(Some(url));
+        let td = p.basemap(osm_provider(), true);
+        assert_eq!(td, dark_of("TE1STKEY"));
+        let ctx = eframe::egui::Context::default();
+        let mut source = MapTiles::like_main_map(None, &p).source(&td, &ctx).unwrap();
+        assert!(matches!(poll(&mut *source, TILE), TileData::Missing));
+        assert_eq!(
+            requests.lock().unwrap().as_slice(),
+            ["GET /transport-dark/3/1/2.png?apikey= HTTP/1.1"]
+        );
+        assert_eq!(
+            p.basemap(osm_provider(), true),
+            Basemap::darkened(osm_provider())
+        );
+        let next = TileId { x: 2, ..TILE };
+        assert!(!matches!(poll(&mut *source, next), TileData::Ready(_)));
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(
+            requests.lock().unwrap().len(),
+            1,
+            "no request after the refusal"
+        );
+        assert!(due(&p, Instant::now() + 2 * HALF_HOUR).is_none());
+    }
+
+    /// Review Important 4 (Ruling A): a fresh start whose key check failed (offline) draws the
+    /// Transport Dark tiles already in its disk cache at once, with no request; a tile not
+    /// cached comes from the chosen provider, darkened, and Transport Dark gets no request.
+    #[test]
+    fn cached_transport_dark_tiles_show_while_the_check_failed() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let png = png_bytes();
+        let cache = tempfile::tempdir().unwrap();
+        let file = cache.path().join("transport-dark").join("3").join("1");
+        std::fs::create_dir_all(&file).unwrap();
+        std::fs::write(file.join("2.png"), &png).unwrap();
+        let (dark_url, dark_requests) =
+            serve_always(b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n");
+        let (chosen_url, chosen_requests) =
+            serve_always(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
+        let chosen = TileProvider {
+            name: "Localhost",
+            url: chosen_url,
+            ..osm_provider()
+        };
+        let p = online_policy(&cache);
+        p.set_dark_key(Some(Secret::from("TE1STKEY")));
+        p.set_dark_request_url(Some(dark_url));
+        answer_check(&p, Instant::now(), DarkTilesCheck::Failed);
+        let b = p.basemap(chosen.clone(), true);
+        let ctx = eframe::egui::Context::default();
+        let mut source = MapTiles::like_main_map(None, &p).source(&b, &ctx).unwrap();
+        assert_eq!(ready_bytes(&source.data(TILE)), Some(png));
+        let uncached = TileId {
+            x: 0,
+            y: 0,
+            zoom: 0,
+        };
+        assert!(!matches!(poll(&mut *source, uncached), TileData::Ready(_)));
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(dark_requests.lock().unwrap().is_empty());
+        let chosen_lines = chosen_requests.lock().unwrap().clone();
+        assert!(
+            chosen_lines
+                .iter()
+                .all(|l| l.starts_with("GET /transport-dark/0/0/0.png")),
+            "{chosen_lines:?}"
+        );
+    }
+
+    /// Ruling A: a complete Transport Dark body that is no image is not cached (it refuses the
+    /// key, as the key check would).
+    #[test]
+    fn a_transport_dark_body_that_is_no_image_is_not_cached() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let body = b"not a tile image";
+        let (url, _requests) = serve_always(http_answer(
+            &format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nCache-Control: public, max-age=86400\r\nContent-Length: {}",
+                body.len()
+            ),
+            body,
+        ));
+        let cache = tempfile::tempdir().unwrap();
+        let p = checked_ok(&cache);
+        let ctx = eframe::egui::Context::default();
+        let td = Basemap::plain(local_dark(url));
+        let mut source = MapTiles::like_main_map(None, &p).source(&td, &ctx).unwrap();
+        assert!(!matches!(poll(&mut *source, TILE), TileData::Ready(_)));
+        drop(source);
+        let files = files_under(cache.path());
+        assert!(
+            files.iter().all(|(_, bytes)| !holds(bytes, body)),
+            "{:?}",
+            files.iter().map(|(p, _)| p).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            p.basemap(osm_provider(), true),
+            Basemap::darkened(osm_provider())
+        );
     }
 
     /// Review (Ruling B): the verdict comes from the body. A zero-byte `200 image/png` is

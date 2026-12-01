@@ -67,7 +67,7 @@ impl AreaPreview {
         source: &MapTiles,
     ) {
         let own = tiles::provider_by_name(&s.gui.map_provider, &s.gui.thunderforest_api_key);
-        self.layer.update(ui.ctx(), name, source, own);
+        self.layer.update(ui, name, source, own);
         let credit = self.layer.credit();
 
         // Refit on entry (forced by `on_enter`) or when the (valid) bounds
@@ -110,7 +110,11 @@ impl AreaPreview {
                     if let Some(r) = *area {
                         area_rect(ui.painter(), projector, r, inclusive);
                     }
-                    crate::ui::map::draw_credit(ui.painter(), projector.map_rect(), credit);
+                    crate::ui::map::draw_credit(
+                        ui.painter(),
+                        projector.map_rect(),
+                        credit.as_deref(),
+                    );
                 });
             });
         });

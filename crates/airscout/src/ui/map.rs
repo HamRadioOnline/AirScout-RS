@@ -196,10 +196,7 @@ impl MapView {
         Self {
             memory: MapMemory::default(),
             tiles: None,
-            basemap: Basemap {
-                provider: tiles::provider_by_name("", &Secret::default()),
-                darkened: false,
-            },
+            basemap: Basemap::plain(tiles::provider_by_name("", &Secret::default())),
             overlays: Overlays::default(),
             fitted_for: None,
             fit_requested: false,
@@ -345,7 +342,7 @@ impl MapView {
                 }
             }
             draw_nearest_scale(&frame.painter, projector, memory.zoom());
-            draw_attribution(&frame.painter, rect, self.basemap.provider.attribution);
+            draw_attribution(&frame.painter, rect, &self.basemap.credit());
             nearest_wheel_view(
                 ui,
                 response,
@@ -443,11 +440,7 @@ impl MapView {
                 && response
                     .interact_pointer_pos()
                     .is_some_and(|p| f.pos(dx).distance(p) <= 5.0 + HIT_SLACK_PX);
-            draw_attribution(
-                &f.painter,
-                projector.map_rect(),
-                basemap.provider.attribution,
-            );
+            draw_attribution(&f.painter, projector.map_rect(), &basemap.credit());
             let fit = ui
                 .put(
                     Rect::from_min_size(
