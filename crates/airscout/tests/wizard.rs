@@ -355,7 +355,7 @@ fn startup_asks_for_the_wizard_title() {
         wizard_title(),
         format!(
             "Welcome to AirScout - Aircraft Scatter Prediction V{} (c) 2013-2020 DL2ALF",
-            env!("CARGO_PKG_VERSION")
+            env!("AIRSCOUT_VERSION")
         )
     );
     // a normal start shows no wizard and keeps the window title

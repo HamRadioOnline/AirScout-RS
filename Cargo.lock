@@ -156,7 +156,7 @@ dependencies = [
 
 [[package]]
 name = "airscout"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "as-aircraft",
  "as-cat",
@@ -200,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "airscout-planeserver"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "as-aircraft",
  "as-feeds",
@@ -384,7 +384,7 @@ checksum = "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56"
 
 [[package]]
 name = "as-adsb"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "as-golden",
  "chrono",
@@ -394,7 +394,7 @@ dependencies = [
 
 [[package]]
 name = "as-aircraft"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "as-db",
  "as-geo",
@@ -414,7 +414,7 @@ dependencies = [
 
 [[package]]
 name = "as-cat"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "as-settings",
  "thiserror 2.0.21",
@@ -423,7 +423,7 @@ dependencies = [
 
 [[package]]
 name = "as-cli"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "as-aircraft",
  "as-elevation",
@@ -449,7 +449,7 @@ dependencies = [
 
 [[package]]
 name = "as-db"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "rusqlite",
  "tempfile",
@@ -457,14 +457,14 @@ dependencies = [
 
 [[package]]
 name = "as-dde"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "windows",
 ]
 
 [[package]]
 name = "as-elevation"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "as-db",
  "as-geo",
@@ -483,7 +483,7 @@ dependencies = [
 
 [[package]]
 name = "as-feeds"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "as-adsb",
  "as-aircraft",
@@ -502,7 +502,7 @@ dependencies = [
 
 [[package]]
 name = "as-geo"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "as-golden",
  "serde",
@@ -511,14 +511,14 @@ dependencies = [
 
 [[package]]
 name = "as-golden"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "as-maps"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "as-geo",
  "chrono",
@@ -530,7 +530,7 @@ dependencies = [
 
 [[package]]
 name = "as-net"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "httpdate",
  "mockito",
@@ -541,7 +541,7 @@ dependencies = [
 
 [[package]]
 name = "as-propagation"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "as-db",
  "as-elevation",
@@ -564,7 +564,7 @@ checksum = "175571dd1d178ced59193a6fc02dde1b972eb0bc56c892cde9beeceac5bf0f6b"
 
 [[package]]
 name = "as-settings"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "as-aircraft",
  "as-elevation",
@@ -581,7 +581,7 @@ dependencies = [
 
 [[package]]
 name = "as-signals"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "as-db",
  "chrono",
@@ -592,7 +592,7 @@ dependencies = [
 
 [[package]]
 name = "as-stations"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "as-db",
  "as-geo",
@@ -611,7 +611,7 @@ dependencies = [
 
 [[package]]
 name = "as-web"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "as-aircraft",
  "as-feeds",
@@ -628,7 +628,7 @@ dependencies = [
 
 [[package]]
 name = "as-wintest"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "socket2",
  "thiserror 2.0.21",
@@ -1155,7 +1155,7 @@ dependencies = [
 
 [[package]]
 name = "catcheck"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "as-cat",
  "as-settings",
@@ -1894,7 +1894,7 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "elevation-tile-gen"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "as-elevation",
  "as-geo",
@@ -3504,7 +3504,7 @@ checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
 
 [[package]]
 name = "maptile-gen"
-version = "0.1.0"
+version = "1.4.5001001"
 dependencies = [
  "as-maps",
  "assert_cmd",

@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 /// AirScout PlaneServer: collects plane feeds and serves /planes.json.
 #[derive(Parser)]
-#[command(version, about)]
+#[command(version = env!("AIRSCOUT_VERSION"), about)]
 struct Cli {
     /// Run as a daemon without a window.
     #[arg(long)]

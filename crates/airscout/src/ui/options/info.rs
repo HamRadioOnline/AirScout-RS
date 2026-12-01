@@ -91,7 +91,7 @@ fn labels() -> Vec<InfoLabel> {
         ),
         l(
             "lbl_Options_Version",
-            &format!("Version: {}", env!("CARGO_PKG_VERSION")),
+            &format!("Version: {}", env!("AIRSCOUT_VERSION")),
             [270, 79],
             [111, 20],
             PAGE_RIGHT,

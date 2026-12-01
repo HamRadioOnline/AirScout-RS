@@ -45,7 +45,7 @@ fn smoke(flag: &str) -> Output {
 fn version_does_not_start_gui() {
     let output = smoke("--version");
     let version = String::from_utf8(output.stdout).unwrap();
-    assert_eq!(version, format!("airscout {}\n", env!("CARGO_PKG_VERSION")));
+    assert_eq!(version, format!("airscout {}\n", env!("AIRSCOUT_VERSION")));
 }
 
 #[test]

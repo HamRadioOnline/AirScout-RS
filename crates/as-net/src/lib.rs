@@ -52,7 +52,7 @@ pub fn read_response(
 
 /// User-Agent for all downloads.
 pub fn user_agent() -> String {
-    format!("AirScout-RS/{}", env!("CARGO_PKG_VERSION"))
+    format!("AirScout-RS/{}", env!("AIRSCOUT_VERSION"))
 }
 
 /// Conditional selectors supplied by a server for a specific archived response.

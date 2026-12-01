@@ -45,7 +45,7 @@ pub struct FeedSettingsDlg {
 }
 
 /// `lbl_Version`: the feeds are built into AirScout-RS, so their version is the program's.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION: &str = env!("AIRSCOUT_VERSION");
 
 // The table holds credentials: Debug never prints it.
 impl std::fmt::Debug for FeedSettingsDlg {

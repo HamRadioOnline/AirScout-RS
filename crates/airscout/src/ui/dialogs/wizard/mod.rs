@@ -52,7 +52,7 @@ pub fn terms_page_text() -> String {
 pub fn wizard_title() -> String {
     format!(
         "Welcome to AirScout - Aircraft Scatter Prediction V{} (c) 2013-2020 DL2ALF",
-        env!("CARGO_PKG_VERSION")
+        env!("AIRSCOUT_VERSION")
     )
 }
 

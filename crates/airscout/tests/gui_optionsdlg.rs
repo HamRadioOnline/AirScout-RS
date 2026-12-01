@@ -4707,7 +4707,7 @@ fn info_matches_designer() {
         let runtime = [
             (
                 "lbl_Options_Version",
-                format!("Version: {}", env!("CARGO_PKG_VERSION")),
+                format!("Version: {}", env!("AIRSCOUT_VERSION")),
             ),
             ("lbl_Options_Elevation_SRTM3", INFO_SRTM3.to_string()),
             ("lbl_Options_Map", INFO_MAP.to_string()),

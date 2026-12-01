@@ -358,7 +358,7 @@ fn keep_placeholder_params(query: &str) -> Vec<&str> {
 
 /// `/version.json` (`Webserver.cs:451-462`): the version as an indented JSON string.
 fn version() -> String {
-    to_indented(&env!("CARGO_PKG_VERSION"))
+    to_indented(&env!("AIRSCOUT_VERSION"))
 }
 
 /// `/bands.json` (`Webserver.cs:477-483`): the band names, compact.

@@ -133,8 +133,8 @@ fn feed_settings_shows_info_and_version() {
                 .clone()
         };
         assert_eq!(text("lbl_Info"), info, "{feed}");
-        assert_eq!(text("lbl_Version"), env!("CARGO_PKG_VERSION"), "{feed}");
-        assert_eq!(feed_settings::VERSION, env!("CARGO_PKG_VERSION"));
+        assert_eq!(text("lbl_Version"), env!("AIRSCOUT_VERSION"), "{feed}");
+        assert_eq!(feed_settings::VERSION, env!("AIRSCOUT_VERSION"));
         // The caption is the feed name.
         h.get_by_label(feed);
         h.get_by_label(info);

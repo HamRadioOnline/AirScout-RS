@@ -11,7 +11,7 @@ fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
         Some("--version") => {
-            println!("airscout {}", env!("CARGO_PKG_VERSION"));
+            println!("airscout {}", env!("AIRSCOUT_VERSION"));
             return Ok(());
         }
         Some("--help") => {

@@ -429,7 +429,7 @@ fn version_is_a_json_string() {
     let a = api(dir.path(), settings());
     assert_eq!(
         get(&a, "/version.json"),
-        format!("\"{}\"", env!("CARGO_PKG_VERSION"))
+        format!("\"{}\"", env!("AIRSCOUT_VERSION"))
     );
 }
 
