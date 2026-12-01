@@ -1,6 +1,6 @@
 # Maintainer: HamRadioOnline
 pkgname=airscout-rs-git
-pkgver=1.4.5.1.001.r66.g9407a43
+pkgver=1.4.5.1.002.r66.g9407a43
 pkgrel=1
 pkgdesc="Aircraft tracking and aircraft scatter prediction for amateur radio (git)"
 arch=('x86_64' 'aarch64' 'armv7h' 'i686')

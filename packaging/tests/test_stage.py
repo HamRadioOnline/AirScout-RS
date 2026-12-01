@@ -17,6 +17,12 @@ except ImportError:
 
 
 ROOT = Path(__file__).resolve().parents[2]
+
+from test_linux import workspace_version  # noqa: E402
+from test_release import collect_module  # noqa: E402
+
+DISPLAY_VERSION = workspace_version()
+CARGO_VERSION = collect_module.cargo_version(DISPLAY_VERSION)
 RELEASE = ROOT / "packaging/release"
 PROGRAMS = {
     "airscout", "airscout-planeserver", "airscout-cli", "catcheck",
@@ -58,12 +64,13 @@ class StageTests(unittest.TestCase):
                                  "false" if values["channel"] == "stable" else "true")
                 return values["channel"], values["version"]
 
-            self.assertEqual(classify("v1.4.5.1.001"), ("stable", "1.4.5.1.001"))
-            self.assertEqual(classify("beta-v1.4.5.1.001-rc.2"), ("beta", "1.4.5.1.001"))
-            self.assertEqual(classify("beta-v1.4.5.1.001-1"), ("beta", "1.4.5.1.001"))
-            self.assertEqual(classify("alpha-v1.4.5.1.001-preview1"), ("alpha", "1.4.5.1.001"))
-            for tag in ("v1.4.5.1.002", "v0.1.0", "v1.4.5.1", "v1.4.5001001",
-                        "beta-v1.4.5.1.001-bad-suffix", "alpha-v1.4.5.1.001-"):
+            v = DISPLAY_VERSION
+            self.assertEqual(classify(f"v{v}"), ("stable", v))
+            self.assertEqual(classify(f"beta-v{v}-rc.2"), ("beta", v))
+            self.assertEqual(classify(f"beta-v{v}-1"), ("beta", v))
+            self.assertEqual(classify(f"alpha-v{v}-preview1"), ("alpha", v))
+            for tag in ("v999.0.0.0.001", "v0.1.0", "v1.4.5.1", f"v{CARGO_VERSION}",
+                        f"beta-v{v}-bad-suffix", f"alpha-v{v}-"):
                 with self.subTest(tag=tag):
                     output.write_text("")
                     self.assertNotEqual(shell(RELEASE / "check-tag.sh", tag, env=env).returncode, 0)
@@ -94,7 +101,7 @@ class StageTests(unittest.TestCase):
                 self.assertEqual((output / name).read_bytes(), (ROOT / name).read_bytes())
             stage = json.loads((output / "stage.json").read_text())
             self.assertEqual((stage["target"], stage["slug"], stage["version"]),
-                             (target, "macos-arm64", "1.4.5.1.001"))
+                             (target, "macos-arm64", DISPLAY_VERSION))
 
             missing = release / "maptile-gen"
             missing.unlink()

@@ -11,7 +11,8 @@ import sys
 import tempfile
 import unittest
 
-from test_linux import PROGRAMS, ROOT, run, yaml
+from test_linux import PROGRAMS, ROOT, run, workspace_version, yaml
+from test_release import collect_module
 
 
 MACOS = ROOT / "packaging/macos"
@@ -33,11 +34,11 @@ REDACTION_SECRETS = {
     "MACOS_NOTARY_KEY_ID": "REDACTKEYID7",
     "MACOS_NOTARY_ISSUER": "REDACTISSUER8",
 }
-DISPLAY = "1.4.5.1.001"
+DISPLAY = workspace_version()
 APP_ID = "io.github.hamradioonline.AirScoutRS"
 
 
-def macos_stage_fixture(stage, version="1.4.5.1.001", slug="macos-arm64"):
+def macos_stage_fixture(stage, version=DISPLAY, slug="macos-arm64"):
     (stage / "bin").mkdir(parents=True)
     for name in PROGRAMS:
         program = stage / "bin" / name
@@ -206,8 +207,9 @@ class MacosTests(unittest.TestCase):
                 self.assertEqual(plist["CFBundleIdentifier"], APP_ID)
                 self.assertEqual(plist["CFBundleExecutable"], "airscout")
                 self.assertEqual(plist["CFBundleIconFile"], "AirScout-RS.icns")
-                self.assertEqual(plist["CFBundleShortVersionString"], "1.4.5")
-                self.assertEqual(plist["CFBundleVersion"], "1.4.5001001")
+                short, bundle = collect_module.macos_versions(DISPLAY)
+                self.assertEqual(plist["CFBundleShortVersionString"], short)
+                self.assertEqual(plist["CFBundleVersion"], bundle)
                 # World-readable bundle: dirs 0755, resources 0644, binaries 0755.
                 for path in (shipped, contents, contents / "MacOS", contents / "Resources"):
                     self.assertEqual(path.stat().st_mode & 0o777, 0o755, path)

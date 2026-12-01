@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from test_linux import ROOT, run, workspace_version, yaml
+from test_release import collect_module
 
 
 CONTAINER = ROOT / "packaging/container"
@@ -632,9 +633,10 @@ class ContainerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             output, env = self.build_candidate(root)
-            self.seed_beta(root, "beta-v1.4.5.1.002-1")
-            result = run("bash", CONTAINER / "publish.sh", output, "beta", "1.4.5.1.001",
-                         "beta-v1.4.5.1.001-3", env=env, check=False)
+            self.seed_beta(root, "beta-v999.0.0.0.001-1")
+            version = workspace_version()
+            result = run("bash", CONTAINER / "publish.sh", output, "beta", version,
+                         f"beta-v{version}-3", env=env, check=False)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(create_tags(root), set())
 
@@ -642,11 +644,13 @@ class ContainerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             output, env = self.build_candidate(root)
-            result = run("bash", CONTAINER / "publish.sh", output, "stable", "1.4.5.1.001",
-                         "v1.4.5.1.001", env=env, check=False)
+            version = workspace_version()
+            result = run("bash", CONTAINER / "publish.sh", output, "stable", version,
+                         f"v{version}", env=env, check=False)
             self.assertEqual(result.returncode, 0, result.stderr)
-            result = run("bash", CONTAINER / "publish.sh", output, "stable", "1.4.5001001",
-                         "v1.4.5001001", env=env, check=False)
+            cargo = collect_module.cargo_version(version)
+            result = run("bash", CONTAINER / "publish.sh", output, "stable", cargo,
+                         f"v{cargo}", env=env, check=False)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("invalid workspace version", result.stderr)
 

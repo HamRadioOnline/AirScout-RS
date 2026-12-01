@@ -211,22 +211,21 @@ class LinuxTests(unittest.TestCase):
             return next((output / "assets").iterdir()).read_text()
 
     def test_deb_version_for_display_beta(self):
-        self.assertEqual(VERSION, "1.4.5.1.001")
-        self.assertEqual(self._package_version("deb", "beta-v1.4.5.1.001-1"), "1.4.5.1.001~beta.1|")
-        self.assertEqual(self._package_version("deb", "v1.4.5.1.001"), "1.4.5.1.001|")
+        self.assertEqual(self._package_version("deb", f"beta-v{VERSION}-1"), f"{VERSION}~beta.1|")
+        self.assertEqual(self._package_version("deb", f"v{VERSION}"), f"{VERSION}|")
 
     def test_rpm_and_arch_versions_for_display_beta(self):
-        self.assertEqual(self._package_version("archlinux", "beta-v1.4.5.1.001-1"),
-                         "1.4.5.1.001beta.1|1")
-        self.assertEqual(self._package_version("archlinux", "v1.4.5.1.001"), "1.4.5.1.001|1")
+        self.assertEqual(self._package_version("archlinux", f"beta-v{VERSION}-1"),
+                         f"{VERSION}beta.1|1")
+        self.assertEqual(self._package_version("archlinux", f"v{VERSION}"), f"{VERSION}|1")
 
     def test_upgrade_order_over_0_1_0(self):
         if shutil.which("dpkg"):
-            for new in ("1.4.5.1.001~beta.1", "1.4.5.1.001"):
+            for new in (f"{VERSION}~beta.1", VERSION):
                 self.assertEqual(run("dpkg", "--compare-versions", new, "gt", "0.1.0~beta.10",
                                      check=False).returncode, 0)
         elif shutil.which("vercmp"):
-            self.assertEqual(run("vercmp", "1.4.5.1.001", "0.1.0").stdout.strip(), "1")
+            self.assertEqual(run("vercmp", VERSION, "0.1.0").stdout.strip(), "1")
         else:
             self.skipTest("neither dpkg nor vercmp on PATH")
 

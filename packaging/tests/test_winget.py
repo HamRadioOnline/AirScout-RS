@@ -118,7 +118,7 @@ class WingetTests(unittest.TestCase):
 
     def test_msi_product_version_must_be_the_derived_msi_form(self):
         module = renderer()
-        for wrong in (VERSION, "0.1.0", "1.4.5.1002"):
+        for wrong in (VERSION, "0.1.0", "1.4.5.9999"):
             with self.subTest(product_version=wrong), tempfile.TemporaryDirectory() as tmp:
                 directory = Path(tmp)
                 checksums, _ = fixture(directory)
