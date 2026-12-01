@@ -1,6 +1,6 @@
 # Maintainer: HamRadioOnline
 pkgname=airscout-rs
-pkgver=1.4.5.1.002
+pkgver=1.4.5.1.003
 pkgrel=1
 pkgdesc="Aircraft tracking and aircraft scatter prediction for amateur radio"
 arch=('x86_64' 'aarch64' 'armv7h' 'i686')

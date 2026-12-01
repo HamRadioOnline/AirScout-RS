@@ -1,6 +1,6 @@
 pkgbase = airscout-rs-bin
 	pkgdesc = Aircraft tracking and aircraft scatter prediction for amateur radio (pre-built)
-	pkgver = 1.4.5.1.002
+	pkgver = 1.4.5.1.003
 	pkgrel = 1
 	url = https://github.com/HamRadioOnline/AirScout-RS
 	install = arch-install
@@ -30,13 +30,13 @@ pkgbase = airscout-rs-bin
 	conflicts = airscout-rs
 	conflicts = airscout-rs-git
 	backup = etc/airscout-planeserver/planeserver.toml
-	source_x86_64 = AirScout-RS-v1.4.5.1.002-linux-x86_64.pkg.tar.zst::https://github.com/HamRadioOnline/AirScout-RS/releases/download/v1.4.5.1.002/AirScout-RS-v1.4.5.1.002-linux-x86_64.pkg.tar.zst
+	source_x86_64 = AirScout-RS-v1.4.5.1.003-linux-x86_64.pkg.tar.zst::https://github.com/HamRadioOnline/AirScout-RS/releases/download/v1.4.5.1.003/AirScout-RS-v1.4.5.1.003-linux-x86_64.pkg.tar.zst
 	sha256sums_x86_64 = SKIP
-	source_aarch64 = AirScout-RS-v1.4.5.1.002-linux-arm64.pkg.tar.zst::https://github.com/HamRadioOnline/AirScout-RS/releases/download/v1.4.5.1.002/AirScout-RS-v1.4.5.1.002-linux-arm64.pkg.tar.zst
+	source_aarch64 = AirScout-RS-v1.4.5.1.003-linux-arm64.pkg.tar.zst::https://github.com/HamRadioOnline/AirScout-RS/releases/download/v1.4.5.1.003/AirScout-RS-v1.4.5.1.003-linux-arm64.pkg.tar.zst
 	sha256sums_aarch64 = SKIP
-	source_armv7h = AirScout-RS-v1.4.5.1.002-linux-armhf.pkg.tar.zst::https://github.com/HamRadioOnline/AirScout-RS/releases/download/v1.4.5.1.002/AirScout-RS-v1.4.5.1.002-linux-armhf.pkg.tar.zst
+	source_armv7h = AirScout-RS-v1.4.5.1.003-linux-armhf.pkg.tar.zst::https://github.com/HamRadioOnline/AirScout-RS/releases/download/v1.4.5.1.003/AirScout-RS-v1.4.5.1.003-linux-armhf.pkg.tar.zst
 	sha256sums_armv7h = SKIP
-	source_i686 = AirScout-RS-v1.4.5.1.002-linux-i686.pkg.tar.zst::https://github.com/HamRadioOnline/AirScout-RS/releases/download/v1.4.5.1.002/AirScout-RS-v1.4.5.1.002-linux-i686.pkg.tar.zst
+	source_i686 = AirScout-RS-v1.4.5.1.003-linux-i686.pkg.tar.zst::https://github.com/HamRadioOnline/AirScout-RS/releases/download/v1.4.5.1.003/AirScout-RS-v1.4.5.1.003-linux-i686.pkg.tar.zst
 	sha256sums_i686 = SKIP
 
 pkgname = airscout-rs-bin

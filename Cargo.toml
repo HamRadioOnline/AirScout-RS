@@ -3,14 +3,14 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "1.4.5001002"
+version = "1.4.5001003"
 edition = "2021"
 license = "GPL-3.0-only"
 
 # Display version: upstream base 1.4.5.1 + port counter. Single source; Cargo form is
 # A.B.(C*1000000 + D*1000 + NNN), checked by packaging/release/version.rs in build scripts.
 [workspace.metadata.airscout]
-version = "1.4.5.1.002"
+version = "1.4.5.1.003"
 
 [workspace.dependencies]
 as-golden = { path = "crates/as-golden" }
