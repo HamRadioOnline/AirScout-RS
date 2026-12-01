@@ -725,6 +725,34 @@ fn refused_key_check_keeps_the_dark_maps_darkened() {
     assert_eq!(key_checks(&sh).len(), 1);
 }
 
+/// Review (Ruling C): refuse the built-in key, check a personal key, clear it: the built-in key
+/// is not checked again in the session and the maps stay darkened.
+#[test]
+fn refused_builtin_key_is_not_checked_again_after_a_personal_key() {
+    let (chosen, dark) = (tile_server(), tile_server());
+    let mut s = dark_with_key();
+    s.gui.thunderforest_api_key = Secret::default();
+    let mut sh = map_shell(s, &chosen, &dark, true);
+    sh.state()
+        .tile_policy
+        .set_builtin_key(Some(Secret::from("BUILTIN")));
+    sh.settle();
+    assert_eq!(key_checks(&sh).len(), 1);
+    answer_key_check(&mut sh, DarkTilesCheck::Refused);
+    sh.state().settings.gui.thunderforest_api_key = Secret::from("TE1STKEY");
+    sh.settle();
+    assert_eq!(key_checks(&sh).len(), 2);
+    answer_key_check(&mut sh, DarkTilesCheck::Ok);
+    sh.state().settings.gui.thunderforest_api_key = Secret::default();
+    for _ in 0..3 {
+        sh.settle();
+    }
+    let probes = every_map_probe(&mut sh);
+    let other = other_probes(&probes, &chosen.url, true, false);
+    assert!(other.is_empty(), "{other:#?}");
+    assert_eq!(key_checks(&sh).len(), 2);
+}
+
 /// No key check in light mode, with the box off, without a key or while the maps may not
 /// download: no dark map can show Transport Dark then.
 #[test]
@@ -834,15 +862,26 @@ fn key_check_answers_leave_the_status_line_but_for_a_refusal() {
     answer_key_check(&mut sh, DarkTilesCheck::Failed);
     assert_eq!(sh.state().status, status);
     // A refusal of the key in effect shows once.
-    sh.state().settings.gui.thunderforest_api_key = Secret::from("TE1STKEY");
+    sh.state().settings.gui.thunderforest_api_key = Secret::from("TE3STKEY");
     sh.settle();
     assert_eq!(key_checks(&sh).len(), 3);
     answer_key_check(&mut sh, DarkTilesCheck::Refused);
     let refused = sh.state().status.clone();
     assert_ne!(refused, status);
     assert!(refused.starts_with("Thunderforest"), "{refused}");
-    assert!(!refused.contains("TE1STKEY"), "{refused}");
+    assert!(!refused.contains("TE3STKEY"), "{refused}");
     let probes = every_map_probe(&mut sh);
+    let other = other_probes(&probes, &chosen.url, true, false);
+    assert!(other.is_empty(), "{other:#?}");
+    assert_eq!(key_checks(&sh).len(), 3);
+    // Ruling C: the first key, refused by the late answer, is not checked again once back in
+    // effect; its maps stay darkened.
+    sh.state().settings.gui.thunderforest_api_key = Secret::from("TE1STKEY");
+    sh.settle();
+    take_map_probes(&sh.harness.ctx);
+    sh.harness.step();
+    let probes = take_map_probes(&sh.harness.ctx);
+    assert!(probes.iter().any(|p| p.name == "gm_Main"), "{probes:?}");
     let other = other_probes(&probes, &chosen.url, true, false);
     assert!(other.is_empty(), "{other:#?}");
     assert_eq!(key_checks(&sh).len(), 3);

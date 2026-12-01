@@ -2,7 +2,8 @@
 
 use as_maps::{TileKey, TileStore};
 use as_settings::Secret;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
@@ -488,9 +489,15 @@ struct PolicyState {
     builtin_key: Option<Secret>,
     /// The check state of the key in effect.
     check: KeyCheck,
-    /// The key id of the check handed out and not answered yet, whatever key is in effect
-    /// now: one check at a time, also across key changes.
-    in_flight: Option<u64>,
+    /// The check handed out and not answered yet, whatever key is in effect now: its key id
+    /// and key hash ([`Self::key_hash`]). One check at a time, also across key changes.
+    in_flight: Option<(u64, u64)>,
+    /// The keys refused this session (by the key check or a tile), as [`Self::key_hash`]es,
+    /// never the key itself: a key in it is not checked again and its dark maps stay darkened.
+    /// Apart from the key ids, which only drop stale answers.
+    refused: HashSet<u64>,
+    /// The hasher of [`Self::key_hash`], seeded per policy.
+    key_hasher: RandomState,
     /// A map drew a dark basemap that wants a key check ([`TilePolicy::basemap`]) since the
     /// last [`TilePolicy::dark_check_due`].
     dark_wanted: AtomicBool,
@@ -533,6 +540,8 @@ impl Default for PolicyState {
             builtin_key: None,
             check: KeyCheck::default(),
             in_flight: None,
+            refused: HashSet::new(),
+            key_hasher: RandomState::new(),
             dark_wanted: AtomicBool::new(false),
             dark_request_url: None,
         }
@@ -541,7 +550,8 @@ impl Default for PolicyState {
 
 impl PolicyState {
     /// Take the key in effect from the user's and the built-in key; a new key starts
-    /// unchecked under a new key id. A check still in flight for the old key stays in flight.
+    /// unchecked under a new key id, or refused if it was refused this session. A check still
+    /// in flight for the old key stays in flight.
     fn update_key(&mut self) {
         let key = self.user_key.clone().or_else(|| self.builtin_key.clone());
         if self.check.key != key {
@@ -550,6 +560,28 @@ impl PolicyState {
                 key_id: self.check.key_id.wrapping_add(1),
                 ..KeyCheck::default()
             };
+            self.apply_refusals();
+        }
+    }
+
+    /// The identity of `key` in [`Self::refused`] and [`Self::in_flight`].
+    fn key_hash(&self, key: &Secret) -> u64 {
+        self.key_hasher.hash_one(key.expose())
+    }
+
+    /// Note that Thunderforest refused the key of hash `hash`; the key in effect, if it is that
+    /// key, is refused for the rest of the session.
+    fn refuse(&mut self, hash: u64) {
+        self.refused.insert(hash);
+        self.apply_refusals();
+    }
+
+    /// The key in effect is refused if it is in [`Self::refused`].
+    fn apply_refusals(&mut self) {
+        let hash = self.check.key.as_ref().map(|k| self.key_hash(k));
+        if hash.is_some_and(|h| self.refused.contains(&h)) {
+            self.check.verdict = KeyVerdict::Refused;
+            self.check.next = None;
         }
     }
 
@@ -673,30 +705,38 @@ impl TilePolicy {
         }
         let provider = st.request_provider(&transport_dark(key));
         let key_id = c.key_id;
-        st.in_flight = Some(key_id);
+        let hash = st.key_hash(key);
+        st.in_flight = Some((key_id, hash));
         Some((key_id, provider))
     }
 
     /// Take the answer `result` of the key check `key_id` at `now`. It ends the check in
-    /// flight. An answer for an older key is dropped: gives whether it was taken. A failure
-    /// keeps the verdict (Unchecked stays darkened, Ok stays Transport Dark).
+    /// flight. An answer for an older key, or an Ok for a refused key, is dropped: gives
+    /// whether it was taken. A refusal counts for the key it was asked for all the same
+    /// ([`PolicyState::refused`]). A failure keeps the verdict (Unchecked stays darkened, Ok
+    /// stays Transport Dark).
     pub fn dark_checked(&self, key_id: u64, result: DarkTilesCheck, now: Instant) -> bool {
         let mut st = self.write();
-        if st.in_flight == Some(key_id) {
-            st.in_flight = None;
+        let asked = st.in_flight.take_if(|(id, _)| *id == key_id);
+        if let (DarkTilesCheck::Refused, Some((_, hash))) = (result, asked) {
+            st.refuse(hash);
         }
-        let c = &mut st.check;
-        if c.key_id != key_id {
+        if st.check.key_id != key_id {
             return false;
         }
+        let current = st.check.key.as_ref().map(|k| st.key_hash(k));
+        let c = &mut st.check;
         match result {
+            // A key refused once stays refused (a repeated or reordered answer): not taken.
+            DarkTilesCheck::Ok if c.verdict == KeyVerdict::Refused => return false,
             DarkTilesCheck::Ok => {
                 c.verdict = KeyVerdict::Ok;
                 c.next = Some(now + RECHECK_OK);
             }
             DarkTilesCheck::Refused => {
-                c.verdict = KeyVerdict::Refused;
-                c.next = None;
+                if let Some(hash) = current {
+                    st.refuse(hash);
+                }
             }
             DarkTilesCheck::Failed => c.next = Some(now + RETRY_FAILED),
         }
@@ -1828,6 +1868,62 @@ mod tests {
             Basemap::darkened(osm_provider())
         );
         assert!(due(&p, now).is_none());
+    }
+
+    /// Review (Ruling C): a refused key is remembered for the session, apart from the key ids
+    /// that drop stale answers. Refuse the built-in key, check a personal one, clear it: the
+    /// built-in key is not checked again and the maps stay darkened.
+    #[test]
+    fn refused_keys_are_remembered_for_the_session() {
+        let cache = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let p = online_policy(&cache);
+        p.set_builtin_key(Some(Secret::from("BUILTIN")));
+        let (_, asked) = answer_check(&p, now, DarkTilesCheck::Refused);
+        assert_eq!(asked.api_key, Secret::from("BUILTIN"));
+        let darkened = Basemap::darkened(osm_provider());
+        assert_eq!(p.basemap(osm_provider(), true), darkened);
+        // A personal key: checked, Transport Dark.
+        p.set_dark_key(Some(Secret::from("TE1STKEY")));
+        let (_, asked) = answer_check(&p, now, DarkTilesCheck::Ok);
+        assert_eq!(asked.api_key, Secret::from("TE1STKEY"));
+        assert_eq!(p.basemap(osm_provider(), true), dark_of("TE1STKEY"));
+        // Cleared: the built-in key again, never checked again.
+        p.set_dark_key(Some(Secret::default()));
+        for later in [Duration::ZERO, FIVE_MIN, HALF_HOUR * 10] {
+            assert!(due(&p, now + later).is_none(), "{later:?}");
+        }
+        assert_eq!(p.basemap(osm_provider(), true), darkened);
+        // The same key typed in as the user's key is the same refused key.
+        p.set_dark_key(Some(Secret::from("BUILTIN")));
+        assert!(due(&p, now).is_none());
+        assert_eq!(p.basemap(osm_provider(), true), darkened);
+        // A different key is checked.
+        p.set_dark_key(Some(Secret::from("TE2STKEY")));
+        let (_, asked) = due(&p, now).expect("a check of the new key");
+        assert_eq!(asked.api_key, Secret::from("TE2STKEY"));
+    }
+
+    /// A refusal that arrives after the key changed is not taken for the key in effect, but
+    /// still counts for the key it was asked for.
+    #[test]
+    fn a_late_refusal_is_remembered_for_its_key() {
+        let cache = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let p = online_policy(&cache);
+        p.set_dark_key(Some(Secret::from("TE1STKEY")));
+        let (old, _) = due(&p, now).expect("a check");
+        p.set_dark_key(Some(Secret::from("TE2STKEY")));
+        assert!(!p.dark_checked(old, DarkTilesCheck::Refused, now));
+        let (_, asked) = answer_check(&p, now, DarkTilesCheck::Ok);
+        assert_eq!(asked.api_key, Secret::from("TE2STKEY"));
+        assert_eq!(p.basemap(osm_provider(), true), dark_of("TE2STKEY"));
+        p.set_dark_key(Some(Secret::from("TE1STKEY")));
+        assert!(due(&p, now).is_none());
+        assert_eq!(
+            p.basemap(osm_provider(), true),
+            Basemap::darkened(osm_provider())
+        );
     }
 
     #[test]
