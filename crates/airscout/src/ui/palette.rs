@@ -150,7 +150,9 @@ pub const CREDIT_TEXT: Pair = pair(Color32::BLACK, gray(210));
 pub const CAUTION_BG: Pair = pair(rgb(255, 160, 122), rgb(0x6e, 0x2f, 0x24));
 pub const CAUTION_TEXT: Pair = pair(Color32::WHITE, rgb(0xff, 0xd8, 0xcc));
 /// An error message, a red caution label or an invalid entry; light: egui's `error_fg_color`.
-pub const ERROR_TEXT: Pair = pair(rgb(255, 0, 0), rgb(255, 100, 100));
+/// Dark: light enough for the [`VALID_BG`] fill too, where a needle drag can leave an invalid
+/// locator that is still being typed.
+pub const ERROR_TEXT: Pair = pair(rgb(255, 0, 0), rgb(255, 150, 150));
 /// The border of a colour swatch (Options → Map, Gauge ForeColor).
 pub const SWATCH_BORDER: Pair = pair(Color32::BLACK, gray(110));
 /// `btn_Delete` of DeleteSingleStationDlg (`Tomato` with bold white text).
@@ -277,6 +279,7 @@ pub const TEXT_ON: &[(&str, Pair, Pair)] = &[
     ("credit", CREDIT_TEXT, CREDIT_BG),
     ("caution", CAUTION_TEXT, CAUTION_BG),
     ("error in field", ERROR_TEXT, FIELD_BG),
+    ("error on valid", ERROR_TEXT, VALID_BG),
     ("delete", DELETE_TEXT, DELETE_BG),
     ("available banner", BANNER_TEXT, BANNER_AVAILABLE_BG),
     ("selected banner", BANNER_TEXT, BANNER_SELECTED_BG),

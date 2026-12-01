@@ -808,13 +808,15 @@ fn station_map_builds_no_online_layer() {
 fn station_states_are_readable_in_dark_mode() {
     let c = centre("JO50AA");
     let cases = [
-        ("valid locator, precise position", PRECISE, None),
-        ("valid locator, locator centre", c, None),
-        ("invalid locator", c, Some("JO50A!")),
-        ("empty locator", c, Some("")),
+        ("valid locator, precise position", PRECISE, None, false),
+        ("valid locator, locator centre", c, None, false),
+        ("invalid locator", c, Some("JO50A!"), false),
+        ("empty locator", c, Some(""), false),
+        // The drag gives a precise position, but the focused box keeps the typed text.
+        ("invalid locator, needle dragged", c, Some("JO50A!"), true),
     ];
     let mut low = Vec::new();
-    for (case, pos, typed) in cases {
+    for (case, pos, typed, drag) in cases {
         let mut h = in_theme(egui::Theme::Dark, || {
             dlg_harness("TE1ST", pos, &Settings::default(), BIG)
         });
@@ -825,6 +827,15 @@ fn station_states_are_readable_in_dark_mode() {
                 .set_text_value_accesskit(text);
             h.run();
             assert_eq!(text_value(&h, "Locator:"), text, "{case}");
+        }
+        if drag {
+            drag_needle(&mut h, vec2(40.0, 30.0));
+            assert_eq!(text_value(&h, "Locator:"), "JO50A!", "{case}");
+            assert_eq!(
+                h.state().dlg.locator_fill().0,
+                palette::VALID_BG,
+                "{case}: the drag gives the precise fill"
+            );
         }
         let (trace, _) = settled(&mut h);
         assert!(h.ctx.global_style().visuals.dark_mode, "{case}");
