@@ -148,7 +148,7 @@ try:
     for key, pattern in {
         "target": r"[a-z0-9_-]+",
         "slug": r"macos-(arm64|x86_64)",
-        "version": r"[0-9]+\.[0-9]+\.[0-9]+",
+        "version": r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]{0,2})\.(00[1-9]|0[1-9][0-9]|[1-9][0-9]{2})",
     }.items():
         if not re.fullmatch(pattern, stage[key]):
             raise ValueError(f"invalid {key}")
@@ -158,6 +158,10 @@ except (KeyError, OSError, TypeError, ValueError) as error:
 PY
 )
 read -r target slug staged_version <<< "$stage_fields"
+IFS=. read -r u1 u2 u3 u4 ppp <<< "$staged_version"
+short_version="$u1.$u2.$u3"
+# Cargo form U1.U2.(U3*1000000+U4*1000+PPP); 10# blocks octal reading of PPP.
+bundle_version="$u1.$u2.$((u3 * 1000000 + u4 * 1000 + 10#$ppp))"
 
 case "$target:$slug" in
     aarch64-apple-darwin:macos-arm64|x86_64-apple-darwin:macos-x86_64) ;;
@@ -189,8 +193,8 @@ cp -- "$ICON" "$app/Contents/Resources/AirScout-RS.icns"
 chmod 644 "$app/Contents/Resources/AirScout-RS.icns"
 cp -- "$INFO_PLIST" "$app/Contents/Info.plist"
 chmod 644 "$app/Contents/Info.plist"
-plutil -replace CFBundleShortVersionString -string "$base_version" "$app/Contents/Info.plist"
-plutil -replace CFBundleVersion -string "$base_version" "$app/Contents/Info.plist"
+plutil -replace CFBundleShortVersionString -string "$short_version" "$app/Contents/Info.plist"
+plutil -replace CFBundleVersion -string "$bundle_version" "$app/Contents/Info.plist"
 
 if [[ "$state" == signed ]]; then
     : "${SIGNING_IDENTITY:?SIGNING_IDENTITY is not set; run packaging/macos/ci-import-cert.sh first}"

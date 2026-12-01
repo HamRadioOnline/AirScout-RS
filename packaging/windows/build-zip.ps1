@@ -11,7 +11,9 @@ $stage = Get-Content -LiteralPath (Join-Path $StageDir 'stage.json') -Raw | Conv
 if ($stage.slug -cnotin @('windows-x86_64', 'windows-arm64', 'windows-i686')) {
     throw 'Expected a Windows stage.'
 }
-if ($Tag -cnotmatch '^(?:v(?<version>[0-9]+\.[0-9]+\.[0-9]+)|(?:alpha|beta)-v(?<version>[0-9]+\.[0-9]+\.[0-9]+)-[A-Za-z0-9.]+)$' -or
+$displayPattern = '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]{0,2})\.(00[1-9]|0[1-9][0-9]|[1-9][0-9]{2})'
+$tagPattern = '^(?:v(?<version>' + $displayPattern + ')|(?:alpha|beta)-v(?<version>' + $displayPattern + ')-[A-Za-z0-9.]+)$'
+if ($Tag -cnotmatch $tagPattern -or
     $Matches.version -cne $stage.version) {
     throw 'Tag must match the staged version.'
 }

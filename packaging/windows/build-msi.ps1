@@ -14,14 +14,23 @@ $target = @{ x64 = 'x86_64'; arm64 = 'aarch64'; x86 = 'i686' }[$Architecture] + 
 if ($stage.slug -cne $slug -or $stage.target -cne $target) {
     throw "Stage must contain $target ($slug) binaries."
 }
-if ($Tag -cnotmatch '^(?:v(?<version>[0-9]+\.[0-9]+\.[0-9]+)|(?:alpha|beta)-v(?<version>[0-9]+\.[0-9]+\.[0-9]+)-[A-Za-z0-9.]+)$' -or
+$displayPattern = '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]{0,2})\.(00[1-9]|0[1-9][0-9]|[1-9][0-9]{2})'
+$tagPattern = '^(?:v(?<version>' + $displayPattern + ')|(?:alpha|beta)-v(?<version>' + $displayPattern + ')-[A-Za-z0-9.]+)$'
+if ($Tag -cnotmatch $tagPattern -or
     $Matches.version -cne $stage.version) {
     throw 'Tag must match the staged version.'
 }
-$version = [version]::Parse($stage.version)
-if ($version.Major -gt 255 -or $version.Minor -gt 255 -or $version.Build -gt 65535) {
-    throw 'MSI ProductVersion exceeds the limits 255.255.65535.'
+if ($stage.version -cnotmatch ('^' + $displayPattern + '$')) {
+    throw "Version $($stage.version) does not fit an MSI ProductVersion"
 }
+$u1 = [int]$Matches[1]; $u2 = [int]$Matches[2]; $u3 = [int]$Matches[3]
+$u4 = [int]$Matches[4]; $ppp = [int]$Matches[5]
+# MSI ProductVersion = U1.U2.U3.(U4*1000+PPP); the fourth field is a 16-bit value.
+$msiBuild = $u4 * 1000 + $ppp
+if ($u1 -gt 255 -or $u2 -gt 255 -or $u3 -gt 65535 -or $msiBuild -gt 65535) {
+    throw "Version $($stage.version) does not fit an MSI ProductVersion"
+}
+$productVersion = "$u1.$u2.$u3.$msiBuild"
 
 # Keep the MSI product identity stable for rebuilds of the same tag and architecture.
 $identity = [Text.Encoding]::UTF8.GetBytes("AirScout-RS MSI/${Tag}/$slug")
@@ -60,7 +69,7 @@ try {
     $uiExtension = if ($env:WIX_UI_EXT) { $env:WIX_UI_EXT } else { 'WixToolset.UI.wixext' }
     $wix = if ($env:WIX_EXE) { $env:WIX_EXE } else { 'wix' }
     & $wix build -arch $Architecture -ext $uiExtension -define "StageDir=$StageDir" `
-        -define "ProductVersion=$version" -define "ProductCode=$productCode" `
+        -define "ProductVersion=$productVersion" -define "ProductCode=$productCode" `
         -define "IconFile=$iconFile" -define "LicenseRtf=$licenseRtf" `
         -pdbtype none -out $asset (Join-Path $PSScriptRoot 'AirScoutRS.wxs')
     if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $asset -PathType Leaf)) {

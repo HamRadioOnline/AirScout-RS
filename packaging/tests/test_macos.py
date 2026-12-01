@@ -33,10 +33,11 @@ REDACTION_SECRETS = {
     "MACOS_NOTARY_KEY_ID": "REDACTKEYID7",
     "MACOS_NOTARY_ISSUER": "REDACTISSUER8",
 }
+DISPLAY = "1.4.5.1.001"
 APP_ID = "io.github.hamradioonline.AirScoutRS"
 
 
-def macos_stage_fixture(stage, version="0.1.0", slug="macos-arm64"):
+def macos_stage_fixture(stage, version="1.4.5.1.001", slug="macos-arm64"):
     (stage / "bin").mkdir(parents=True)
     for name in PROGRAMS:
         program = stage / "bin" / name
@@ -169,8 +170,7 @@ class MacosTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "darwin" and shutil.which("hdiutil"),
                          "requires macOS DMG tools")
     def test_bundle_assembly(self):
-        version = re.search(r'(?m)^\[workspace\.package\]\nversion = "([^"]+)"',
-                            (ROOT / "Cargo.toml").read_text())[1]
+        version = DISPLAY
         with tempfile.TemporaryDirectory() as tmp:
             # A nested parent that does not exist yet, plus a trailing slash, must
             # be created and canonicalized (not break os.rename).
@@ -206,8 +206,8 @@ class MacosTests(unittest.TestCase):
                 self.assertEqual(plist["CFBundleIdentifier"], APP_ID)
                 self.assertEqual(plist["CFBundleExecutable"], "airscout")
                 self.assertEqual(plist["CFBundleIconFile"], "AirScout-RS.icns")
-                self.assertEqual(plist["CFBundleShortVersionString"], version)
-                self.assertEqual(plist["CFBundleVersion"], version)
+                self.assertEqual(plist["CFBundleShortVersionString"], "1.4.5")
+                self.assertEqual(plist["CFBundleVersion"], "1.4.5001001")
                 # World-readable bundle: dirs 0755, resources 0644, binaries 0755.
                 for path in (shipped, contents, contents / "MacOS", contents / "Resources"):
                     self.assertEqual(path.stat().st_mode & 0o777, 0o755, path)
@@ -251,7 +251,7 @@ class MacosTests(unittest.TestCase):
             env.update(REDACTION_SECRETS)
             env["PATH"] = f"{fake_bin}:{os.environ['PATH']}"
 
-            result = run("bash", MACOS / "build-signed-dmg.sh", stage, "v0.1.0", output,
+            result = run("bash", MACOS / "build-signed-dmg.sh", stage, f"v{DISPLAY}", output,
                          env=env, check=False)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("[redacted]", result.stderr)

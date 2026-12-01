@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 from textwrap import dedent
 import tempfile
 import unittest
@@ -108,6 +109,31 @@ class WindowsTests(unittest.TestCase):
         workflow = WORKFLOW.read_text()
         self.assertLess(workflow.index('"WIX_UI_EXT=$extension" >> $env:GITHUB_ENV'),
                         workflow.index("- name: Build MSI packages"))
+
+    def test_msi_product_version(self):
+        sys.path.insert(0, str(ROOT / "packaging/release"))
+        self.addCleanup(sys.path.pop, 0)
+        from collect import msi_version
+
+        self.assertEqual(msi_version("1.4.5.1.001"), "1.4.5.1001")
+        with self.assertRaises(ValueError):
+            msi_version("1.4.5.66.001")
+        display = (r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]{0,2})"
+                   r"\.(00[1-9]|0[1-9][0-9]|[1-9][0-9]{2})")
+        old = r"[0-9]+\.[0-9]+\.[0-9]+"
+        for script in ("build-msi.ps1", "build-zip.ps1"):
+            text = (WINDOWS / script).read_text()
+            self.assertIn(display, text, script)
+            self.assertNotIn(old, text, script)
+        build = (WINDOWS / "build-msi.ps1").read_text()
+        self.assertIn("$msiBuild = $u4 * 1000 + $ppp", build)
+        self.assertIn('$productVersion = "$u1.$u2.$u3.$msiBuild"', build)
+        self.assertIn("$u1 -gt 255 -or $u2 -gt 255 -or $u3 -gt 65535 -or $msiBuild -gt 65535", build)
+        self.assertIn('throw "Version $($stage.version) does not fit an MSI ProductVersion"', build)
+        self.assertIn('-define "ProductVersion=$productVersion"', build)
+        workflow = WORKFLOW.read_text()
+        self.assertIn(display, workflow)
+        self.assertNotIn(old, workflow)
 
     def test_static_msvc_runtime(self):
         # Without crt-static the EXEs need VCRUNTIME140.dll, which a clean
@@ -227,8 +253,7 @@ class WindowsTests(unittest.TestCase):
             step = re.search(r"(?ms)^        id: package-result\n(.*?)(?=^      - )", workflow)
             self.assertIsNotNone(step)
             script = dedent(step[1].split("        run: |\n", 1)[1])
-        version = re.search(r'(?m)^\[workspace\.package\]\nversion = "([^"]+)"',
-                            (ROOT / "Cargo.toml").read_text())[1]
+        version = "1.4.5.1.001"
         tag = f"beta-v{version}-TE1ST"
         for signing in ("missing", "verified"):
             with self.subTest(signing=signing), tempfile.TemporaryDirectory() as directory:
