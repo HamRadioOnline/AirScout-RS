@@ -16,7 +16,7 @@ use crate::ui::palette;
 use as_settings::Analysis;
 use chrono::{DateTime, Utc};
 use eframe::egui::{self, vec2, Rect};
-use egui_plot::{Bar, BarChart, Plot};
+use egui_plot::{Axis, AxisHints, Bar, BarChart, Plot};
 use std::ops::RangeInclusive;
 use std::sync::Arc;
 
@@ -254,18 +254,24 @@ fn chart(ui: &mut egui::Ui, rect: Rect, r: Option<&CrossingResult>) {
         Some((r, first.0, last.0))
     });
     let start = series.map(|(_, first, _)| first);
+    let dark = ui.visuals().dark_mode;
+    let x_axis = AxisHints::new_x().formatter(move |mark, _| match start {
+        Some(start) => {
+            let t = start + chrono::Duration::seconds(mark.value as i64);
+            t.format("%Y-%m-%d\n%H:%M:%S").to_string()
+        }
+        None => String::new(),
+    });
     let plot = Plot::new("crossing_history_chart")
         .width(rect.width())
         .height(rect.height())
         .allow_scroll(false)
-        .y_axis_label("crossings")
-        .x_axis_formatter(move |mark, _| match start {
-            Some(start) => {
-                let t = start + chrono::Duration::seconds(mark.value as i64);
-                t.format("%Y-%m-%d\n%H:%M:%S").to_string()
-            }
-            None => String::new(),
-        });
+        .custom_x_axes(vec![palette::chart_axis(x_axis, Axis::X, dark)])
+        .custom_y_axes(vec![palette::chart_axis(
+            AxisHints::new_y().label("crossings"),
+            Axis::Y,
+            dark,
+        )]);
     let (lo, hi) = (
         palette::CHART_COUNT_LO.of(ui),
         palette::CHART_COUNT_HI.of(ui),

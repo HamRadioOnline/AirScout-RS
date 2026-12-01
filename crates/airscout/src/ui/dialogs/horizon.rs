@@ -28,7 +28,7 @@ use eframe::egui::{
     self, pos2, vec2, Color32, Order, Pos2, Rect, RichText, Shape, Stroke, TextStyle, Ui,
     UiBuilder, Vec2,
 };
-use egui_plot::{Line, Plot, PlotPoint, PlotPoints, Text};
+use egui_plot::{Axis, AxisHints, Line, Plot, PlotPoint, PlotPoints, Text};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 use walkers::lon_lat;
@@ -954,12 +954,18 @@ fn cartesian_plot(
     color: Color32,
 ) {
     let line: Vec<[f64; 2]> = pts.iter().map(|&(x, y)| [x, y]).collect();
+    let dark = ui.visuals().dark_mode;
     plot_ui(ui, rect, |ui| {
         Plot::new(id)
             .width(rect.width())
             .height(rect.height())
             .allow_scroll(false)
-            .x_axis_label("Bearing [deg]")
+            .custom_x_axes(vec![palette::chart_axis(
+                AxisHints::new_x().label("Bearing [deg]"),
+                Axis::X,
+                dark,
+            )])
+            .custom_y_axes(vec![palette::chart_axis(AxisHints::new_y(), Axis::Y, dark)])
             .include_x(0.0)
             .include_x(360.0)
             .show(ui, |pu| {

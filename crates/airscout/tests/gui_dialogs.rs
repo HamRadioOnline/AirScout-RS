@@ -152,6 +152,86 @@ fn dialog_states_are_readable_in_dark_mode() {
     assert!(low.is_empty(), "{low:#?}");
 }
 
+thread_local! {
+    /// The data scale of the populated plots of [`populated_plots_are_readable_in_dark_mode`].
+    static PLOT_SCALE: std::cell::Cell<f64> = const { std::cell::Cell::new(1.0) };
+}
+
+/// Crossing counts over a span and a height that grow with `scale`.
+fn scaled_crossings(scale: f64) -> airscout::crossing_history::CrossingResult {
+    use as_propagation::{PathParams, PropagationPath};
+    let path = PropagationPath::new(
+        PathParams {
+            lat1: 50.0,
+            lon1: 8.0,
+            h1: 300.0,
+            lat2: 50.0,
+            lon2: 9.0,
+            h2: 300.0,
+            qrg_ghz: 10.368,
+            radius_km: 8000.0,
+            f1_clearance: 0.6,
+            step_width_m: 1000.0,
+            local_obstruction: f64::MIN,
+        },
+        0.0,
+        0.0,
+        true,
+    );
+    let t0 = Utc.with_ymd_and_hms(2026, 11, 29, 12, 0, 0).unwrap();
+    let at = |k: i64| t0 + chrono::Duration::seconds((k as f64 * 30.0 * scale) as i64);
+    let n = |k: i64| (k as f64 * scale) as u32;
+    airscout::crossing_history::CrossingResult {
+        crossings: Vec::new(),
+        count_hi: (0..20).map(|k| (at(k), n(k))).collect(),
+        count_lo: (0..20).map(|k| (at(k), n(20 - k))).collect(),
+        path,
+    }
+}
+
+/// Review (Ruling E): the populated Crossing History and Cartesian Horizon plots keep their tick
+/// labels readable in dark mode at two window sizes over a sweep of data scales, so some label
+/// spacings fall in egui_plot's fade band.
+#[test]
+fn populated_plots_are_readable_in_dark_mode() {
+    use airscout::ui::dialogs::horizon::{HorizonState, PlotMode};
+    fn crossing(size: Vec2, ppp: f32) -> DialogObservation {
+        let scale = PLOT_SCALE.get();
+        ad::observe_crossing_history_dlg_with(size, ppp, |d, _| {
+            d.set_result(scaled_crossings(scale));
+            d.status = "Calculation done.".into();
+        })
+    }
+    fn horizon(size: Vec2, ppp: f32) -> DialogObservation {
+        let scale = PLOT_SCALE.get();
+        ad::observe_horizon_dlg_with(PlotMode::Cartesian, size, ppp, |d| {
+            d.state = HorizonState::Running;
+            for az in 0..360usize {
+                let a = (az as f64).to_radians();
+                let point = as_propagation::HorizonPoint {
+                    dist: scale * (2.0 + a.sin()),
+                    eps_min: (scale / 50.0 * a.cos()).to_radians(),
+                    elv: 5,
+                };
+                d.on_point(d.id, az, point);
+            }
+        })
+    }
+    let mut low = Vec::new();
+    for size in [vec2(1366.0, 768.0), vec2(900.0, 600.0)] {
+        for step in 0..12 {
+            PLOT_SCALE.set(1.5 * 1.35f64.powi(step));
+            for adapter in [crossing as Adapter, horizon] {
+                let o = ad::observe_in(adapter, size, 1.0, egui::Theme::Dark);
+                assert!(o.visuals.dark_mode);
+                let window = o.observation.window;
+                low.extend(dialog_low(&o).into_iter().map(|l| (window, size, step, l)));
+            }
+        }
+    }
+    assert!(low.is_empty(), "{low:#?}");
+}
+
 #[test]
 fn every_dialog_keeps_its_layout_in_light_mode() {
     for (window, adapter) in DIALOGS {

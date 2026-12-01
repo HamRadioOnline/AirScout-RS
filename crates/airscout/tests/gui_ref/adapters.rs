@@ -570,6 +570,16 @@ pub fn observe_horizon_dlg_in(
     size: Vec2,
     ppp: f32,
 ) -> DialogObservation {
+    observe_horizon_dlg_with(mode, size, ppp, |_| {})
+}
+
+/// [`observe_horizon_dlg_in`], then changed by `setup` before the first pass.
+pub fn observe_horizon_dlg_with(
+    mode: airscout::ui::dialogs::horizon::PlotMode,
+    size: Vec2,
+    ppp: f32,
+    setup: impl FnOnce(&mut airscout::ui::dialogs::horizon::HorizonDlg),
+) -> DialogObservation {
     use airscout::ui::dialogs::horizon::{self, HorizonDlg};
     use as_geo::latlon::GPoint;
     use as_geo::maidenhead::{self, PositionInRectangle};
@@ -583,6 +593,7 @@ pub fn observe_horizon_dlg_in(
     };
     let mut dlg = HorizonDlg::new("TE1ST", GPoint::new(lat, lon), 10.0, true, &s);
     dlg.mode = mode;
+    setup(&mut dlg);
     let mut h = super::dialog::dialog_harness(dlg, size, ppp, |ctx, dlg| {
         dlg.show(ctx);
     });
