@@ -921,3 +921,34 @@ fn view_theme_menu_applies_and_saves_at_once() {
     assert!(text.contains("theme = \"Light\""), "{text}");
     assert!(!dark_mode(&sh.harness.ctx));
 }
+
+/// Review (Ruling F): with an unknown stored theme the menu shows System; picking System, the
+/// theme already shown, replaces the stored value.
+#[test]
+fn view_theme_menu_pick_of_system_replaces_an_unknown_stored_theme() {
+    use egui::accesskit::Role;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.toml");
+    std::fs::write(&path, "[gui]\ntheme = \"Blue\"\n").unwrap();
+    let s = Settings::load_or_default(&path).unwrap();
+    assert_eq!(s.gui.theme, Theme::System);
+    let mut sh = shell(s, MAPDLG_TEST_SIZE);
+    sh.state().settings_path = Some(path.clone());
+    sh.settle();
+    sh.harness
+        .get_by_role_and_label(Role::Button, "View")
+        .click();
+    sh.settle();
+    sh.harness
+        .get_by_role_and_label(Role::Button, "Theme")
+        .click();
+    sh.settle();
+    sh.harness
+        .get_by_role_and_label(Role::RadioButton, "System")
+        .click();
+    sh.settle();
+    assert_eq!(sh.state().settings.gui.theme, Theme::System);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("theme = \"System\""), "{text}");
+    assert!(!text.contains("Blue"), "{text}");
+}

@@ -1375,9 +1375,9 @@ impl AppState {
     /// Set the theme from the menu (View → Theme, D-067): in the stored settings and in an
     /// open Options draft, so OK there keeps it; saved at once like Options OK.
     pub fn set_theme(&mut self, t: Theme) {
-        self.settings.gui.theme = t;
+        self.settings.gui.pick_theme(t);
         if let Some(dlg) = self.options_dlg.as_mut() {
-            dlg.draft.gui.theme = t;
+            dlg.draft.gui.pick_theme(t);
         }
         if let Some(path) = self.settings_path.clone() {
             if let Err(e) = self.save_settings(&path) {

@@ -101,6 +101,59 @@ fn unknown_theme_falls_back_to_system_and_keeps_the_rest() {
     assert!(!s.gui.map_dark);
 }
 
+/// Review: an unknown stored theme (from a newer version, or edited by hand) is shown as System
+/// but written back as it was by an ordinary save, until the user picks a theme.
+#[test]
+fn unknown_stored_theme_is_saved_back_until_a_theme_is_picked() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("settings.toml");
+    for (stored, line) in [("\"Blue\"", "theme = \"Blue\""), ("3", "theme = 3")] {
+        std::fs::write(
+            &p,
+            format!("[gui]\ntheme = {stored}\nmap_provider = \"OpenTopoMap\"\n"),
+        )
+        .unwrap();
+        let s = Settings::load_or_default(&p).unwrap();
+        assert_eq!(s.gui.theme, Theme::System, "{stored}");
+        assert_eq!(s.gui.map_provider, "OpenTopoMap");
+        // An ordinary save (exit, another setting) keeps the stored text, twice over.
+        s.save(&p).unwrap();
+        let again = Settings::load_or_default(&p).unwrap();
+        again.save(&p).unwrap();
+        let text = std::fs::read_to_string(&p).unwrap();
+        assert!(text.contains(line), "{stored}: {text}");
+        assert!(!text.contains("theme = \"System\""), "{stored}: {text}");
+        // An explicit pick replaces it, even of System, the theme already shown.
+        for pick in [Theme::System, Theme::Dark] {
+            let mut s = Settings::load_or_default(&p).unwrap();
+            s.gui.pick_theme(pick);
+            s.save(&p).unwrap();
+            let text = std::fs::read_to_string(&p).unwrap();
+            let want = format!("theme = \"{}\"", pick.name());
+            assert!(text.contains(&want), "{stored} {pick:?}: {text}");
+            assert!(!text.contains(line), "{stored} {pick:?}: {text}");
+            // Back to the unknown value for the next pick.
+            std::fs::write(
+                &p,
+                format!("[gui]\ntheme = {stored}\nmap_provider = \"OpenTopoMap\"\n"),
+            )
+            .unwrap();
+        }
+    }
+    // The three names load and save as they are.
+    for t in Theme::ALL {
+        std::fs::write(&p, format!("[gui]\ntheme = \"{}\"\n", t.name())).unwrap();
+        let s = Settings::load_or_default(&p).unwrap();
+        assert_eq!(s.gui.theme, t);
+        s.save(&p).unwrap();
+        let text = std::fs::read_to_string(&p).unwrap();
+        assert!(
+            text.contains(&format!("theme = \"{}\"", t.name())),
+            "{text}"
+        );
+    }
+}
+
 #[test]
 fn theme_is_stored_by_name() {
     let mut s = Settings::default();

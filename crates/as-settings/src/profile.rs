@@ -101,10 +101,18 @@ pub fn format_profile(
     profile: &impl Serialize,
     host: SettingsHost,
 ) -> Result<String, toml::ser::Error> {
+    toml::to_string_pretty(&profile_table(profile, host)?)
+}
+
+/// The table [`format_profile`] writes.
+pub(crate) fn profile_table(
+    profile: &impl Serialize,
+    host: SettingsHost,
+) -> Result<Table, toml::ser::Error> {
     let mut table = Table::try_from(profile)?;
     table.insert(VERSION_KEY.into(), CURRENT_VERSION.into());
     if let Some(feeds) = table.get_mut("feed_settings").and_then(Value::as_table_mut) {
         resolve_feed_settings(feeds, host, SettingsVersion::Current);
     }
-    toml::to_string_pretty(&table)
+    Ok(table)
 }

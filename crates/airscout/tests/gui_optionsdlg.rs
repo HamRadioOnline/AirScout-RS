@@ -5168,3 +5168,27 @@ fn menu_theme_while_options_open_survives_ok() {
     assert!(sh.state().options_dlg.is_none(), "OK closes Options");
     assert_eq!(sh.state().settings.gui.theme, Theme::Light);
 }
+
+/// Review (Ruling F): with an unknown stored theme the combo shows System. OK without a pick
+/// writes the stored value back; a pick of System, the theme already shown, replaces it.
+#[test]
+fn appearance_pick_of_system_replaces_an_unknown_stored_theme() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.toml");
+    std::fs::write(&path, "[gui]\ntheme = \"Blue\"\n").unwrap();
+    let s = Settings::load_or_default(&path).unwrap();
+    let mut sh = shell(s, SHELL_SIZE);
+    sh.state().settings_path = Some(path.clone());
+    sh.open_options(OptionsTab::General);
+    click_footer(&mut sh, "OK");
+    let text = std::fs::read_to_string(&path).expect("OK saved the settings");
+    assert!(text.contains("theme = \"Blue\""), "{text}");
+
+    sh.open_options(OptionsTab::General);
+    pick_appearance(&mut sh, "System");
+    click_footer(&mut sh, "OK");
+    assert_eq!(sh.state().settings.gui.theme, Theme::System);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("theme = \"System\""), "{text}");
+    assert!(!text.contains("Blue"), "{text}");
+}

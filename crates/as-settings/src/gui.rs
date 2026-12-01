@@ -98,6 +98,11 @@ impl Theme {
             Theme::Dark => "Dark",
         }
     }
+
+    /// The theme stored as `name`; `None` for any other text.
+    pub fn from_name(name: &str) -> Option<Theme> {
+        Theme::ALL.into_iter().find(|t| t.name() == name)
+    }
 }
 
 impl<'de> serde::Deserialize<'de> for Theme {
@@ -110,10 +115,7 @@ impl<'de> serde::Deserialize<'de> for Theme {
             Other(serde::de::IgnoredAny),
         }
         Ok(match Raw::deserialize(d)? {
-            Raw::Name(n) => Theme::ALL
-                .into_iter()
-                .find(|t| t.name() == n)
-                .unwrap_or_default(),
+            Raw::Name(n) => Theme::from_name(&n).unwrap_or_default(),
             Raw::Other(_) => Theme::System,
         })
     }
@@ -121,6 +123,15 @@ impl<'de> serde::Deserialize<'de> for Theme {
 
 /// `Locator_MaxLength` (`Settings.settings:369`): the default for the Options field.
 pub const LOCATOR_MAX_LENGTH: i32 = 10;
+
+impl GuiSettings {
+    /// The user picks theme `t` (Options combo, View → Theme): it replaces an unknown stored
+    /// value ([`Self::theme_unknown`]).
+    pub fn pick_theme(&mut self, t: Theme) {
+        self.theme = t;
+        self.theme_unknown = None;
+    }
+}
 
 /// `Locator_AutoLength` (`Settings.settings:372`): the default for the Options field.
 pub const LOCATOR_AUTO_LENGTH: bool = true;
@@ -131,6 +142,12 @@ pub const LOCATOR_AUTO_LENGTH: bool = true;
 pub struct GuiSettings {
     /// The colour theme (Rust-only, D-066 and D-067).
     pub theme: Theme,
+    /// The stored `theme` value when it names no theme (from a newer version, or edited by
+    /// hand): [`Self::theme`] is System then, but [`crate::Settings::save`] writes this value
+    /// back until the user picks a theme ([`Self::pick_theme`]). Set by
+    /// [`crate::Settings::load_or_default`].
+    #[serde(skip)]
+    pub theme_unknown: Option<toml::Value>,
     /// "Dark map in dark mode" (Rust-only): a dark basemap while the theme is dark. Default on.
     pub map_dark: bool,
     pub map_provider: String,
@@ -231,6 +248,7 @@ impl std::fmt::Debug for GuiSettings {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("GuiSettings")
             .field("theme", &self.theme)
+            .field("theme_unknown", &self.theme_unknown)
             .field("map_dark", &self.map_dark)
             .field("map_provider", &self.map_provider)
             .field("map_provider_accepted", &self.map_provider_accepted)
@@ -318,6 +336,7 @@ impl Default for GuiSettings {
     fn default() -> Self {
         Self {
             theme: Theme::System,
+            theme_unknown: None,
             map_dark: true,
             map_provider: "OpenStreetMap".into(),
             map_provider_accepted: false,

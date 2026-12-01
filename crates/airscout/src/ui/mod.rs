@@ -144,11 +144,14 @@ fn menu_bar(ui: &mut egui::Ui, state: &mut AppState, rect: Rect) {
             // Rust-only (D-067): a choice applies and is saved at once.
             ui.menu_button("View", |ui| {
                 ui.menu_button("Theme", |ui| {
-                    let mut theme = state.settings.gui.theme;
+                    let gui = &state.settings.gui;
+                    let mut theme = gui.theme;
+                    let mut picked = false;
                     for t in as_settings::Theme::ALL {
-                        ui.radio_value(&mut theme, t, t.name());
+                        picked |= ui.radio_value(&mut theme, t, t.name()).clicked();
                     }
-                    if theme != state.settings.gui.theme {
+                    // A pick of the theme shown also replaces an unknown stored value.
+                    if picked && (theme != gui.theme || gui.theme_unknown.is_some()) {
                         state.set_theme(theme);
                         ui.close();
                     }

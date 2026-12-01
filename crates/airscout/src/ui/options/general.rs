@@ -276,14 +276,17 @@ fn appearance(ui: &mut Ui, s: &mut Settings, group: Rect) {
         label_rect,
     );
     trace::record(ui, "cb_Options_General_Appearance", Kind::Text, "", combo);
-    let theme = &mut s.gui.theme;
+    let gui = &mut s.gui;
     widgets::scoped(ui, combo, |ui| {
         egui::ComboBox::from_id_salt("cb_Options_General_Appearance")
             .width(combo.width())
-            .selected_text(theme.name())
+            .selected_text(gui.theme.name())
             .show_ui(ui, |ui| {
                 for t in Theme::ALL {
-                    ui.selectable_value(theme, t, t.name());
+                    // A pick, also of the theme shown, replaces an unknown stored value.
+                    if ui.selectable_label(gui.theme == t, t.name()).clicked() {
+                        gui.pick_theme(t);
+                    }
                 }
             })
             .response

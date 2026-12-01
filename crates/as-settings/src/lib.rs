@@ -520,19 +520,31 @@ impl Settings {
         if !raw.contains_key("feed_settings") {
             settings.feed_settings = FeedSettings::default();
         }
+        // A theme value that names no theme shows as System but is kept for the next save.
+        settings.gui.theme_unknown = raw
+            .get("gui")
+            .and_then(|g| g.get("theme"))
+            .filter(|v| v.as_str().and_then(Theme::from_name).is_none())
+            .cloned();
         settings
             .feed_settings
             .resolve(SettingsHost::Desktop, version);
         Ok(settings)
     }
 
-    /// Resolve and save the versioned profile through a private atomic replacement.
+    /// Resolve and save the versioned profile through a private atomic replacement. An unknown
+    /// stored theme ([`GuiSettings::theme_unknown`]) is written back as it was.
     pub fn save(&self, path: &Path) -> Result<(), SettingsError> {
         let io = |source| SettingsError::Io {
             path: path.into(),
             source,
         };
-        let text = format_profile(self, SettingsHost::Desktop)?;
+        let mut table = profile::profile_table(self, SettingsHost::Desktop)?;
+        let gui = table.get_mut("gui").and_then(toml::Value::as_table_mut);
+        if let (Some(gui), Some(v)) = (gui, &self.gui.theme_unknown) {
+            gui.insert("theme".into(), v.clone());
+        }
+        let text = toml::to_string_pretty(&table)?;
         write_private_atomic(path, &text).map_err(io)
     }
 
