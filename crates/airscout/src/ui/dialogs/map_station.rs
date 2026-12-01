@@ -623,7 +623,8 @@ fn elevation_grid(
 }
 
 /// The cells of the grid: filled and stroked in their colour at alpha 100, with the elevation
-/// as black text in the middle (`bw_Elevationgrid_DoWork`, `GMapTextPolygon.OnRender`).
+/// as black text in the middle (`bw_Elevationgrid_DoWork`, `GMapTextPolygon.OnRender`); dark:
+/// white text on a dark backing.
 fn draw_grid(
     ui: &Ui,
     cells: &[crate::coverage::GridCell],
@@ -644,13 +645,15 @@ fn draw_grid(
         painter.rect_filled(r, 0.0, col);
         painter.rect_stroke(r, 0.0, Stroke::new(1.0, col), StrokeKind::Middle);
         if r.width() >= LABEL_MIN_CELL_PX {
-            painter.text(
-                r.center(),
-                Align2::CENTER_CENTER,
-                format!("{} m", c.elv),
-                FontId::proportional(9.0),
-                Color32::BLACK,
-            );
+            let ink = palette::MAP_ELEVATION_TEXT.of(ui);
+            let galley =
+                painter.layout_no_wrap(format!("{} m", c.elv), FontId::proportional(9.0), ink);
+            let at = Align2::CENTER_CENTER.anchor_size(r.center(), galley.size());
+            let backing = palette::MAP_LABEL_BACKING.of(ui);
+            if backing != Color32::TRANSPARENT {
+                painter.rect_filled(at.expand(2.0), 2.0, backing);
+            }
+            painter.galley(at.min, galley, ink);
         }
     }
 }
@@ -707,6 +710,48 @@ fn grown_checkbox(
 mod tests {
     use super::MapStationDlg;
     use as_settings::Settings;
+
+    /// Review Important 5: the elevation labels read on every colour of the elevation ramp
+    /// over dark tiles; light mode keeps them black on the cells alone.
+    #[test]
+    fn elevation_labels_read_on_dark_tiles() {
+        use crate::coverage::GridCell;
+        use crate::ui::palette::on_tiles::{dark_grounds, painted};
+        use as_geo::latlon::{GPoint, GRect};
+        use eframe::egui::{pos2, Color32, Pos2, Rect, Theme, Ui};
+        // The stops of the elevation ramp (`as_elevation::palette`).
+        let ramp: [[u8; 3]; 7] = [
+            [0, 97, 71],
+            [16, 122, 47],
+            [232, 215, 125],
+            [161, 67, 0],
+            [158, 0, 0],
+            [110, 110, 110],
+            [255, 255, 255],
+        ];
+        let cells: Vec<GridCell> = (0..ramp.len())
+            .map(|i| GridCell {
+                rect: GRect::new(0.0, i as f64, 1.0, i as f64 + 1.0),
+                elv: 1234,
+                colour: ramp[i],
+            })
+            .collect();
+        let to_pos =
+            |p: GPoint| -> Pos2 { pos2(10.0 + p.lon as f32 * 60.0, 300.0 - p.lat as f32 * 60.0) };
+        let paint = |ui: &Ui, map: Rect| super::draw_grid(ui, &cells, &to_pos, map);
+        for ground in dark_grounds() {
+            let ink = painted(Theme::Dark, ground, &paint);
+            let texts: Vec<_> = ink.iter().filter(|i| i.text.is_some()).collect();
+            assert_eq!(texts.len(), ramp.len(), "{ink:?}");
+            for i in texts {
+                assert!(i.ratio >= 4.5, "{i:?} on {ground:?}");
+            }
+        }
+        let light = painted(Theme::Light, Color32::WHITE, &paint);
+        let texts: Vec<_> = light.iter().filter(|i| i.text.is_some()).collect();
+        assert_eq!(texts.len(), ramp.len());
+        assert!(texts.iter().all(|i| i.raw == Color32::BLACK), "{texts:?}");
+    }
 
     /// A stored position out of range is no position, also with a valid locator: the C#
     /// `DoubleTextBox.SilentValue` ignores it (`CheckBounds`, `SpecialTextBoxes.cs:534-559`)

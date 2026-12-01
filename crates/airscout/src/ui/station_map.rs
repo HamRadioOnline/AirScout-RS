@@ -8,6 +8,7 @@
 use crate::tiles::{MapLayer, MapTiles, TileProvider};
 use crate::ui::forms::trace;
 use crate::ui::forms::widgets;
+use crate::ui::palette;
 use as_geo::latlon::GPoint;
 use as_stations::callsign;
 use eframe::egui::{
@@ -447,7 +448,7 @@ impl StationMap {
                     }
                     let centre = projector.unproject(response.rect.center().to_vec2());
                     let bars = scale_bars(memory.zoom(), centre.y(), response.rect.width());
-                    paint_scale(ui.painter(), response.rect.min, &bars);
+                    paint_scale(ui, response.rect.min, &bars);
                     *scale = bars.iter().map(|b| b.0).collect();
                     crate::ui::map::draw_credit(ui.painter(), response.rect, credit.as_deref());
                 });
@@ -550,19 +551,22 @@ fn scale_bars(zoom: f64, lat: f64, width: f32) -> Vec<(&'static str, f32, f32)> 
 }
 
 /// Paint the `scale_bars` at the top left of the map at `origin` (`ScalePen`, the 8 pt
-/// `ScaleFont` in black).
-fn paint_scale(painter: &egui::Painter, origin: Pos2, bars: &[(&'static str, f32, f32)]) {
+/// `ScaleFont` in black; light ink on the dark basemap).
+fn paint_scale(ui: &egui::Ui, origin: Pos2, bars: &[(&'static str, f32, f32)]) {
+    let painter = ui.painter();
+    let ink = palette::MAP_INK.of(ui);
+    let pen = Stroke::new(SCALE_PEN.width, ink);
     for &(label, n, dx) in bars {
         let at = |x: f32, y: f32| origin + Vec2::new(x, y);
-        painter.line_segment([at(10.0, 10.0), at(10.0, 20.0)], SCALE_PEN);
-        painter.line_segment([at(10.0, 10.0), at(n + 10.0, 10.0)], SCALE_PEN);
-        painter.line_segment([at(n + 10.0, 10.0), at(n + 10.0, 20.0)], SCALE_PEN);
+        painter.line_segment([at(10.0, 10.0), at(10.0, 20.0)], pen);
+        painter.line_segment([at(10.0, 10.0), at(n + 10.0, 10.0)], pen);
+        painter.line_segment([at(n + 10.0, 10.0), at(n + 10.0, 20.0)], pen);
         painter.text(
             at(n - dx, 13.0),
             egui::Align2::LEFT_TOP,
             label,
             FontId::proportional(11.0),
-            Color32::BLACK,
+            ink,
         );
     }
 }
@@ -570,6 +574,30 @@ fn paint_scale(painter: &egui::Painter, origin: Pos2, bars: &[(&'static str, f32
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Review Important 5: the scale bars of the station and wizard maps read on dark tiles;
+    /// light mode keeps them black.
+    #[test]
+    fn scale_reads_on_dark_tiles() {
+        use crate::ui::palette::on_tiles::{dark_grounds, painted};
+        let paint = |ui: &egui::Ui, map: Rect| {
+            // The 100Km and 10Km bars.
+            paint_scale(ui, map.min, &scale_bars(9.0, 0.0, map.width()));
+        };
+        for ground in dark_grounds() {
+            let ink = painted(egui::Theme::Dark, ground, &paint);
+            assert!(
+                ink.iter().filter(|i| i.text.is_some()).count() >= 2,
+                "{ink:?}"
+            );
+            for i in &ink {
+                assert!(i.ratio >= 4.5, "{i:?} on {ground:?}");
+            }
+        }
+        let light = painted(egui::Theme::Light, Color32::WHITE, &paint);
+        assert!(!light.is_empty());
+        assert!(light.iter().all(|i| i.raw == Color32::BLACK), "{light:?}");
+    }
 
     #[test]
     fn starts_at_zoom_one_over_null_island() {

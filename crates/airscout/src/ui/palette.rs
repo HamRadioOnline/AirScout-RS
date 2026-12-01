@@ -4,8 +4,10 @@
 //! used before themes, so light mode does not change. Neutral dark values come from egui's dark
 //! `Visuals`; signal colours are darker, less saturated variants with light text on them.
 //!
-//! Colours drawn over the map tiles (tracks, planes, markers, the area rectangle, coverage,
-//! the locator grid) are map content and stay out of the palette.
+//! Signal colours drawn over the map tiles (tracks, planes, markers, the area rectangle,
+//! coverage) are map content and stay out of the palette. The app's own text and ink on the
+//! map (`MAP_*`: scale bars, the locator grid, elevation labels, the tracking readout) are in
+//! it: the basemap is dark in the dark theme.
 
 use crate::background::LedState;
 use crate::style::PlaneColor;
@@ -174,6 +176,20 @@ pub const CHART_HORIZON_DIST: Pair = pair(rgb(255, 0, 0), rgb(255, 90, 90));
 /// Horizon polar plots: the rings and the spokes.
 pub const CHART_POLAR_GRID: Pair = pair(gray(150), gray(110));
 
+/// The app's ink on the map: the scale bars and their labels, and the tracking readout text in
+/// dark mode. Dark: light ink on the dark basemap.
+pub const MAP_INK: Pair = pair(Color32::BLACK, gray(230));
+/// The lines of the locator grid.
+pub const MAP_GRID_LINE: Pair = pair(rgba(80, 80, 160, 120), rgba(180, 180, 255, 220));
+/// The locators in the cells of the locator grid.
+pub const MAP_GRID_TEXT: Pair = pair(rgba(60, 60, 140, 200), rgba(190, 190, 255, 230));
+/// The elevation labels of the station map's elevation grid; dark: on [`MAP_LABEL_BACKING`].
+pub const MAP_ELEVATION_TEXT: Pair = pair(Color32::BLACK, Color32::WHITE);
+/// Under each elevation label, over the cell colour: none in light mode.
+pub const MAP_LABEL_BACKING: Pair = pair(Color32::TRANSPARENT, rgba(0, 0, 0, 170));
+/// The plate of the tracking readout and the rig panel.
+pub const MAP_READOUT_BG: Pair = pair(rgba(255, 255, 255, 200), rgba(24, 24, 24, 230));
+
 /// Every pair by name, one per line so later windows can add theirs.
 pub const ALL: &[(&str, Pair)] = &[
     ("FIELD_BG", FIELD_BG),
@@ -252,6 +268,12 @@ pub const ALL: &[(&str, Pair)] = &[
     ("CHART_HORIZON_EPS", CHART_HORIZON_EPS),
     ("CHART_HORIZON_DIST", CHART_HORIZON_DIST),
     ("CHART_POLAR_GRID", CHART_POLAR_GRID),
+    ("MAP_INK", MAP_INK),
+    ("MAP_GRID_LINE", MAP_GRID_LINE),
+    ("MAP_GRID_TEXT", MAP_GRID_TEXT),
+    ("MAP_ELEVATION_TEXT", MAP_ELEVATION_TEXT),
+    ("MAP_LABEL_BACKING", MAP_LABEL_BACKING),
+    ("MAP_READOUT_BG", MAP_READOUT_BG),
 ];
 
 /// Every text pair with the background pair it is drawn on, one per line. Translucent
@@ -286,6 +308,8 @@ pub const TEXT_ON: &[(&str, Pair, Pair)] = &[
     ("delete", DELETE_TEXT, DELETE_BG),
     ("available banner", BANNER_TEXT, BANNER_AVAILABLE_BG),
     ("selected banner", BANNER_TEXT, BANNER_SELECTED_BG),
+    ("elevation label", MAP_ELEVATION_TEXT, MAP_LABEL_BACKING),
+    ("tracking readout", MAP_INK, MAP_READOUT_BG),
 ];
 
 /// The colour of a database LED.
@@ -372,6 +396,131 @@ fn luminance(c: Color32) -> f32 {
 pub fn contrast_ratio(a: Color32, b: Color32) -> f32 {
     let (la, lb) = (luminance(a), luminance(b));
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+/// The app's own text and ink painted over synthetic map tiles, judged for contrast. Provider
+/// artwork is not judged: the tile is one flat colour.
+#[cfg(test)]
+pub(crate) mod on_tiles {
+    use super::*;
+    use eframe::egui::epaint::ColorMode;
+    use eframe::egui::{Pos2, Rect, Shape};
+
+    /// A text (`text` is `Some`) or a line drawn on the tile: its colour as painted and its
+    /// contrast against the colour under it.
+    #[derive(Debug)]
+    pub struct Ink {
+        pub text: Option<String>,
+        pub raw: Color32,
+        pub ratio: f32,
+    }
+
+    /// The dark grounds the map text must read on: a white tile darkened as the maps draw it
+    /// (about `#0f0f0f`) and gray 60, lighter than Transport Dark's dark land and water.
+    pub fn dark_grounds() -> [Color32; 2] {
+        let [r, g, b] = crate::tiles::darken_rgb([255; 3]);
+        [rgb(r, g, b), gray(60)]
+    }
+
+    /// Fill a 600×400 map with `ground` in `theme`, let `paint` draw on it, and judge every
+    /// text and line: against `ground` with the filled rects drawn before it blended on.
+    pub fn painted(
+        theme: egui::Theme,
+        ground: Color32,
+        paint: &dyn Fn(&egui::Ui, Rect),
+    ) -> Vec<Ink> {
+        let ctx = egui::Context::default();
+        ctx.set_theme(theme);
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(600.0, 400.0))),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            let map = ui.max_rect();
+            ui.painter().rect_filled(map, 0.0, ground);
+            paint(ui, map);
+        });
+        out.textures_delta.clear();
+        let mut flat = Vec::new();
+        for c in &out.shapes {
+            flatten(&c.shape, &mut flat);
+        }
+        let mut ink = Vec::new();
+        for (i, shape) in flat.iter().enumerate() {
+            let under = |at: Pos2| background(&flat[..i], at);
+            let mut line = |raw: Color32, at: Pos2| {
+                let bg = under(at);
+                let ratio = contrast_ratio(over(raw, bg), bg);
+                ink.push(Ink {
+                    text: None,
+                    raw,
+                    ratio,
+                });
+            };
+            match shape {
+                Shape::LineSegment { points, stroke } => line(stroke.color, points[0]),
+                Shape::Path(p) => {
+                    if let ColorMode::Solid(c) = p.stroke.color {
+                        line(c, p.points[0]);
+                    }
+                }
+                Shape::Rect(r) if r.stroke.width > 0.0 && r.fill == Color32::TRANSPARENT => {
+                    line(r.stroke.color, r.rect.min);
+                }
+                Shape::Text(t) => {
+                    let bg = under(t.visual_bounding_rect().center());
+                    for section in &t.galley.job.sections {
+                        let range = section.byte_range.start.0..section.byte_range.end.0;
+                        let text = &t.galley.job.text[range];
+                        if text.trim().is_empty() {
+                            continue;
+                        }
+                        let raw = match t.override_text_color {
+                            Some(c) => c,
+                            None if section.format.color == Color32::PLACEHOLDER => {
+                                t.fallback_color
+                            }
+                            None => section.format.color,
+                        };
+                        let fg = over(raw.gamma_multiply(t.opacity_factor), bg);
+                        ink.push(Ink {
+                            text: Some(text.to_owned()),
+                            raw,
+                            ratio: contrast_ratio(fg, bg),
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        ink
+    }
+
+    fn flatten<'a>(shape: &'a Shape, out: &mut Vec<&'a Shape>) {
+        match shape {
+            Shape::Vec(shapes) => shapes.iter().for_each(|s| flatten(s, out)),
+            s => out.push(s),
+        }
+    }
+
+    /// The opaque colour under `at` after the `earlier` shapes: their filled rects over black.
+    fn background(earlier: &[&Shape], at: Pos2) -> Color32 {
+        earlier.iter().fold(Color32::BLACK, |under, s| match s {
+            Shape::Rect(r) if r.rect.contains(at) && r.fill.a() > 0 => over(r.fill, under),
+            _ => under,
+        })
+    }
+
+    /// The premultiplied colour `src` drawn over the opaque colour `dst`.
+    fn over(src: Color32, dst: Color32) -> Color32 {
+        let keep = 1.0 - f32::from(src.a()) / 255.0;
+        let mix = |s: u8, d: u8| (f32::from(s) + f32::from(d) * keep).round().min(255.0) as u8;
+        Color32::from_rgb(
+            mix(src.r(), dst.r()),
+            mix(src.g(), dst.g()),
+            mix(src.b(), dst.b()),
+        )
+    }
 }
 
 #[cfg(test)]
@@ -485,6 +634,22 @@ mod tests {
         ("CHART_HORIZON_EPS", Color32::from_rgb(0, 0, 255)),
         ("CHART_HORIZON_DIST", Color32::from_rgb(255, 0, 0)),
         ("CHART_POLAR_GRID", Color32::from_gray(150)),
+        ("MAP_INK", Color32::BLACK),
+        (
+            "MAP_GRID_LINE",
+            Color32::from_rgba_unmultiplied_const(80, 80, 160, 120),
+        ),
+        (
+            "MAP_GRID_TEXT",
+            Color32::from_rgba_unmultiplied_const(60, 60, 140, 200),
+        ),
+        ("MAP_ELEVATION_TEXT", Color32::BLACK),
+        // Light mode draws no backing.
+        ("MAP_LABEL_BACKING", Color32::TRANSPARENT),
+        (
+            "MAP_READOUT_BG",
+            Color32::from_rgba_unmultiplied_const(255, 255, 255, 200),
+        ),
     ];
 
     #[test]

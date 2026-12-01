@@ -2,10 +2,12 @@
 //! a Doppler strategy, the rig frequencies above it, both at the bottom right of the map
 //! (`gm_Main_SizeChanged`, `:5664-5694`). The C# paints dial gauges inside the frame; the port
 //! prints the values there. Width and colour follow `Map_TrackingGaugeWidth` and
-//! `Map_TrackingGaugeColor`.
+//! `Map_TrackingGaugeColor`; over the dark basemap the plates are dark and the text light, the
+//! frames keep the gauge colour.
 
 use crate::app::AppState;
 use crate::tracking::TrackValues;
+use crate::ui::palette;
 use as_settings::DopplerStrategy;
 use eframe::egui::{
     pos2, vec2, Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2,
@@ -47,11 +49,19 @@ pub fn gauge_rects(map: Rect, width: u32) -> (Rect, Rect) {
 /// Paint the Az/El frame and the rig panel on the map at `map`.
 pub fn draw(painter: &Painter, map: Rect, state: &AppState) {
     let Some(v) = shown(state) else { return };
-    let gui = &state.settings.gui;
+    paint(painter, map, &state.settings, v);
+}
+
+/// Paint the readout of `v` with the gauge settings of `settings`.
+fn paint(painter: &Painter, map: Rect, settings: &as_settings::Settings, v: &TrackValues) {
+    let gui = &settings.gui;
     let color = gauge_color(&gui.gauge_forecolor);
     let (frame, rig) = gauge_rects(map, gui.gauge_width);
     let pen = Stroke::new(3.0, color);
-    let fill = Color32::from_rgba_unmultiplied(255, 255, 255, 200);
+    // The gauge colour stays on the frame; on the dark plate the text is light.
+    let dark = painter.ctx().global_style().visuals.dark_mode;
+    let fill = palette::MAP_READOUT_BG.get(dark);
+    let ink = if dark { palette::MAP_INK.dark } else { color };
     painter.rect(frame, 0.0, fill, pen, StrokeKind::Inside);
     let half = (frame.width() - 20.0) / 2.0;
     for (i, text) in [
@@ -67,10 +77,10 @@ pub fn draw(painter: &Painter, map: Rect, state: &AppState) {
             Align2::CENTER_CENTER,
             text,
             FontId::monospace(18.0),
-            color,
+            ink,
         );
     }
-    if state.settings.doppler.strategy == DopplerStrategy::None {
+    if settings.doppler.strategy == DopplerStrategy::None {
         return;
     }
     painter.rect(rig, 0.0, fill, pen, StrokeKind::Inside);
@@ -78,7 +88,7 @@ pub fn draw(painter: &Painter, map: Rect, state: &AppState) {
     let font = FontId::monospace((rig.height() / 7.0).floor().max(8.0));
     let at = |dx: f32, row: f32| rig.min + Vec2::new(10.0 + dx, rig.height() / 4.0 * row);
     let line = |p: Pos2, text: String| {
-        painter.text(p, Align2::LEFT_TOP, text, font.clone(), color);
+        painter.text(p, Align2::LEFT_TOP, text, font.clone(), ink);
     };
     line(at(0.0, 0.0), format!("MyDop: {:.0}", v.my_doppler));
     line(
@@ -87,7 +97,7 @@ pub fn draw(painter: &Painter, map: Rect, state: &AppState) {
     );
     line(
         at(0.0, 1.0),
-        format!("Dial : {}", state.settings.doppler.dial_freq_hz),
+        format!("Dial : {}", settings.doppler.dial_freq_hz),
     );
     line(at(0.0, 2.0), format!("RX   : {}", v.rx_hz));
     line(at(0.0, 3.0), format!("TX   : {}", v.tx_hz));
@@ -288,3 +298,56 @@ pub const KNOWN_COLORS: [(&str, [u8; 4]); 174] = [
     ("MenuBar", [240, 240, 240, 255]),
     ("MenuHighlight", [51, 153, 255, 255]),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::palette::on_tiles::{dark_grounds, painted};
+    use eframe::egui::{Theme, Ui};
+
+    fn values() -> TrackValues {
+        TrackValues {
+            timestamp: Default::default(),
+            hex: "3C6586".into(),
+            my_azimuth: 123.45,
+            my_elevation: 12.5,
+            my_distance: 300.0,
+            my_slant_range: 301.0,
+            my_doppler: 812.0,
+            dx_azimuth: 300.0,
+            dx_elevation: 10.0,
+            dx_distance: 400.0,
+            dx_slant_range: 401.0,
+            dx_doppler: -655.0,
+            rx_hz: 144_300_812,
+            tx_hz: 144_299_188,
+        }
+    }
+
+    /// Review Important 5: the readout and the rig panel read on dark tiles whatever the gauge
+    /// colour; light mode keeps the gauge colour for the text.
+    #[test]
+    fn readout_reads_on_dark_tiles_in_any_gauge_colour() {
+        for name in ["Black", "Navy", "Yellow", "White"] {
+            let mut settings = as_settings::Settings::default();
+            settings.gui.gauge_forecolor = name.into();
+            settings.doppler.strategy = DopplerStrategy::A;
+            let paint = |ui: &Ui, map: Rect| paint(ui.painter(), map, &settings, &values());
+            for ground in dark_grounds() {
+                let ink = painted(Theme::Dark, ground, &paint);
+                let texts: Vec<_> = ink.iter().filter(|i| i.text.is_some()).collect();
+                assert_eq!(texts.len(), 7, "{name}: {ink:?}");
+                for i in texts {
+                    assert!(i.ratio >= 4.5, "{name}: {i:?} on {ground:?}");
+                }
+            }
+            let light = painted(Theme::Light, Color32::WHITE, &paint);
+            let texts: Vec<_> = light.iter().filter(|i| i.text.is_some()).collect();
+            assert_eq!(texts.len(), 7);
+            assert!(
+                texts.iter().all(|i| i.raw == gauge_color(name)),
+                "{name}: {texts:?}"
+            );
+        }
+    }
+}

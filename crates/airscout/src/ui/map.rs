@@ -601,8 +601,14 @@ fn draw_nearest_scale(painter: &Painter, projector: &Projector<'_>, zoom: f64) {
     let lat = projector.unproject(rect.center().to_vec2()).y();
     let meters_per_pixel =
         std::f64::consts::TAU * 6_378_137.0 * lat.to_radians().cos() / (256.0 * zoom.exp2());
+    paint_nearest_scale(painter, rect, meters_per_pixel, zoom);
+}
+
+/// Paint the scale bars of a map at `rect` with `meters_per_pixel` at `zoom`.
+fn paint_nearest_scale(painter: &Painter, rect: Rect, meters_per_pixel: f64, zoom: f64) {
     let start = rect.min + Vec2::splat(10.0);
-    let stroke = Stroke::new(3.0, Color32::BLACK);
+    let ink = palette::MAP_INK.get(dark_mode(painter));
+    let stroke = Stroke::new(3.0, ink);
     for (meters, min_zoom, label, offset) in [
         (5_000_000.0, 0.0, "5000Km", 40.0),
         (1_000_000.0, 0.0, "1000Km", 40.0),
@@ -628,7 +634,7 @@ fn draw_nearest_scale(painter: &Painter, projector: &Projector<'_>, zoom: f64) {
                 Align2::LEFT_TOP,
                 label,
                 FontId::proportional(10.0),
-                Color32::BLACK,
+                ink,
             );
         }
     }
@@ -802,8 +808,6 @@ impl Frame<'_> {
         let Some(grid) = &self.overlays.grid else {
             return;
         };
-        let stroke = Stroke::new(0.5, Color32::from_rgba_unmultiplied(80, 80, 160, 120));
-        let text = Color32::from_rgba_unmultiplied(60, 60, 140, 200);
         let mut painted = 0;
         for c in &grid.cells {
             let a = self.pos(GPoint::new(c.rect.max_lat, c.rect.min_lon));
@@ -813,16 +817,7 @@ impl Frame<'_> {
                 continue;
             }
             painted += 1;
-            self.painter.rect_stroke(r, 0.0, stroke, StrokeKind::Middle);
-            if r.width() >= LABEL_MIN_CELL_PX {
-                self.painter.text(
-                    r.center(),
-                    Align2::CENTER_CENTER,
-                    &c.loc,
-                    FontId::proportional(11.0),
-                    text,
-                );
-            }
+            paint_locator_cell(&self.painter, r, &c.loc);
         }
         self.drawn.grid_cells = painted;
     }
@@ -947,6 +942,23 @@ fn dark_mode(painter: &Painter) -> bool {
     painter.ctx().global_style().visuals.dark_mode
 }
 
+/// One cell `r` of the locator grid with its locator `loc` in the middle when it is wide enough.
+fn paint_locator_cell(painter: &Painter, r: Rect, loc: &str) {
+    let dark = dark_mode(painter);
+    let stroke = Stroke::new(0.5, palette::MAP_GRID_LINE.get(dark));
+    let text = palette::MAP_GRID_TEXT.get(dark);
+    painter.rect_stroke(r, 0.0, stroke, StrokeKind::Middle);
+    if r.width() >= LABEL_MIN_CELL_PX {
+        painter.text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            loc,
+            FontId::proportional(11.0),
+            text,
+        );
+    }
+}
+
 /// A permanent call label next to a location (`MarkerTooltipMode.Always`).
 fn label_box(painter: &Painter, at: Pos2, text: &str) {
     let dark = dark_mode(painter);
@@ -1011,4 +1023,52 @@ fn draw_attribution(painter: &Painter, rect: Rect, text: &str) {
     );
     painter.rect_filled(r.expand(2.0), 2.0, palette::CREDIT_BG.get(dark));
     painter.galley(r.min, galley, ink);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::palette::on_tiles::{dark_grounds, painted};
+    use eframe::egui::{vec2, Theme};
+
+    /// Review Important 5: the Spectrum map's scale bars and the main map's locator grid read
+    /// on dark tiles; light mode keeps their colours.
+    #[test]
+    fn scale_and_locator_grid_read_on_dark_tiles() {
+        let paint = |ui: &egui::Ui, map: Rect| {
+            // 1000Km, 100Km and 10Km bars.
+            paint_nearest_scale(ui.painter(), map, 2_000.0, 10.0);
+            let cell = Rect::from_min_size(map.center(), vec2(120.0, 80.0));
+            paint_locator_cell(ui.painter(), cell, "JN58TD");
+        };
+        for ground in dark_grounds() {
+            let ink = painted(Theme::Dark, ground, &paint);
+            assert_eq!(
+                ink.iter().filter(|i| i.text.is_some()).count(),
+                4,
+                "{ink:?}"
+            );
+            assert_eq!(
+                ink.iter().filter(|i| i.text.is_none()).count(),
+                4,
+                "{ink:?}"
+            );
+            for i in &ink {
+                assert!(i.ratio >= 4.5, "{i:?} on {ground:?}");
+            }
+        }
+        let light = painted(Theme::Light, Color32::WHITE, &paint);
+        let grid_line = Color32::from_rgba_unmultiplied(80, 80, 160, 120);
+        let grid_text = Color32::from_rgba_unmultiplied(60, 60, 140, 200);
+        for i in &light {
+            let want = match i.text.as_deref() {
+                Some("JN58TD") => grid_text,
+                Some(_) => Color32::BLACK,
+                None if i.raw == grid_line => grid_line,
+                None => Color32::BLACK,
+            };
+            assert_eq!(i.raw, want, "{i:?}");
+        }
+        assert!(light.iter().any(|i| i.raw == grid_line && i.text.is_none()));
+    }
 }
