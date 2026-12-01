@@ -1016,7 +1016,7 @@ fn polar_plot(
             curve.push(p);
         }
     }
-    let grid = Color32::from_gray(150);
+    let grid = palette::CHART_POLAR_GRID.of(ui);
     plot_ui(ui, rect, |ui| {
         Plot::new(id)
             .width(rect.width())

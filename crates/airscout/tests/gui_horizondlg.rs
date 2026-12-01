@@ -14,6 +14,7 @@ use airscout::ui::dialogs::horizon::{
 use airscout::ui::forms::dialog::last_frame;
 use airscout::ui::forms::trace::{self, Entry};
 use airscout::ui::options::OptionsTab;
+use airscout::ui::palette;
 use as_elevation::ElevationModel;
 use as_geo::latlon::{self, GPoint};
 use as_geo::maidenhead::{self, PositionInRectangle};
@@ -24,7 +25,7 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use gui_ref::adapters::observe_horizon_dlg_in;
-use gui_ref::dialog::{dialog_harness, fit_failures, rect_of, settled, RENDER_SETTINGS};
+use gui_ref::dialog::{dialog_harness, fit_failures, in_theme, rect_of, settled, RENDER_SETTINGS};
 use gui_ref::fidelity::{
     assert_allowlist, assert_designer_rects, assert_runtime_rect, assert_window,
     assert_window_in_state,
@@ -957,6 +958,65 @@ fn horizon_route_is_painted_under_the_marker() {
         route < marker,
         "route {route} painted after marker {marker}"
     );
+}
+
+/// The 0.5 pt rings and spokes of the polar Eps plot, in the order drawn.
+fn polar_grid_colours(theme: egui::Theme) -> (Vec<egui::Color32>, egui::Visuals) {
+    let mut h = in_theme(theme, || dlg_harness(PlotMode::Polar));
+    let _ = h.state_mut().begin(5);
+    h.state_mut().on_done(5, synthetic());
+    let (trace, _) = settled(&mut h);
+    let plot = rect_of(&trace, "gb_Elevation");
+    fn flat(s: &egui::Shape, out: &mut Vec<egui::Shape>) {
+        match s {
+            egui::Shape::Vec(v) => v.iter().for_each(|s| flat(s, out)),
+            s => out.push(s.clone()),
+        }
+    }
+    let mut shapes = Vec::new();
+    for c in &h.output().shapes {
+        if plot.intersects(c.clip_rect) {
+            flat(&c.shape, &mut shapes);
+        }
+    }
+    let colours = shapes
+        .iter()
+        .filter_map(|s| match s {
+            egui::Shape::Path(p) if p.stroke.width == 0.5 => match p.stroke.color {
+                egui::epaint::ColorMode::Solid(c) => Some(c),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    (colours, h.ctx.global_style().visuals.clone())
+}
+
+/// The polar grid keeps gray 150 in light mode and has a readable dark colour (3:1 for a
+/// line) on the plot background.
+#[test]
+fn polar_grid_follows_the_theme() {
+    let (light, v) = polar_grid_colours(egui::Theme::Light);
+    assert!(!v.dark_mode);
+    assert!(!light.is_empty(), "no grid drawn");
+    assert!(
+        light.iter().all(|&c| c == egui::Color32::from_gray(150)),
+        "{light:?}"
+    );
+
+    let (dark, v) = polar_grid_colours(egui::Theme::Dark);
+    assert!(v.dark_mode);
+    assert_eq!(dark.len(), light.len());
+    for c in dark {
+        assert_ne!(
+            c,
+            egui::Color32::from_gray(150),
+            "the light gray in dark mode"
+        );
+        assert_eq!(c, palette::CHART_POLAR_GRID.dark);
+        let ratio = palette::contrast_ratio(c, v.extreme_bg_color);
+        assert!(ratio >= 3.0, "{c:?} on {:?}: {ratio}", v.extreme_bg_color);
+    }
 }
 
 /// The data directory's `Tmp` (unix: a symbolic link).

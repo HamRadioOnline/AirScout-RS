@@ -171,6 +171,8 @@ pub const CHART_COUNT_HI: Pair = pair(Color32::RED, rgb(255, 90, 90));
 /// Horizon plots: the minimum elevation angle and the horizon distance.
 pub const CHART_HORIZON_EPS: Pair = pair(rgb(0, 0, 255), rgb(100, 150, 255));
 pub const CHART_HORIZON_DIST: Pair = pair(rgb(255, 0, 0), rgb(255, 90, 90));
+/// Horizon polar plots: the rings and the spokes.
+pub const CHART_POLAR_GRID: Pair = pair(gray(150), gray(110));
 
 /// Every pair by name, one per line so later windows can add theirs.
 pub const ALL: &[(&str, Pair)] = &[
@@ -249,6 +251,7 @@ pub const ALL: &[(&str, Pair)] = &[
     ("CHART_COUNT_HI", CHART_COUNT_HI),
     ("CHART_HORIZON_EPS", CHART_HORIZON_EPS),
     ("CHART_HORIZON_DIST", CHART_HORIZON_DIST),
+    ("CHART_POLAR_GRID", CHART_POLAR_GRID),
 ];
 
 /// Every text pair with the background pair it is drawn on, one per line. Translucent
@@ -481,6 +484,7 @@ mod tests {
         ("CHART_COUNT_HI", Color32::RED),
         ("CHART_HORIZON_EPS", Color32::from_rgb(0, 0, 255)),
         ("CHART_HORIZON_DIST", Color32::from_rgb(255, 0, 0)),
+        ("CHART_POLAR_GRID", Color32::from_gray(150)),
     ];
 
     #[test]
