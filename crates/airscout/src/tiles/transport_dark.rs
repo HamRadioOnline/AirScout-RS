@@ -4,12 +4,13 @@
 //!
 //! Every request goes through [`super::fetch_dark`]: no redirect, no `Referer`, a bounded body
 //! and no URL in any error. A tile is cached as `<tile cache dir>/transport-dark/{z}/{x}/{y}.png`
-//! with the body only: neither the path nor the file holds the key. Only a body that decodes as
-//! an image is cached.
+//! with the tile re-encoded as a bare PNG: neither the path nor the file holds the key, not even
+//! in metadata the answer carried. Only a body that decodes as an image within the tile limits
+//! is cached.
 
 use super::{
-    dark_client, fetch_dark, tile_url, DarkTilesCheck, ProviderSource, TilePolicy, TileProvider,
-    MEMO_CAP,
+    clean_tile, dark_client, fetch_dark, tile_url, DarkTilesCheck, ProviderSource, TilePolicy,
+    TileProvider, MEMO_CAP,
 };
 use as_settings::Secret;
 use std::collections::{HashMap, HashSet};
@@ -160,9 +161,8 @@ impl Downloads {
         started.then_some(tx)
     }
 
-    /// Take the answers that came in. A refusal refuses the key in the policy, so every dark
-    /// map falls back to darkened tiles; any other failure keeps the tile missing for
-    /// [`TILE_RETRY`].
+    /// Take the answers that came in. A failure or refusal keeps the tile missing for
+    /// [`TILE_RETRY`]; the worker has refused the key already ([`work`]).
     fn drain(&mut self, memo: &mut HashMap<TileId, Arc<SourceData>>) {
         while let Ok(a) = self.answers.try_recv() {
             self.pending.remove(&a.id);
@@ -170,10 +170,6 @@ impl Downloads {
                 (DarkTilesCheck::Ok, Some(data)) => {
                     self.failed.remove(&a.id);
                     remember(memo, a.id, data);
-                }
-                (DarkTilesCheck::Refused, _) => {
-                    self.gate.policy.dark_tile_refused(&self.gate.key);
-                    self.fail(a.id);
                 }
                 _ => self.fail(a.id),
             }
@@ -215,7 +211,8 @@ impl Downloads {
 }
 
 /// One worker: download the jobs of `jobs` one by one until its source goes. A job whose key
-/// the policy refused meanwhile, or whose source is gone, is not requested.
+/// the policy refused meanwhile, or whose source is gone, is not requested. A refusal refuses
+/// the key in the policy, so every dark map falls back to darkened tiles.
 fn work(
     jobs: &Mutex<Receiver<Job>>,
     client: &reqwest::blocking::Client,
@@ -233,18 +230,26 @@ fn work(
         };
         let (result, data) = if gate.open() {
             match fetch_dark(client, job.url) {
-                (DarkTilesCheck::Ok, Some(body)) => {
-                    let _ = write_cached(&job.path, &body);
-                    (
-                        DarkTilesCheck::Ok,
-                        Some(Arc::new(SourceData::Encoded(body.into()))),
-                    )
-                }
+                (DarkTilesCheck::Ok, Some(body)) => match clean_tile(&body) {
+                    Some(tile) => {
+                        let _ = write_cached(&job.path, &tile);
+                        (
+                            DarkTilesCheck::Ok,
+                            Some(Arc::new(SourceData::Encoded(tile.into()))),
+                        )
+                    }
+                    None => (DarkTilesCheck::Refused, None),
+                },
                 (result, _) => (result, None),
             }
         } else {
             (DarkTilesCheck::Failed, None)
         };
+        // Refuse the key here, not when the source takes the answer: a source that is gone
+        // (its map hidden, its basemap switched) takes none (final re-review Important 2).
+        if result == DarkTilesCheck::Refused {
+            gate.policy.dark_tile_refused(&gate.key);
+        }
         let answer = Answer {
             id: job.id,
             result,

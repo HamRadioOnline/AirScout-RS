@@ -136,12 +136,53 @@ pub fn classify_dark_answer(status: u16, body: Option<&[u8]>) -> DarkTilesCheck 
 
 /// Whether `body` decodes as an image.
 fn is_tile_image(body: &[u8]) -> bool {
-    image::load_from_memory(body).is_ok()
+    decode_tile(body).is_some()
 }
 
+/// The encoded tile image `encoded`, decoded with limits: at most [`TILE_MAX_EDGE`] pixels a
+/// side and 16 MiB of memory; `None` if it does not decode within them.
+pub(crate) fn decode_tile(encoded: &[u8]) -> Option<image::DynamicImage> {
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(encoded))
+        .with_guessed_format()
+        .ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(TILE_MAX_EDGE);
+    limits.max_image_height = Some(TILE_MAX_EDGE);
+    limits.max_alloc = Some(16 * 1024 * 1024);
+    reader.limits(limits);
+    reader.decode().ok()
+}
+
+/// `img` as a PNG with nothing but its pixels: no text or other metadata chunk.
+fn encode_png(img: &image::RgbaImage) -> Option<Vec<u8>> {
+    use image::ImageEncoder as _;
+    let mut out = Vec::new();
+    image::codecs::png::PngEncoder::new_with_quality(
+        &mut out,
+        image::codecs::png::CompressionType::Fast,
+        image::codecs::png::FilterType::Adaptive,
+    )
+    .write_image(
+        img.as_raw(),
+        img.width(),
+        img.height(),
+        image::ExtendedColorType::Rgba8,
+    )
+    .ok()?;
+    Some(out)
+}
+
+/// The encoded tile image `encoded` re-encoded as a bare PNG ([`encode_png`]), so no metadata
+/// of the answer (which might echo the request) is kept; `None` if it does not decode
+/// ([`decode_tile`]).
+pub(crate) fn clean_tile(encoded: &[u8]) -> Option<Vec<u8>> {
+    encode_png(&decode_tile(encoded)?.into_rgba8())
+}
 /// The most of a Transport Dark body read: a 256 px tile is some tens of kB. A longer body is
 /// not read in full (Failed).
 pub const DARK_BODY_LIMIT: u64 = 1024 * 1024;
+/// The largest tile edge decoded, in pixels; a tile is 256 or 512 pixels wide.
+pub const TILE_MAX_EDGE: u32 = 1024;
 
 /// The client of every Transport Dark request: it follows no redirect and sends no `Referer`,
 /// so the key never goes to another host.
@@ -220,6 +261,12 @@ impl Basemap {
 
     /// The credit the map shows: the provider's; with `cached_dark` Transport Dark's, followed
     /// by the provider's unless Transport Dark's already names it.
+    /// Whether the tiles drawn are dark: darkened, Transport Dark, or both mixed. The ink drawn
+    /// over the map follows this, not the theme.
+    pub fn is_dark(&self) -> bool {
+        self.darkened || self.cached_dark.is_some() || self.provider.name == TRANSPORT_DARK_NAME
+    }
+
     pub fn credit(&self) -> Cow<'static, str> {
         let own = self.provider.attribution;
         match &self.cached_dark {
@@ -264,26 +311,12 @@ pub fn darken_rgb(p: [u8; 3]) -> [u8; 3] {
 /// The encoded tile image `encoded` (PNG or JPEG) with every pixel through [`darken_rgb`],
 /// as a PNG; `None` if it does not decode (an error body, for example).
 pub fn darken_image(encoded: &[u8]) -> Option<Vec<u8>> {
-    use image::ImageEncoder as _;
-    let mut img = image::load_from_memory(encoded).ok()?.into_rgba8();
+    let mut img = decode_tile(encoded)?.into_rgba8();
     for px in img.pixels_mut() {
         let [r, g, b] = darken_rgb([px[0], px[1], px[2]]);
         px.0 = [r, g, b, px[3]];
     }
-    let mut out = Vec::new();
-    image::codecs::png::PngEncoder::new_with_quality(
-        &mut out,
-        image::codecs::png::CompressionType::Fast,
-        image::codecs::png::FilterType::Adaptive,
-    )
-    .write_image(
-        img.as_raw(),
-        img.width(),
-        img.height(),
-        image::ExtendedColorType::Rgba8,
-    )
-    .ok()?;
-    Some(out)
+    encode_png(&img)
 }
 
 /// A tile source whose ready tiles are darkened ([`darken_image`]); `Loading` and `Missing`
@@ -1042,6 +1075,13 @@ impl MapLayer {
     /// Whether a layer exists.
     pub(crate) fn is_some(&self) -> bool {
         self.tiles.is_some()
+    }
+
+    /// Whether the drawn tiles are dark ([`Basemap::is_dark`]); `None` without a layer, where
+    /// the map shows its background instead.
+    pub(crate) fn tiles_dark(&self) -> Option<bool> {
+        self.tiles.as_ref()?;
+        self.key.as_ref().map(|(b, _)| b.is_dark())
     }
 
     /// The credit of the drawn basemap ([`Basemap::credit`]), `None` without a layer. The map
@@ -2265,7 +2305,8 @@ mod tests {
         let ctx = eframe::egui::Context::default();
         let td = Basemap::plain(local_dark(url));
         let mut source = MapTiles::like_main_map(None, &p).source(&td, &ctx).unwrap();
-        assert_eq!(ready_bytes(&poll(&mut *source, TILE)), Some(png.clone()));
+        let served = ready_bytes(&poll(&mut *source, TILE)).expect("a ready tile");
+        assert!(image::load_from_memory(&served).is_ok());
         assert_eq!(
             requests.lock().unwrap().as_slice(),
             ["GET /transport-dark/3/1/2.png?apikey=TE1STKEY HTTP/1.1"]
@@ -2285,9 +2326,87 @@ mod tests {
         assert!(
             files
                 .iter()
-                .any(|(path, bytes)| path == &tile && bytes == &png),
+                .any(|(path, bytes)| path == &tile && image::load_from_memory(bytes).is_ok()),
             "{files:?}"
         );
+    }
+
+    /// `png` with a `tEXt` chunk `keyword`=`text` before its `IEND`.
+    fn with_text_chunk(png: &[u8], keyword: &str, text: &str) -> Vec<u8> {
+        fn crc32(bytes: &[u8]) -> u32 {
+            let mut crc = !0u32;
+            for &b in bytes {
+                crc ^= u32::from(b);
+                for _ in 0..8 {
+                    crc = if crc & 1 == 1 {
+                        (crc >> 1) ^ 0xEDB8_8320
+                    } else {
+                        crc >> 1
+                    };
+                }
+            }
+            !crc
+        }
+        let mut data = keyword.as_bytes().to_vec();
+        data.push(0);
+        data.extend_from_slice(text.as_bytes());
+        let mut typed = b"tEXt".to_vec();
+        typed.extend_from_slice(&data);
+        let mut chunk = u32::try_from(data.len()).unwrap().to_be_bytes().to_vec();
+        chunk.extend_from_slice(&typed);
+        chunk.extend_from_slice(&crc32(&typed).to_be_bytes());
+        let iend = png.len() - 12;
+        let mut out = png[..iend].to_vec();
+        out.extend_from_slice(&chunk);
+        out.extend_from_slice(&png[iend..]);
+        out
+    }
+
+    /// Final re-review Critical 1: a valid PNG whose metadata echoes the key is cached and
+    /// served re-encoded, without the metadata.
+    #[test]
+    fn transport_dark_tile_metadata_is_not_cached() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let png = with_text_chunk(&png_bytes(), "Comment", "apikey=TE1STKEY");
+        assert!(image::load_from_memory(&png).is_ok());
+        let body: &'static [u8] = Box::leak(png.into_boxed_slice());
+        let (url, _requests) = serve_always(http_answer(
+            &format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}",
+                body.len()
+            ),
+            body,
+        ));
+        let cache = tempfile::tempdir().unwrap();
+        let p = checked_ok(&cache);
+        let ctx = eframe::egui::Context::default();
+        let td = Basemap::plain(local_dark(url));
+        let mut source = MapTiles::like_main_map(None, &p).source(&td, &ctx).unwrap();
+        let served = ready_bytes(&poll(&mut *source, TILE)).expect("a ready tile");
+        assert!(!holds(&served, b"TE1STKEY"));
+        assert!(image::load_from_memory(&served).is_ok());
+        drop(source);
+        let files = files_under(cache.path());
+        assert!(!files.is_empty());
+        for (path, bytes) in &files {
+            assert!(!holds(bytes, b"TE1STKEY"), "{path:?} holds the key");
+        }
+    }
+
+    /// Final re-review: a tile is decoded with limits, so a small body that claims a huge
+    /// image is no tile, for the key check and for darkening.
+    #[test]
+    fn a_tile_too_large_to_decode_is_no_tile_image() {
+        let huge = png_of(TILE_MAX_EDGE + 1, 1, [0, 0, 0]);
+        assert!(image::load_from_memory(&huge).is_ok());
+        assert_eq!(
+            classify_dark_answer(200, Some(&huge)),
+            DarkTilesCheck::Refused
+        );
+        assert_eq!(darken_image(&huge), None);
+        let ok = png_of(TILE_MAX_EDGE, TILE_MAX_EDGE, [0, 0, 0]);
+        assert_eq!(classify_dark_answer(200, Some(&ok)), DarkTilesCheck::Ok);
+        assert!(darken_image(&ok).is_some());
     }
 
     /// Review Critical 1: a Transport Dark tile request follows no redirect, so the key never
@@ -2349,6 +2468,47 @@ mod tests {
             "no request after the refusal"
         );
         assert!(due(&p, Instant::now() + 2 * HALF_HOUR).is_none());
+    }
+
+    /// Final re-review Important 2: a refusal that comes in after its map's source is gone
+    /// (the map hidden or its basemap switched) still refuses the key.
+    #[test]
+    fn a_refusal_after_the_source_is_gone_still_refuses_the_key() {
+        use std::io::{Read, Write};
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (asked_tx, asked) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf);
+            asked_tx.send(()).unwrap();
+            std::thread::sleep(Duration::from_millis(300));
+            let _ = stream.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
+        });
+        let cache = tempfile::tempdir().unwrap();
+        let p = checked_ok(&cache);
+        p.set_dark_request_url(Some(format!(
+            "http://127.0.0.1:{port}/transport-dark/{{z}}/{{x}}/{{y}}.png?apikey={{apikey}}"
+        )));
+        let td = p.basemap(osm_provider(), true);
+        assert_eq!(td, dark_of("TE1STKEY"));
+        let ctx = eframe::egui::Context::default();
+        let mut source = MapTiles::like_main_map(None, &p).source(&td, &ctx).unwrap();
+        assert!(matches!(source.data(TILE), TileData::Loading));
+        asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        drop(source);
+        let until = Instant::now() + Duration::from_secs(5);
+        while p.basemap(osm_provider(), true) != Basemap::darkened(osm_provider())
+            && Instant::now() < until
+        {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(
+            p.basemap(osm_provider(), true),
+            Basemap::darkened(osm_provider())
+        );
     }
 
     /// Review Important 4 (Ruling A): a fresh start whose key check failed (offline) draws the

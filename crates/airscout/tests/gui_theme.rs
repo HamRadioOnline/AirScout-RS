@@ -767,7 +767,8 @@ fn a_refused_tile_after_an_ok_check_darkens_every_map() {
     st.map_tab = MapTab::Map;
     st.bottom_tab = BottomTab::Spectrum;
     sh.settle();
-    // The pass that takes the Ok draws Transport Dark; a refused tile comes in a later pass.
+    // The pass that takes the Ok draws Transport Dark on the main map; a refused tile may
+    // darken the maps drawn after it in the same pass (the worker refuses the key at once).
     let key_id = key_checks(&sh)
         .last()
         .and_then(|c| c.id)
@@ -785,7 +786,17 @@ fn a_refused_tile_after_an_ok_check_darkens_every_map() {
         assert!(probes.iter().any(|p| p.name == name), "{name}: {probes:?}");
     }
     let template = transport_dark(&Secret::from("TE1STKEY")).url;
-    let other = other_probes(&probes, &template, false, false);
+    let main: Vec<_> = probes
+        .iter()
+        .filter(|p| p.name == "gm_Main")
+        .cloned()
+        .collect();
+    let other = other_probes(&main, &template, false, false);
+    assert!(other.is_empty(), "{other:#?}");
+    let other: Vec<_> = other_probes(&probes, &template, false, false)
+        .into_iter()
+        .filter(|p| p.url != chosen.url || !p.darkened || p.cached_only)
+        .collect();
     assert!(other.is_empty(), "{other:#?}");
     let until = Instant::now() + Duration::from_secs(5);
     while dark.hits() == 0 && Instant::now() < until {

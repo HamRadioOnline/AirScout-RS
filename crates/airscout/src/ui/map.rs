@@ -303,6 +303,7 @@ impl MapView {
         }
 
         let plane_tex = self.plane_texture(ui.ctx());
+        let tiles_dark = self.tiles_dark(ui);
         let rect = ui.max_rect();
         // EmptyTileColor = Navy (MapDlg.Designer.cs:640).
         ui.painter()
@@ -320,6 +321,7 @@ impl MapView {
                 plane_tex,
                 flags: OverlayFlags::from_settings(&state.settings),
                 drawn: DrawnLayers::default(),
+                tiles_dark,
             };
             for route in &frame.overlays.paths {
                 frame.draw_route(route);
@@ -341,7 +343,7 @@ impl MapView {
                     paint_tooltip(&frame.painter, rect, pos, &lines, tooltip_fill);
                 }
             }
-            draw_nearest_scale(&frame.painter, projector, memory.zoom());
+            draw_nearest_scale(&frame.painter, projector, memory.zoom(), frame.tiles_dark);
             draw_attribution(&frame.painter, rect, &self.basemap.credit());
             nearest_wheel_view(
                 ui,
@@ -399,6 +401,7 @@ impl MapView {
         self.was_auto_center = auto_center;
 
         let plane_tex = self.plane_texture(ui.ctx());
+        let tiles_dark = self.tiles_dark(ui);
         let Self {
             memory,
             tiles,
@@ -428,6 +431,7 @@ impl MapView {
                 plane_tex,
                 flags: OverlayFlags::from_settings(&state.settings),
                 drawn: DrawnLayers::default(),
+                tiles_dark,
             };
             let hit = f.draw(response);
             *drawn = DrawnLayers {
@@ -596,18 +600,25 @@ fn nearest_wheel_view(
 }
 
 /// Ground distances from GMapControl's scale, in metres at the current Mercator latitude.
-fn draw_nearest_scale(painter: &Painter, projector: &Projector<'_>, zoom: f64) {
+fn draw_nearest_scale(painter: &Painter, projector: &Projector<'_>, zoom: f64, tiles_dark: bool) {
     let rect = projector.map_rect();
     let lat = projector.unproject(rect.center().to_vec2()).y();
     let meters_per_pixel =
         std::f64::consts::TAU * 6_378_137.0 * lat.to_radians().cos() / (256.0 * zoom.exp2());
-    paint_nearest_scale(painter, rect, meters_per_pixel, zoom);
+    paint_nearest_scale(painter, rect, meters_per_pixel, zoom, tiles_dark);
 }
 
-/// Paint the scale bars of a map at `rect` with `meters_per_pixel` at `zoom`.
-fn paint_nearest_scale(painter: &Painter, rect: Rect, meters_per_pixel: f64, zoom: f64) {
+/// Paint the scale bars of a map at `rect` with `meters_per_pixel` at `zoom`, in the ink for
+/// dark tiles if `tiles_dark`.
+fn paint_nearest_scale(
+    painter: &Painter,
+    rect: Rect,
+    meters_per_pixel: f64,
+    zoom: f64,
+    tiles_dark: bool,
+) {
     let start = rect.min + Vec2::splat(10.0);
-    let ink = palette::MAP_INK.get(dark_mode(painter));
+    let ink = palette::MAP_INK.get(tiles_dark);
     let stroke = Stroke::new(3.0, ink);
     for (meters, min_zoom, label, offset) in [
         (5_000_000.0, 0.0, "5000Km", 40.0),
@@ -669,6 +680,8 @@ struct Frame<'a> {
     plane_tex: TextureId,
     flags: OverlayFlags,
     drawn: DrawnLayers,
+    /// Whether the ink over the map is for dark tiles ([`MapView::tiles_dark`]).
+    tiles_dark: bool,
 }
 
 impl Frame<'_> {
@@ -817,7 +830,7 @@ impl Frame<'_> {
                 continue;
             }
             painted += 1;
-            paint_locator_cell(&self.painter, r, &c.loc);
+            paint_locator_cell(&self.painter, r, &c.loc, self.tiles_dark);
         }
         self.drawn.grid_cells = painted;
     }
@@ -937,14 +950,27 @@ impl Frame<'_> {
     }
 }
 
+impl MapView {
+    /// Whether the ink over the map is for dark tiles: the drawn basemap's
+    /// ([`tiles::Basemap::is_dark`]), or the theme's without a tile layer.
+    fn tiles_dark(&self, ui: &egui::Ui) -> bool {
+        if self.tiles.is_some() {
+            self.basemap.is_dark()
+        } else {
+            ui.visuals().dark_mode
+        }
+    }
+}
+
 /// Whether `painter` draws in the dark theme.
 fn dark_mode(painter: &Painter) -> bool {
     painter.ctx().global_style().visuals.dark_mode
 }
 
-/// One cell `r` of the locator grid with its locator `loc` in the middle when it is wide enough.
-fn paint_locator_cell(painter: &Painter, r: Rect, loc: &str) {
-    let dark = dark_mode(painter);
+/// One cell `r` of the locator grid with its locator `loc` in the middle when it is wide enough,
+/// in the ink for dark tiles if `tiles_dark`.
+fn paint_locator_cell(painter: &Painter, r: Rect, loc: &str, tiles_dark: bool) {
+    let dark = tiles_dark;
     let stroke = Stroke::new(0.5, palette::MAP_GRID_LINE.get(dark));
     let text = palette::MAP_GRID_TEXT.get(dark);
     painter.rect_stroke(r, 0.0, stroke, StrokeKind::Middle);
@@ -1031,18 +1057,38 @@ mod tests {
     use crate::ui::palette::on_tiles::{dark_grounds, painted};
     use eframe::egui::{vec2, Theme};
 
+    /// The scale bars and a locator cell, in the ink for tiles that are dark or not.
+    fn scale_and_cell(tiles_dark: bool) -> impl Fn(&egui::Ui, Rect) {
+        move |ui: &egui::Ui, map: Rect| {
+            // 1000Km, 100Km and 10Km bars.
+            paint_nearest_scale(ui.painter(), map, 2_000.0, 10.0, tiles_dark);
+            let cell = Rect::from_min_size(map.center(), vec2(120.0, 80.0));
+            paint_locator_cell(ui.painter(), cell, "JN58TD", tiles_dark);
+        }
+    }
+
+    /// The light-mode colours of the scale bars and the locator grid, each checked.
+    fn assert_light_ink(ink: &[palette::on_tiles::Ink]) {
+        let grid_line = Color32::from_rgba_unmultiplied(80, 80, 160, 120);
+        let grid_text = Color32::from_rgba_unmultiplied(60, 60, 140, 200);
+        for i in ink {
+            let want = match i.text.as_deref() {
+                Some("JN58TD") => grid_text,
+                Some(_) => Color32::BLACK,
+                None if i.raw == grid_line => grid_line,
+                None => Color32::BLACK,
+            };
+            assert_eq!(i.raw, want, "{i:?}");
+        }
+        assert!(ink.iter().any(|i| i.raw == grid_line && i.text.is_none()));
+    }
+
     /// Review Important 5: the Spectrum map's scale bars and the main map's locator grid read
     /// on dark tiles; light mode keeps their colours.
     #[test]
     fn scale_and_locator_grid_read_on_dark_tiles() {
-        let paint = |ui: &egui::Ui, map: Rect| {
-            // 1000Km, 100Km and 10Km bars.
-            paint_nearest_scale(ui.painter(), map, 2_000.0, 10.0);
-            let cell = Rect::from_min_size(map.center(), vec2(120.0, 80.0));
-            paint_locator_cell(ui.painter(), cell, "JN58TD");
-        };
         for ground in dark_grounds() {
-            let ink = painted(Theme::Dark, ground, &paint);
+            let ink = painted(Theme::Dark, ground, &scale_and_cell(true));
             assert_eq!(
                 ink.iter().filter(|i| i.text.is_some()).count(),
                 4,
@@ -1057,18 +1103,31 @@ mod tests {
                 assert!(i.ratio >= 4.5, "{i:?} on {ground:?}");
             }
         }
-        let light = painted(Theme::Light, Color32::WHITE, &paint);
-        let grid_line = Color32::from_rgba_unmultiplied(80, 80, 160, 120);
-        let grid_text = Color32::from_rgba_unmultiplied(60, 60, 140, 200);
-        for i in &light {
-            let want = match i.text.as_deref() {
-                Some("JN58TD") => grid_text,
-                Some(_) => Color32::BLACK,
-                None if i.raw == grid_line => grid_line,
-                None => Color32::BLACK,
-            };
-            assert_eq!(i.raw, want, "{i:?}");
-        }
-        assert!(light.iter().any(|i| i.raw == grid_line && i.text.is_none()));
+        assert_light_ink(&painted(
+            Theme::Light,
+            Color32::WHITE,
+            &scale_and_cell(false),
+        ));
+    }
+
+    /// Final re-review: in the dark theme with light tiles ("Dark map in dark mode" off), the
+    /// scale bars and the locator grid keep their light-mode ink, which reads on the tiles.
+    #[test]
+    fn scale_and_locator_grid_follow_the_tiles_not_the_theme() {
+        assert_light_ink(&painted(
+            Theme::Dark,
+            Color32::WHITE,
+            &scale_and_cell(false),
+        ));
+    }
+
+    /// The ink of the map overlays follows whether the drawn basemap is dark.
+    #[test]
+    fn a_basemap_is_dark_when_darkened_or_transport_dark() {
+        let osm = tiles::provider_by_name("", &Secret::default());
+        assert!(!tiles::Basemap::plain(osm.clone()).is_dark());
+        assert!(tiles::Basemap::darkened(osm).is_dark());
+        let td = tiles::transport_dark(&Secret::from("TE1STKEY"));
+        assert!(tiles::Basemap::plain(td).is_dark());
     }
 }

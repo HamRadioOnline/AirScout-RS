@@ -310,6 +310,11 @@ impl StationMap {
     ) -> NeedleDrag {
         let valid_call = callsign::check(call);
         let credit = self.layer.credit();
+        // The ink over the map: for the drawn tiles, or the theme's without a layer.
+        let tiles_dark = self
+            .layer
+            .tiles_dark()
+            .unwrap_or_else(|| ui.visuals().dark_mode);
         let Self {
             memory,
             layer,
@@ -448,7 +453,7 @@ impl StationMap {
                     }
                     let centre = projector.unproject(response.rect.center().to_vec2());
                     let bars = scale_bars(memory.zoom(), centre.y(), response.rect.width());
-                    paint_scale(ui, response.rect.min, &bars);
+                    paint_scale(ui, response.rect.min, &bars, tiles_dark);
                     *scale = bars.iter().map(|b| b.0).collect();
                     crate::ui::map::draw_credit(ui.painter(), response.rect, credit.as_deref());
                 });
@@ -551,10 +556,10 @@ fn scale_bars(zoom: f64, lat: f64, width: f32) -> Vec<(&'static str, f32, f32)> 
 }
 
 /// Paint the `scale_bars` at the top left of the map at `origin` (`ScalePen`, the 8 pt
-/// `ScaleFont` in black; light ink on the dark basemap).
-fn paint_scale(ui: &egui::Ui, origin: Pos2, bars: &[(&'static str, f32, f32)]) {
+/// `ScaleFont` in black; light ink if `tiles_dark`, on the dark basemap).
+fn paint_scale(ui: &egui::Ui, origin: Pos2, bars: &[(&'static str, f32, f32)], tiles_dark: bool) {
     let painter = ui.painter();
-    let ink = palette::MAP_INK.of(ui);
+    let ink = palette::MAP_INK.get(tiles_dark);
     let pen = Stroke::new(SCALE_PEN.width, ink);
     for &(label, n, dx) in bars {
         let at = |x: f32, y: f32| origin + Vec2::new(x, y);
@@ -580,12 +585,14 @@ mod tests {
     #[test]
     fn scale_reads_on_dark_tiles() {
         use crate::ui::palette::on_tiles::{dark_grounds, painted};
-        let paint = |ui: &egui::Ui, map: Rect| {
-            // The 100Km and 10Km bars.
-            paint_scale(ui, map.min, &scale_bars(9.0, 0.0, map.width()));
+        let paint = |tiles_dark: bool| {
+            move |ui: &egui::Ui, map: Rect| {
+                // The 100Km and 10Km bars.
+                paint_scale(ui, map.min, &scale_bars(9.0, 0.0, map.width()), tiles_dark);
+            }
         };
         for ground in dark_grounds() {
-            let ink = painted(egui::Theme::Dark, ground, &paint);
+            let ink = painted(egui::Theme::Dark, ground, &paint(true));
             assert!(
                 ink.iter().filter(|i| i.text.is_some()).count() >= 2,
                 "{ink:?}"
@@ -594,9 +601,16 @@ mod tests {
                 assert!(i.ratio >= 4.5, "{i:?} on {ground:?}");
             }
         }
-        let light = painted(egui::Theme::Light, Color32::WHITE, &paint);
+        let light = painted(egui::Theme::Light, Color32::WHITE, &paint(false));
         assert!(!light.is_empty());
         assert!(light.iter().all(|i| i.raw == Color32::BLACK), "{light:?}");
+        // Final re-review: light tiles in the dark theme keep the black scale.
+        let light_tiles = painted(egui::Theme::Dark, Color32::WHITE, &paint(false));
+        assert!(!light_tiles.is_empty());
+        assert!(
+            light_tiles.iter().all(|i| i.raw == Color32::BLACK),
+            "{light_tiles:?}"
+        );
     }
 
     #[test]
