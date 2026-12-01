@@ -1,6 +1,6 @@
 # Maintainer: HamRadioOnline
 pkgname=airscout-rs-git
-pkgver=0.1.0.r66.g9407a43
+pkgver=1.4.5.1.001.r66.g9407a43
 pkgrel=1
 pkgdesc="Aircraft tracking and aircraft scatter prediction for amateur radio (git)"
 arch=('x86_64' 'aarch64' 'armv7h' 'i686')
@@ -17,7 +17,7 @@ sha256sums=('SKIP')
 
 pkgver() {
     cd "${srcdir}/airscout-rs"
-    BASE=$(awk -F'"' '/^version = "/ {print $2; exit}' Cargo.toml)
+    BASE=$(awk -F'"' '/^\[/ {m = ($0 == "[workspace.metadata.airscout]")} m && /^version = "/ {print $2; exit}' Cargo.toml)
     printf '%s.r%s.g%s' "${BASE}" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
 }
 

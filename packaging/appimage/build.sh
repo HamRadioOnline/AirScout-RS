@@ -35,6 +35,8 @@ path, version = sys.argv[1:]
 stage = json.loads(Path(path).read_text())
 if stage["version"] != version:
     sys.exit("Stage version differs from the tag")
+if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]{0,2})\.(00[1-9]|0[1-9][0-9]|[1-9][0-9]{2})", stage["version"]):
+    sys.exit("Invalid stage field: version")
 for field, pattern in {
     "target": r"[a-z0-9_-]+",
     "slug": r"linux-[a-z0-9_]+",

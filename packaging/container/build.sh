@@ -100,7 +100,7 @@ from pathlib import Path
 try:
     data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     for key, pattern in {"target": r"[a-z0-9_-]+", "slug": r"linux-[a-z0-9_]+",
-                         "version": r"[0-9]+\.[0-9]+\.[0-9]+"}.items():
+                         "version": r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]{0,2})\.(00[1-9]|0[1-9][0-9]|[1-9][0-9]{2})"}.items():
         if key not in data or not re.fullmatch(pattern, data[key]):
             raise ValueError("invalid %s" % key)
 

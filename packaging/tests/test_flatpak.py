@@ -1242,7 +1242,7 @@ class FlatpakTests(unittest.TestCase):
             self.assertNotIn("stage-secret-token-4b", result.stderr)
 
     def test_stage_builds_one_arch(self):
-        version = re.search(r'(?m)^\[workspace\.package\]\nversion = "([^"]+)"',
+        version = re.search(r'(?m)^\[workspace\.metadata\.airscout\]\nversion = "([^"]+)"',
                             (ROOT / "Cargo.toml").read_text())[1]
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

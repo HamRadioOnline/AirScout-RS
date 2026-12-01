@@ -97,7 +97,7 @@ try:
     for key, pattern in {
         "target": r"[a-z0-9_-]+",
         "slug": r"linux-[a-z0-9_]+",
-        "version": r"[0-9]+\.[0-9]+\.[0-9]+",
+        "version": r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]{0,2})\.(00[1-9]|0[1-9][0-9]|[1-9][0-9]{2})",
     }.items():
         if key not in stage or not re.fullmatch(pattern, stage[key]):
             raise ValueError(f"invalid {key}")

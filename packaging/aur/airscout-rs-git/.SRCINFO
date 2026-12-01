@@ -1,6 +1,6 @@
 pkgbase = airscout-rs-git
 	pkgdesc = Aircraft tracking and aircraft scatter prediction for amateur radio (git)
-	pkgver = 0.1.0.r66.g9407a43
+	pkgver = 1.4.5.1.001.r66.g9407a43
 	pkgrel = 1
 	url = https://github.com/HamRadioOnline/AirScout-RS
 	install = arch-install

@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -28,9 +29,9 @@ MATRIX = {"deb": ARCHES, "archlinux": ARCHES, "rpm": {"x86_64", "arm64"}}
 
 
 def workspace_version():
-    match = re.search(r'(?m)^\[workspace\.package\]\nversion = "([^"]+)"',
+    match = re.search(r'(?m)^\[workspace\.metadata\.airscout\]\nversion = "([^"]+)"',
                       (ROOT / "Cargo.toml").read_text())
-    assert match, "no [workspace.package] version in Cargo.toml"
+    assert match, "no [workspace.metadata.airscout] version in Cargo.toml"
     return match[1]
 
 
@@ -195,6 +196,39 @@ class LinuxTests(unittest.TestCase):
             run("bash", "-c", '. "$1"; shift; "$@"', "test", script, *args, env=env)
         else:
             run("sh", script, *args, env=env)
+
+    def _package_version(self, fmt, tag):
+        with tempfile.TemporaryDirectory() as tmp:
+            temp = Path(tmp)
+            stage = temp / "stage"
+            stage_fixture(stage)
+            fake = temp / "nfpm"
+            fake.write_text('#!/bin/sh\nprintf "%s|%s" "$PKG_VERSION" "$PKG_RELEASE" > "$7"\n')
+            fake.chmod(0o755)
+            env = dict(os.environ, PATH=f"{temp}:{os.environ['PATH']}")
+            output = temp / "out"
+            run(LINUX / "package.sh", stage, tag, fmt, output, env=env)
+            return next((output / "assets").iterdir()).read_text()
+
+    def test_deb_version_for_display_beta(self):
+        self.assertEqual(VERSION, "1.4.5.1.001")
+        self.assertEqual(self._package_version("deb", "beta-v1.4.5.1.001-1"), "1.4.5.1.001~beta.1|")
+        self.assertEqual(self._package_version("deb", "v1.4.5.1.001"), "1.4.5.1.001|")
+
+    def test_rpm_and_arch_versions_for_display_beta(self):
+        self.assertEqual(self._package_version("archlinux", "beta-v1.4.5.1.001-1"),
+                         "1.4.5.1.001beta.1|1")
+        self.assertEqual(self._package_version("archlinux", "v1.4.5.1.001"), "1.4.5.1.001|1")
+
+    def test_upgrade_order_over_0_1_0(self):
+        if shutil.which("dpkg"):
+            for new in ("1.4.5.1.001~beta.1", "1.4.5.1.001"):
+                self.assertEqual(run("dpkg", "--compare-versions", new, "gt", "0.1.0~beta.10",
+                                     check=False).returncode, 0)
+        elif shutil.which("vercmp"):
+            self.assertEqual(run("vercmp", "1.4.5.1.001", "0.1.0").stdout.strip(), "1")
+        else:
+            self.skipTest("neither dpkg nor vercmp on PATH")
 
     def test_package_contract(self):
         with tempfile.TemporaryDirectory() as tmp:

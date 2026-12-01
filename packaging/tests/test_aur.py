@@ -439,7 +439,7 @@ class AurTests(unittest.TestCase):
             repo = Path(tmp) / "repo"
             repo.mkdir()
             (repo / "Cargo.toml").write_text(
-                '[workspace]\nmembers = ["crates/*"]\n\n[workspace.package]\nversion = "9.8.7"\n')
+                '[workspace]\nmembers = ["crates/*"]\n\n[workspace.package]\nversion = "9.8.7"\n\n[workspace.metadata.airscout]\nversion = "9.8.7"\n')
 
             def git(*args):
                 return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
@@ -480,7 +480,8 @@ class AurTests(unittest.TestCase):
             git("config", "commit.gpgsign", "false")
             (repo / "Cargo.toml").write_text(
                 '[workspace]\nmembers = ["crates/*"]\n\n[workspace.package]\n'
-                '# a comment before the key\nversion = "9.8.7"\n')
+                '# a comment before the key\nversion = "0.0.1"\n\n'
+                '[workspace.metadata.airscout]\n# note\nversion = "9.8.7"\n')
             git("add", "Cargo.toml")
             git("commit", "-q", "-m", "c0")
             output = Path(tmp) / "out"
@@ -490,7 +491,7 @@ class AurTests(unittest.TestCase):
             self.assertRegex(scalar(fields, "pkgver"), r"^9\.8\.7\.r1\.g[0-9a-f]+$")
 
             (repo / "Cargo.toml").write_text(
-                '[workspace]\nmembers = ["crates/*"]\n\n[workspace.package]\n# no version here\n')
+                '[workspace]\nmembers = ["crates/*"]\n\n[workspace.metadata.airscout]\n# no version here\n')
             git("add", "Cargo.toml")
             git("commit", "-q", "-m", "c1")
             result = run(sys.executable, RENDER, "git", "HEAD", repo, output / "broken")
@@ -498,6 +499,28 @@ class AurTests(unittest.TestCase):
             self.assertIn("no version key", result.stderr)
             self.assertNotIn("TypeError", result.stderr)
             self.assertNotIn("Traceback", result.stderr)
+
+    def test_git_pkgver_reads_metadata(self):
+        render = self._load_render()
+        script = render.render_git_pkgbuild("x")
+        base_line = next(line.strip() for line in script.splitlines() if line.strip().startswith("BASE="))
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "Cargo.toml").write_text(
+                '[workspace.package]\nversion = "1.4.5001001"\n\n'
+                '[workspace.metadata.airscout]\nversion = "1.4.5.1.001"\n')
+            result = run("bash", "-c", f'cd "$1"; {base_line}; echo "BASE=$BASE"', "t", tmp)
+        self.assertEqual(result.stdout.strip(), "BASE=1.4.5.1.001")
+
+    def test_bin_and_source_pkgver(self):
+        render = self._load_render()
+        for text in (render.render_bin("1.4.5.1.001", {s: "SKIP" for s in ARCH_SLUGS.values()}),
+                     render.render_source("1.4.5.1.001", "SKIP")):
+            self.assertIn("pkgver=1.4.5.1.001\n", text)
+
+    def test_upgrade_order_over_0_1_0(self):
+        if not shutil.which("vercmp"):
+            self.skipTest("vercmp not on PATH")
+        self.assertEqual(run("vercmp", "1.4.5.1.001", "0.1.0").stdout.strip(), "1")
 
     def test_rendered_recipes_match_committed_bytes(self):
         render = self._load_render()

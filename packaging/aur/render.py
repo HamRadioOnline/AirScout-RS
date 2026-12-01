@@ -118,7 +118,7 @@ def render_git_pkgbuild(pkgver):
         "",
         "pkgver() {",
         '    cd "${srcdir}/airscout-rs"',
-        '    BASE=$(awk -F\'"\' \'/^version = "/ {print $2; exit}\' Cargo.toml)',
+        '    BASE=$(awk -F\'"\' \'/^\\[/ {m = ($0 == "[workspace.metadata.airscout]")} m && /^version = "/ {print $2; exit}\' Cargo.toml)',
         '    printf \'%s.r%s.g%s\' "${BASE}" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"',
         "}",
         "",
@@ -209,10 +209,10 @@ def render_stable(tag, input_dir, output_dir):
 
 def _workspace_version(ref, input_dir):
     text = _git(input_dir, "show", f"{ref}:Cargo.toml")
-    section = re.search(r"(?ms)^\[workspace\.package\](.*?)(?=^\[|\Z)", text)
-    require(section, "Cargo.toml has no [workspace.package] section")
+    section = re.search(r"(?ms)^\[workspace\.metadata\.airscout\](.*?)(?=^\[|\Z)", text)
+    require(section, "Cargo.toml has no [workspace.metadata.airscout] section")
     match = re.search(r'(?m)^version\s*=\s*"([^"]+)"', section.group(1))
-    require(match, "[workspace.package] has no version key")
+    require(match, "[workspace.metadata.airscout] has no version key")
     return match.group(1)
 
 
