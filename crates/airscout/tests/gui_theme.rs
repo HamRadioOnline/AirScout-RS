@@ -848,6 +848,25 @@ fn key_check_answers_leave_the_status_line_but_for_a_refusal() {
     assert_eq!(key_checks(&sh).len(), 3);
 }
 
+/// Review: after a refused key, a replacement key that Thunderforest accepts clears the refusal
+/// text, so the status line does not claim darkened tiles while Transport Dark is drawn.
+#[test]
+fn accepted_replacement_key_clears_the_refusal_status() {
+    let (chosen, dark) = (tile_server(), tile_server());
+    let mut sh = map_shell(dark_with_key(), &chosen, &dark, true);
+    sh.settle();
+    answer_key_check(&mut sh, DarkTilesCheck::Refused);
+    assert!(sh.state().status.starts_with("Thunderforest"));
+    sh.state().settings.gui.thunderforest_api_key = Secret::from("TE2STKEY");
+    sh.settle();
+    answer_key_check(&mut sh, DarkTilesCheck::Ok);
+    assert!(
+        !sh.state().status.starts_with("Thunderforest"),
+        "{}",
+        sh.state().status
+    );
+}
+
 /// Without a key the dark maps darken the chosen provider's tiles.
 #[test]
 fn dark_maps_probe_darkened_tiles_without_a_key() {

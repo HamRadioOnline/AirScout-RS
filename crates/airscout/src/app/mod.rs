@@ -1103,6 +1103,12 @@ impl AppState {
                 // A refused key is not checked again in the session: this shows once per key.
                 if taken && result == crate::tiles::DarkTilesCheck::Refused {
                     self.status = DARK_KEY_REFUSED.into();
+                } else if taken
+                    && result == crate::tiles::DarkTilesCheck::Ok
+                    && self.status == DARK_KEY_REFUSED
+                {
+                    // A newer key was accepted: the refusal of the old one no longer holds.
+                    self.status.clear();
                 }
             }
             ServiceEvent::News(result) => {

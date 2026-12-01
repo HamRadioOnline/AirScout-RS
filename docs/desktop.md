@@ -26,9 +26,10 @@ cargo run -p airscout --release
   key (Options → Map) or, without one, a key built into release builds. A key
   check (one tile request) runs when a dark map is first shown, including the
   first-run wizard maps. While a dark map is shown it repeats every 30 minutes
-  after a success and after 5 minutes when the server cannot be reached. Until
-  it succeeds, and for the rest of the session if Thunderforest refuses the
-  key, the chosen tiles are darkened on your computer. A refusal shows one
+  after a success and after 5 minutes when the check fails for another reason
+  (no connection, a server error or a redirect). Until it succeeds, and for the
+  rest of the session if Thunderforest refuses the key, the chosen tiles are
+  darkened on your computer. A refusal shows one
   status message; a failed check shows none. Builds from
   source have no built-in key. Transport Dark tiles are not stored in the
   offline tile store, and map preloading and area downloads keep the chosen
