@@ -139,20 +139,7 @@ impl Services for RealServices {
     }
 
     fn check_dark_tiles(&mut self, key_id: u64, provider: crate::tiles::TileProvider) {
-        let tx = self.tx.clone();
-        let worker = std::thread::Builder::new()
-            .name("check-dark-tiles".into())
-            .spawn(move || {
-                // No status text here: the app tells only a refusal of the key in effect.
-                let result = crate::tiles::run_dark_check(&provider);
-                let _ = tx.send(ServiceEvent::DarkTilesChecked { key_id, result });
-            });
-        if worker.is_err() {
-            let _ = self.tx.send(ServiceEvent::DarkTilesChecked {
-                key_id,
-                result: crate::tiles::DarkTilesCheck::Failed,
-            });
-        }
+        spawn_dark_check(&self.tx, key_id, provider);
     }
 
     fn request_path(&mut self, req: PathRequest) {
@@ -692,7 +679,20 @@ impl Drop for RealServices {
 }
 
 /// Services of an app whose data directory could not be opened: Play reports the reason.
-pub struct FailedServices(pub String);
+pub struct FailedServices {
+    reason: String,
+    tx: Sender<ServiceEvent>,
+}
+
+impl FailedServices {
+    /// Services that report `reason` and answer on `tx`.
+    pub fn new(reason: impl Into<String>, tx: Sender<ServiceEvent>) -> Self {
+        Self {
+            reason: reason.into(),
+            tx,
+        }
+    }
+}
 
 impl Services for FailedServices {
     fn request_path(&mut self, _req: PathRequest) {}
@@ -702,9 +702,33 @@ impl Services for FailedServices {
         _s: &Settings,
         _c: Arc<PlaneInfoCache>,
     ) -> Result<(), String> {
-        Err(self.0.clone())
+        Err(self.reason.clone())
     }
     fn stop_feed(&mut self) {}
+    /// The tiles do not need the data directory, so the key check runs as with
+    /// [`RealServices`].
+    fn check_dark_tiles(&mut self, key_id: u64, provider: crate::tiles::TileProvider) {
+        spawn_dark_check(&self.tx, key_id, provider);
+    }
+}
+
+/// Check the key of `provider` on a worker thread ([`crate::tiles::run_dark_check`]) and answer
+/// `ServiceEvent::DarkTilesChecked` for `key_id` on `tx`; Failed when the worker did not start.
+fn spawn_dark_check(tx: &Sender<ServiceEvent>, key_id: u64, provider: crate::tiles::TileProvider) {
+    let worker_tx = tx.clone();
+    let worker = std::thread::Builder::new()
+        .name("check-dark-tiles".into())
+        .spawn(move || {
+            // No status text here: the app tells only a refusal of the key in effect.
+            let result = crate::tiles::run_dark_check(&provider);
+            let _ = worker_tx.send(ServiceEvent::DarkTilesChecked { key_id, result });
+        });
+    if worker.is_err() {
+        let _ = tx.send(ServiceEvent::DarkTilesChecked {
+            key_id,
+            result: crate::tiles::DarkTilesCheck::Failed,
+        });
+    }
 }
 
 /// Answer `seq` when its point elevation worker did not start: 0 m, the value of a lookup
@@ -775,6 +799,46 @@ fn answer_unstarted_track_heights(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Review Minor 4: a startup whose data directory failed still answers the Transport Dark
+    /// key check with the real verdict, so the key check does not stay in flight.
+    #[test]
+    fn failed_services_answer_the_key_check() {
+        use std::io::{Read, Write};
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0u8; 4096]);
+            let mut png = std::io::Cursor::new(Vec::new());
+            image::RgbaImage::new(1, 1)
+                .write_to(&mut png, image::ImageFormat::Png)
+                .unwrap();
+            let png = png.into_inner();
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                png.len()
+            );
+            stream.write_all(head.as_bytes()).unwrap();
+            stream.write_all(&png).unwrap();
+        });
+        let provider = crate::tiles::TileProvider {
+            url: format!("http://127.0.0.1:{port}/{{z}}/{{x}}/{{y}}.png?apikey={{apikey}}"),
+            ..crate::tiles::transport_dark(&as_settings::Secret::from("TE1STKEY"))
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut services = FailedServices::new("data directory failed", tx);
+        services.check_dark_tiles(9, provider);
+        match rx.recv_timeout(Duration::from_secs(20)) {
+            Ok(ServiceEvent::DarkTilesChecked { key_id, result }) => {
+                assert_eq!(key_id, 9);
+                assert_eq!(result, crate::tiles::DarkTilesCheck::Ok);
+            }
+            other => panic!("expected DarkTilesChecked for key 9, got {other:?}"),
+        }
+        server.join().unwrap();
+    }
 
     #[test]
     fn point_elevation_spawn_failure_answers_the_same_seq() {

@@ -74,7 +74,7 @@ impl AirScoutApp {
             Ok(paths) => (Box::new(RealServices::new(paths, tx)), None),
             Err(e) => {
                 let msg = format!("data directory {}: {e}", data_dir.display());
-                (Box::new(FailedServices(msg.clone())), Some(msg))
+                (Box::new(FailedServices::new(msg.clone(), tx)), Some(msg))
             }
         };
         let mut state = AppState::new(

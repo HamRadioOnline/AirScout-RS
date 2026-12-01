@@ -33,7 +33,7 @@ fn app(data_dir: &Path) -> AppState {
     let mut app = AppState::new(
         settings,
         None,
-        Box::new(FailedServices(String::new())),
+        Box::new(FailedServices::new("", std::sync::mpsc::channel().0)),
         Arc::new(PlaneInfoCache::new()),
     );
     app.data_dir = Some(data_dir.to_path_buf());
