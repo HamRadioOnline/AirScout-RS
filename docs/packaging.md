@@ -321,7 +321,9 @@ variable `AIRSCOUT_THUNDERFOREST_KEY` to its two build steps ("Build release
 binaries" and "Cross-build release binaries"); `Cross.toml` passes it into the
 Cross container. It is not passed through `RUSTFLAGS`. The `airscout` binary reads
 it at compile time with `option_env!`. The key is public in effect: anyone can
-read it from the binary, and all users share its free quota.
+read it from the binary, and all users share its free quota. The app sends it
+only in Transport Dark requests and writes it to no file: the Transport Dark
+tiles are cached without the key.
 
 Every channel packaged from the release build carries the key in the AirScout-RS
 binary: macOS, Windows MSI/ZIP, the Linux archives and packages, AppImage,

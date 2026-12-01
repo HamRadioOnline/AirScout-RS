@@ -27,14 +27,18 @@ cargo run -p airscout --release
   check (one tile request) runs when a dark map is first shown, including the
   first-run wizard maps. While a dark map is shown it repeats every 30 minutes
   after a success and after 5 minutes when the check fails for another reason
-  (no connection, a server error or a redirect). Until it succeeds, and for the
-  rest of the session if Thunderforest refuses the key, the chosen tiles are
-  darkened on your computer. A refusal shows one
-  status message; a failed check shows none. Builds from
-  source have no built-in key. Transport Dark tiles are not stored in the
-  offline tile store, and map preloading and area downloads keep the chosen
-  provider. Untick Options → Map "Dark map in dark mode" (`gui.map_dark`) to
-  keep the light tiles.
+  (no connection, a server error or a redirect). Transport Dark tiles are
+  downloaded only after a successful check. They are kept without the key in
+  `tiles/transport-dark` in the data directory and downloaded again after 30
+  days. Until the check succeeds, for example offline, the maps show the
+  Transport Dark tiles kept there and the chosen tiles darkened on your
+  computer for the rest. If Thunderforest refuses the key, in the check or for
+  any tile, every map uses the darkened chosen tiles for the rest of the
+  session and that key is not checked again. A refusal shows one status
+  message; a failed check shows none. Builds from source have no built-in key.
+  Transport Dark tiles are not stored in the offline tile store, and map
+  preloading and area downloads keep the chosen provider. Untick Options → Map
+  "Dark map in dark mode" (`gui.map_dark`) to keep the light tiles.
 - `airscout --clean` opens a dialog for resetting settings and deleting
   databases or caches. It leaves the offline tile store in place.
 
