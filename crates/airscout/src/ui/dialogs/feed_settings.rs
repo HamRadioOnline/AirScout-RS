@@ -12,6 +12,7 @@ use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::trace::{self, Kind};
 use crate::ui::forms::widgets;
 use crate::ui::options::fields::fitted_wrapped_label;
+use crate::ui::palette;
 use as_feeds::registry::feed_by_name;
 use as_settings::{FeedSettings, SettingsHost};
 use eframe::egui::{self, vec2, Color32, DragValue, Rect, RichText, TextEdit};
@@ -337,7 +338,7 @@ fn note_label(ui: &mut egui::Ui, text: &str, error: bool, rect: Rect) {
     trace::record(ui, "lbl_FeedSettings_Note", Kind::Text, text, rect);
     let mut rich = RichText::new(text);
     if error {
-        rich = rich.color(ui.visuals().error_fg_color);
+        rich = rich.color(palette::ERROR_TEXT.of(ui));
     }
     trace::painted(ui, "lbl_FeedSettings_Note", Some(text), |ui| {
         widgets::put_left(ui, rect, egui::Label::new(rich).truncate())

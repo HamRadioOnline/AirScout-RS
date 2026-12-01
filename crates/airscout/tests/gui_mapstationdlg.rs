@@ -13,6 +13,7 @@ use airscout::station_edits::Who;
 use airscout::ui::dialogs::map_station::{self, MapStationDlg, MapStationEdits, MapStationResult};
 use airscout::ui::forms::dialog::last_frame;
 use airscout::ui::options::{OptionsDlg, OptionsTab};
+use airscout::ui::palette;
 use as_elevation::ElevationModel;
 use as_geo::latlon::GPoint;
 use as_geo::maidenhead::{self, PositionInRectangle};
@@ -21,8 +22,11 @@ use eframe::egui::{self, vec2, Event, Key, Modifiers, Rect, Vec2};
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
-use gui_ref::adapters::observe_map_station_dlg;
-use gui_ref::dialog::{dialog_harness, fit_failures, inside, rect_of, settled, RENDER_SETTINGS};
+use gui_ref::adapters::{map_rects, observe_map_station_dlg};
+use gui_ref::contrast::{disabled_rects, low_contrast};
+use gui_ref::dialog::{
+    dialog_harness, fit_failures, in_theme, inside, rect_of, settled, RENDER_SETTINGS,
+};
 use gui_ref::fidelity::{assert_designer_rects, assert_runtime_rect, assert_window};
 use gui_ref::shell::{shell, tile_server, Args, Shell};
 use std::time::{Duration, Instant};
@@ -305,6 +309,10 @@ fn locator_follows_the_position_and_recentres() {
     // The centre itself is not more precise than its locator: FloralWhite.
     assert_eq!(
         h.state().dlg.locator_fill(),
+        (palette::FIELD_BG, palette::FIELD_TEXT)
+    );
+    assert_eq!(
+        palette::FIELD_BG.light,
         egui::Color32::from_rgb(255, 250, 240)
     );
 
@@ -317,6 +325,10 @@ fn locator_follows_the_position_and_recentres() {
     assert_eq!(h.state().dlg.zoom(), 17.0);
     assert_eq!(
         h.state().dlg.locator_fill(),
+        (palette::VALID_BG, palette::VALID_TEXT)
+    );
+    assert_eq!(
+        palette::VALID_BG.light,
         egui::Color32::from_rgb(152, 251, 152)
     );
 }
@@ -789,4 +801,41 @@ fn station_map_builds_no_online_layer() {
     for bad in ["tile_layer", "HttpOptions", "HttpTiles"] {
         assert!(!code.contains(bad), "map_station.rs names `{bad}`");
     }
+}
+
+/// The call sign and locator boxes in every state of their text and fill, in dark mode.
+#[test]
+fn station_states_are_readable_in_dark_mode() {
+    let c = centre("JO50AA");
+    let cases = [
+        ("valid locator, precise position", PRECISE, None),
+        ("valid locator, locator centre", c, None),
+        ("invalid locator", c, Some("JO50A!")),
+        ("empty locator", c, Some("")),
+    ];
+    let mut low = Vec::new();
+    for (case, pos, typed) in cases {
+        let mut h = in_theme(egui::Theme::Dark, || {
+            dlg_harness("TE1ST", pos, &Settings::default(), BIG)
+        });
+        if let Some(text) = typed {
+            h.get_by_role_and_label(Role::TextInput, "Locator:").focus();
+            h.run();
+            h.get_by_role_and_label(Role::TextInput, "Locator:")
+                .set_text_value_accesskit(text);
+            h.run();
+            assert_eq!(text_value(&h, "Locator:"), text, "{case}");
+        }
+        let (trace, _) = settled(&mut h);
+        assert!(h.ctx.global_style().visuals.dark_mode, "{case}");
+        let mut skip = map_rects(&trace);
+        skip.extend(disabled_rects(&h));
+        let base = h.ctx.global_style().visuals.panel_fill;
+        low.extend(
+            low_contrast(h.output(), base, &skip)
+                .into_iter()
+                .map(|l| (case, l)),
+        );
+    }
+    assert!(low.is_empty(), "{low:#?}");
 }

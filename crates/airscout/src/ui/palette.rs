@@ -149,10 +149,26 @@ pub const CREDIT_TEXT: Pair = pair(Color32::BLACK, gray(210));
 /// The caution box of Options → Network (`label86`, `LightSalmon` with white text).
 pub const CAUTION_BG: Pair = pair(rgb(255, 160, 122), rgb(0x6e, 0x2f, 0x24));
 pub const CAUTION_TEXT: Pair = pair(Color32::WHITE, rgb(0xff, 0xd8, 0xcc));
-/// An error message or an invalid entry; light: egui's `error_fg_color`.
+/// An error message, a red caution label or an invalid entry; light: egui's `error_fg_color`.
 pub const ERROR_TEXT: Pair = pair(rgb(255, 0, 0), rgb(255, 100, 100));
 /// The border of a colour swatch (Options → Map, Gauge ForeColor).
 pub const SWATCH_BORDER: Pair = pair(Color32::BLACK, gray(110));
+/// `btn_Delete` of DeleteSingleStationDlg (`Tomato` with bold white text).
+pub const DELETE_BG: Pair = pair(rgb(255, 99, 71), rgb(0x8a, 0x2a, 0x1a));
+pub const DELETE_TEXT: Pair = pair(Color32::WHITE, Color32::WHITE);
+/// The WatchlistDlg banners `label2` (available calls, `Khaki`) and `label3` (selected calls,
+/// `PaleGreen`).
+pub const BANNER_AVAILABLE_BG: Pair = pair(rgb(240, 230, 140), rgb(0x4a, 0x45, 0x1e));
+pub const BANNER_SELECTED_BG: Pair = pair(rgb(152, 251, 152), rgb(0x24, 0x4a, 0x24));
+pub const BANNER_TEXT: Pair = pair(Color32::BLACK, gray(230));
+/// The cell border of the WatchlistDlg grids (`LightGray`).
+pub const CELL_BORDER: Pair = pair(Color32::LIGHT_GRAY, gray(60));
+/// Crossing history chart: the low and the high crossing counts.
+pub const CHART_COUNT_LO: Pair = pair(Color32::BLUE, rgb(100, 150, 255));
+pub const CHART_COUNT_HI: Pair = pair(Color32::RED, rgb(255, 90, 90));
+/// Horizon plots: the minimum elevation angle and the horizon distance.
+pub const CHART_HORIZON_EPS: Pair = pair(rgb(0, 0, 255), rgb(100, 150, 255));
+pub const CHART_HORIZON_DIST: Pair = pair(rgb(255, 0, 0), rgb(255, 90, 90));
 
 /// Every pair by name, one per line so later windows can add theirs.
 pub const ALL: &[(&str, Pair)] = &[
@@ -221,6 +237,16 @@ pub const ALL: &[(&str, Pair)] = &[
     ("CAUTION_TEXT", CAUTION_TEXT),
     ("ERROR_TEXT", ERROR_TEXT),
     ("SWATCH_BORDER", SWATCH_BORDER),
+    ("DELETE_BG", DELETE_BG),
+    ("DELETE_TEXT", DELETE_TEXT),
+    ("BANNER_AVAILABLE_BG", BANNER_AVAILABLE_BG),
+    ("BANNER_SELECTED_BG", BANNER_SELECTED_BG),
+    ("BANNER_TEXT", BANNER_TEXT),
+    ("CELL_BORDER", CELL_BORDER),
+    ("CHART_COUNT_LO", CHART_COUNT_LO),
+    ("CHART_COUNT_HI", CHART_COUNT_HI),
+    ("CHART_HORIZON_EPS", CHART_HORIZON_EPS),
+    ("CHART_HORIZON_DIST", CHART_HORIZON_DIST),
 ];
 
 /// Every text pair with the background pair it is drawn on, one per line. Translucent
@@ -251,6 +277,9 @@ pub const TEXT_ON: &[(&str, Pair, Pair)] = &[
     ("credit", CREDIT_TEXT, CREDIT_BG),
     ("caution", CAUTION_TEXT, CAUTION_BG),
     ("error in field", ERROR_TEXT, FIELD_BG),
+    ("delete", DELETE_TEXT, DELETE_BG),
+    ("available banner", BANNER_TEXT, BANNER_AVAILABLE_BG),
+    ("selected banner", BANNER_TEXT, BANNER_SELECTED_BG),
 ];
 
 /// The colour of a database LED.
@@ -439,6 +468,16 @@ mod tests {
         ("CAUTION_TEXT", Color32::WHITE),
         ("ERROR_TEXT", Color32::from_rgb(255, 0, 0)),
         ("SWATCH_BORDER", Color32::BLACK),
+        ("DELETE_BG", Color32::from_rgb(255, 99, 71)),
+        ("DELETE_TEXT", Color32::WHITE),
+        ("BANNER_AVAILABLE_BG", Color32::from_rgb(240, 230, 140)),
+        ("BANNER_SELECTED_BG", Color32::from_rgb(152, 251, 152)),
+        ("BANNER_TEXT", Color32::BLACK),
+        ("CELL_BORDER", Color32::LIGHT_GRAY),
+        ("CHART_COUNT_LO", Color32::BLUE),
+        ("CHART_COUNT_HI", Color32::RED),
+        ("CHART_HORIZON_EPS", Color32::from_rgb(0, 0, 255)),
+        ("CHART_HORIZON_DIST", Color32::from_rgb(255, 0, 0)),
     ];
 
     #[test]

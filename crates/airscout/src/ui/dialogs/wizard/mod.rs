@@ -10,11 +10,11 @@ mod pages;
 mod user;
 
 use super::disclaimer::{self, DisclaimerDlg, DisclaimerResult};
-use crate::ui::control::{FLORAL_WHITE, PALE_GREEN};
 use crate::ui::options::stations::{self, QrzOutcome, StationsState, Who};
 use crate::ui::options::{
     covered_area_inclusive, validate_area_bounds_inclusive, AreaPreview, CoverageView, ViewRequest,
 };
+use crate::ui::palette::{self, Pair};
 use crate::ui::station_map::StationMap;
 use as_elevation::ElevationModel;
 use as_geo::latlon::GPoint;
@@ -22,7 +22,7 @@ use as_geo::maidenhead;
 use as_maps::TileStore;
 use as_settings::Settings;
 use as_stations::callsign;
-use eframe::egui::{self, Color32, Ui};
+use eframe::egui::{self, Ui};
 use std::sync::Arc;
 
 /// The upstream terms file, byte for byte (it begins with a UTF-8 BOM).
@@ -685,17 +685,18 @@ impl WizardState {
         }
     }
 
-    /// The `tb_Locator` background: PaleGreen when the position is more precise than its
-    /// 6-character locator, else FloralWhite (`FirstRunWizard.cs:1144-1153`). Test hook too.
+    /// The `tb_Locator` (background, text): PaleGreen when the position is more precise than
+    /// its 6-character locator, else FloralWhite (`FirstRunWizard.cs:1144-1153`). Test hook
+    /// too.
     #[doc(hidden)]
-    pub fn locator_fill(&self) -> Color32 {
+    pub fn locator_fill(&self) -> (Pair, Pair) {
         if matches!(
             maidenhead::is_precise(self.draft.my_lat, self.draft.my_lon, 3),
             Ok(true)
         ) {
-            PALE_GREEN
+            (palette::VALID_BG, palette::VALID_TEXT)
         } else {
-            FLORAL_WHITE
+            (palette::FIELD_BG, palette::FIELD_TEXT)
         }
     }
 

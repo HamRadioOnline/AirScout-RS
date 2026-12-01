@@ -15,13 +15,13 @@
 use crate::app::ElevationRequests;
 use crate::coverage::{GridRequest, GridState};
 use crate::tiles::{self, MapTiles, TileProvider};
-use crate::ui::control::{FLORAL_WHITE, PALE_GREEN};
 use crate::ui::forms::dialog::{self, DesignerDialog};
 use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::trace::{self, Kind};
 use crate::ui::forms::widgets;
 use crate::ui::options::fields::{fitted_wrapped_label, read_only_text};
 use crate::ui::options::stations::{loc_is_valid, station_coordinate, station_text};
+use crate::ui::palette::{self, Pair};
 use crate::ui::station_map::StationMap;
 use as_elevation::ElevationModel;
 use as_geo::latlon::{GPoint, GRect};
@@ -245,14 +245,14 @@ impl MapStationDlg {
         self.map.square()
     }
 
-    /// The `tb_Locator` background: PaleGreen when the position is more precise than its
-    /// 6-character locator, else FloralWhite (`MapStationDlg.cs:98-108`). Test hook too.
+    /// The `tb_Locator` (background, text): PaleGreen when the position is more precise than
+    /// its 6-character locator, else FloralWhite (`MapStationDlg.cs:98-108`). Test hook too.
     #[doc(hidden)]
-    pub fn locator_fill(&self) -> Color32 {
+    pub fn locator_fill(&self) -> (Pair, Pair) {
         if matches!(maidenhead::is_precise(self.lat, self.lon, 3), Ok(true)) {
-            PALE_GREEN
+            (palette::VALID_BG, palette::VALID_TEXT)
         } else {
-            FLORAL_WHITE
+            (palette::FIELD_BG, palette::FIELD_TEXT)
         }
     }
 
@@ -543,8 +543,8 @@ impl MapStationDlg {
             rect,
             TextEdit::singleline(&mut shown)
                 .id_salt("tb_Zoom")
-                .background_color(FLORAL_WHITE)
-                .text_color(Color32::BLACK)
+                .background_color(palette::FIELD_BG.of(ui))
+                .text_color(palette::FIELD_TEXT.of(ui))
                 .desired_width(rect.width())
                 .min_size(rect.size()),
         )

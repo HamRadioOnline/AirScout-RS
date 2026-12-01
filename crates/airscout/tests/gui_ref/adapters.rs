@@ -29,6 +29,51 @@ pub struct DialogObservation {
 /// Draws one dialog at a window `size` and `ppp` pixels per point and observes it.
 pub type Adapter = fn(size: Vec2, ppp: f32) -> DialogObservation;
 
+/// A dialog observed in a theme ([`observe_in`]), with what the contrast check reads.
+pub struct ThemedObservation {
+    pub observation: DialogObservation,
+    /// The output of the settled pass (before any scroll of [`DialogObservation::scrolled`]).
+    pub output: egui::FullOutput,
+    /// The rects of the disabled widgets of that pass.
+    pub disabled: Vec<Rect>,
+    /// The visuals the pass was drawn with.
+    pub visuals: egui::Visuals,
+}
+
+/// The settled pass of the last [`observe`] on this thread.
+struct Drawn {
+    output: egui::FullOutput,
+    disabled: Vec<Rect>,
+    visuals: egui::Visuals,
+}
+
+thread_local! {
+    static DRAWN: std::cell::RefCell<Option<Drawn>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Observe the dialog of `adapter` at `size` and `ppp` with its harness in `theme`.
+pub fn observe_in(adapter: Adapter, size: Vec2, ppp: f32, theme: egui::Theme) -> ThemedObservation {
+    DRAWN.set(None);
+    let observation = super::dialog::in_theme(theme, || adapter(size, ppp));
+    let d = DRAWN
+        .take()
+        .unwrap_or_else(|| panic!("{} was not observed", observation.window));
+    ThemedObservation {
+        observation,
+        output: d.output,
+        disabled: d.disabled,
+        visuals: d.visuals,
+    }
+}
+
+/// The map controls (`gm_*`) of the trace `t`: map content, kept out of the contrast check.
+pub fn map_rects(t: &[Entry]) -> Vec<Rect> {
+    t.iter()
+        .filter(|e| e.name.starts_with("gm_"))
+        .map(|e| e.rect)
+        .collect()
+}
+
 /// Settle `h` and observe the dialog `id` it draws as `window`.
 fn observe<S>(
     window: &'static str,
@@ -36,6 +81,11 @@ fn observe<S>(
     h: &mut egui_kittest::Harness<'static, S>,
 ) -> DialogObservation {
     let (trace, fits) = super::dialog::settled(h);
+    DRAWN.set(Some(Drawn {
+        output: h.output().clone(),
+        disabled: super::contrast::disabled_rects(h),
+        visuals: h.ctx.global_style().visuals.clone(),
+    }));
     let frame = airscout::ui::forms::dialog::last_frame(&h.ctx, id)
         .unwrap_or_else(|| panic!("{window} is not drawn on the dialog frame"));
     let scrolled = if oversized(&frame) {

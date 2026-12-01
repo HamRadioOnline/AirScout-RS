@@ -18,6 +18,7 @@ use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::trace::{self, Kind};
 use crate::ui::forms::widgets;
 use crate::ui::options::fields::read_only_text;
+use crate::ui::palette;
 use crate::ui::station_map::StationMap;
 use as_elevation::ElevationModel;
 use as_geo::latlon::{self, GPoint};
@@ -74,13 +75,10 @@ const MAP_MAX_ZOOM: i32 = 20;
 /// The tooltip stands this far right of and below the pointer (`loc += Cursor.Size`).
 const CURSOR: Vec2 = vec2(32.0, 32.0);
 
-const BLUE: Color32 = Color32::from_rgb(0, 0, 255);
-const RED: Color32 = Color32::from_rgb(255, 0, 0);
-
-/// `horizon.Stroke = new Pen(Color.Red, 3)`.
+/// `horizon.Stroke = new Pen(Color.Red, 3)`: map content.
 const ROUTE: Stroke = Stroke {
     width: 3.0,
-    color: RED,
+    color: Color32::from_rgb(255, 0, 0),
 };
 
 /// `(bearing, value)` pairs.
@@ -704,10 +702,11 @@ impl HorizonDlg {
             elevation,
             |ui| {
                 let at = inset(elevation);
+                let colour = palette::CHART_HORIZON_EPS.of(ui);
                 if polar {
-                    polar_plot(ui, at, "horizon_eps_polar", "Eps_Min", &eps, BLUE, closed);
+                    polar_plot(ui, at, "horizon_eps_polar", "Eps_Min", &eps, colour, closed);
                 } else {
-                    cartesian_plot(ui, at, "horizon_eps_cart", "Eps_Min", &eps, BLUE);
+                    cartesian_plot(ui, at, "horizon_eps_cart", "Eps_Min", &eps, colour);
                 }
             },
         );
@@ -718,10 +717,19 @@ impl HorizonDlg {
             distance,
             |ui| {
                 let at = inset(distance);
+                let colour = palette::CHART_HORIZON_DIST.of(ui);
                 if polar {
-                    polar_plot(ui, at, "horizon_dist_polar", "Distance", &dist, RED, closed);
+                    polar_plot(
+                        ui,
+                        at,
+                        "horizon_dist_polar",
+                        "Distance",
+                        &dist,
+                        colour,
+                        closed,
+                    );
                 } else {
-                    cartesian_plot(ui, at, "horizon_dist_cart", "Distance", &dist, RED);
+                    cartesian_plot(ui, at, "horizon_dist_cart", "Distance", &dist, colour);
                 }
             },
         );

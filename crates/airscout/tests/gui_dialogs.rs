@@ -25,7 +25,8 @@ use eframe::egui::accesskit::Role;
 use eframe::egui::{self, vec2, Event, Modifiers, Pos2, Vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
-use gui_ref::adapters::{self as ad, Adapter, DialogObservation};
+use gui_ref::adapters::{self as ad, Adapter, DialogObservation, ThemedObservation};
+use gui_ref::contrast::{low_contrast, LowText};
 use gui_ref::dialog::{fit_failures, inside, rect_of, settled, RENDER_SETTINGS};
 use gui_ref::fidelity::{assert_allowlist, assert_window};
 use gui_ref::shell::{root_shell, shell, tile_server, Call, Shell, TileServer};
@@ -105,6 +106,66 @@ fn every_dialog_matches_designer() {
             assert_window(o.window, &o.trace)
         }));
         assert!(result.is_ok(), "{at}: see the mismatches above");
+    }
+}
+
+/// The low-contrast texts of `o` outside its maps (map content) and disabled widgets, against
+/// the panel fill.
+fn dialog_low(o: &ThemedObservation) -> Vec<LowText> {
+    let mut skip = ad::map_rects(&o.observation.trace);
+    skip.extend(o.disabled.iter().copied());
+    low_contrast(&o.output, o.visuals.panel_fill, &skip)
+}
+
+#[test]
+fn every_dialog_is_readable_in_dark_mode() {
+    let mut low = Vec::new();
+    for (window, adapter) in DIALOGS {
+        let o = ad::observe_in(adapter, vec2(1366.0, 768.0), 1.0, egui::Theme::Dark);
+        assert_eq!(o.observation.window, window);
+        assert!(o.visuals.dark_mode, "{window}");
+        low.extend(dialog_low(&o).into_iter().map(|l| (window, l)));
+    }
+    assert!(low.is_empty(), "{low:#?}");
+}
+
+/// The dialog states that draw colours the default observations do not: the enabled Delete
+/// button with a failure text.
+#[test]
+fn dialog_states_are_readable_in_dark_mode() {
+    fn delete_enabled(size: Vec2, ppp: f32) -> DialogObservation {
+        ad::observe_delete_single_station_dlg_with(size, ppp, |d| {
+            d.found = vec![("TE1ST".into(), "JO50AA".into())];
+            d.call = "TE1ST".into();
+            d.loc = "JO50AA".into();
+            d.error = Some("a maintenance job is running".into());
+        })
+    }
+    let o = ad::observe_in(delete_enabled, vec2(1366.0, 768.0), 1.0, egui::Theme::Dark);
+    assert!(o.visuals.dark_mode);
+    let delete = rect_of(&o.observation.trace, "btn_Delete");
+    assert!(
+        !o.disabled.iter().any(|r| r.contains(delete.center())),
+        "the Delete button is enabled"
+    );
+    let low = dialog_low(&o);
+    assert!(low.is_empty(), "{low:#?}");
+}
+
+#[test]
+fn every_dialog_keeps_its_layout_in_light_mode() {
+    for (window, adapter) in DIALOGS {
+        for (size, ppp) in RENDER_SETTINGS {
+            let o = ad::observe_in(adapter, size, ppp, egui::Theme::Light);
+            assert!(!o.visuals.dark_mode, "{window}");
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                assert_window(window, &o.observation.trace)
+            }));
+            assert!(
+                result.is_ok(),
+                "{window} at {size:?} ppp {ppp}: see the mismatches above"
+            );
+        }
     }
 }
 

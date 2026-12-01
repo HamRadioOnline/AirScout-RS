@@ -12,9 +12,10 @@ use crate::ui::forms::dialog::DesignerDialog;
 use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::{trace, widgets};
 use crate::ui::options::fields::whole_number;
+use crate::ui::palette;
 use as_settings::Analysis;
 use chrono::{DateTime, Utc};
-use eframe::egui::{self, vec2, Color32, Rect};
+use eframe::egui::{self, vec2, Rect};
 use egui_plot::{Bar, BarChart, Plot};
 use std::ops::RangeInclusive;
 use std::sync::Arc;
@@ -265,6 +266,10 @@ fn chart(ui: &mut egui::Ui, rect: Rect, r: Option<&CrossingResult>) {
             }
             None => String::new(),
         });
+    let (lo, hi) = (
+        palette::CHART_COUNT_LO.of(ui),
+        palette::CHART_COUNT_HI.of(ui),
+    );
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
         plot.show(ui, |pu| {
             let Some((r, first, last)) = series else {
@@ -280,8 +285,8 @@ fn chart(ui: &mut egui::Ui, rect: Rect, r: Option<&CrossingResult>) {
                     })
                     .collect()
             };
-            pu.bar_chart(BarChart::new("Count_Lo", bars(&r.count_lo)).color(Color32::BLUE));
-            pu.bar_chart(BarChart::new("Count_Hi", bars(&r.count_hi)).color(Color32::RED));
+            pu.bar_chart(BarChart::new("Count_Lo", bars(&r.count_lo)).color(lo));
+            pu.bar_chart(BarChart::new("Count_Hi", bars(&r.count_hi)).color(hi));
         });
     });
 }

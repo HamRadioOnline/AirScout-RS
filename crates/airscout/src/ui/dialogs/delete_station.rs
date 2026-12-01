@@ -12,7 +12,8 @@ use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::trace::{self, Kind};
 use crate::ui::forms::widgets;
 use crate::ui::options::fields::fitted_wrapped_label;
-use eframe::egui::{self, pos2, vec2, Color32, ComboBox, Rect, RichText, TextEdit};
+use crate::ui::palette;
+use eframe::egui::{self, pos2, vec2, ComboBox, Rect, RichText, TextEdit};
 
 /// The modal id of the dialog.
 pub const DIALOG_ID: &str = "delete_station_dlg";
@@ -22,9 +23,6 @@ pub const CAPTION: &str = "Delete Single Station";
 
 /// The client: the Designer 485×220 and the Rust-only status row below the buttons (D-059).
 const CLIENT: egui::Vec2 = vec2(485.0, 244.0);
-
-/// `btn_Delete.BackColor` (`Color.Tomato`).
-const TOMATO: Color32 = Color32::from_rgb(255, 99, 71);
 
 /// Verbatim `label1.Text` of the resource file.
 pub const HELP: &str = "Use this dialog to find and remove a single station/locator combination from the local station database. \nCAUTION: You can only remove own entries permanently. If a station/locator combination is part of the global database it would be re-inserted on next update.";
@@ -338,7 +336,7 @@ impl DeleteStationDlg {
     }
 }
 
-/// `btn_Delete`: bold white text on Tomato; enabled with a call and a locator while maintenance
+/// `btn_Delete`: bold [`palette::DELETE_TEXT`] on [`palette::DELETE_BG`]; enabled with a call and a locator while maintenance
 /// may run.
 fn delete_button(ui: &mut egui::Ui, rect: Rect, enabled: bool) -> egui::Response {
     trace::record(ui, "btn_Delete", Kind::Text, "Delete", rect);
@@ -346,8 +344,12 @@ fn delete_button(ui: &mut egui::Ui, rect: Rect, enabled: bool) -> egui::Response
         ui.add_enabled_ui(enabled, |ui| {
             ui.put(
                 rect,
-                egui::Button::new(RichText::new("Delete").strong().color(Color32::WHITE))
-                    .fill(TOMATO),
+                egui::Button::new(
+                    RichText::new("Delete")
+                        .strong()
+                        .color(palette::DELETE_TEXT.of(ui)),
+                )
+                .fill(palette::DELETE_BG.of(ui)),
             )
         })
         .inner

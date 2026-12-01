@@ -891,9 +891,9 @@ fn station_group<R>(
     trace::scope_with_text(ui, name, title, rect, |ui| widgets::scoped(ui, rect, show))
 }
 
-/// A station `TextBox` at `rect`, labelled by `label`. `fill` is a fixed background (a C#
-/// `BackColor`) with black text, so the text stays legible in the dark theme; `None` keeps the
-/// theme's look. An invalid text is drawn in the error colour.
+/// A station `TextBox` at `rect`, labelled by `label`. `fill` is the (background, text) pair of
+/// a C# `BackColor`; `None` keeps the theme's look. An invalid text is drawn in the error
+/// colour.
 pub(crate) fn station_text(
     ui: &mut Ui,
     name: &str,
@@ -901,14 +901,12 @@ pub(crate) fn station_text(
     valid: bool,
     rect: Rect,
     label: egui::Response,
-    fill: Option<egui::Color32>,
+    fill: Option<(palette::Pair, palette::Pair)>,
 ) -> egui::Response {
     trace::record(ui, name, Kind::Text, "", rect);
     let mut widget = egui::TextEdit::singleline(text).id_salt(name);
-    if let Some(fill) = fill {
-        widget = widget
-            .background_color(fill)
-            .text_color(egui::Color32::BLACK);
+    if let Some((bg, fg)) = fill {
+        widget = widget.background_color(bg.of(ui)).text_color(fg.of(ui));
     }
     if !valid {
         widget = widget.text_color(palette::ERROR_TEXT.of(ui));

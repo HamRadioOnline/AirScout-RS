@@ -6,6 +6,7 @@ use crate::ui::forms::dialog::DesignerDialog;
 use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::trace::{self, Kind};
 use crate::ui::forms::widgets;
+use crate::ui::palette;
 use eframe::egui::{self, vec2};
 use std::path::{Path, PathBuf};
 
@@ -157,7 +158,7 @@ impl FolderDlg {
                                     }
                                 }
                                 if let Some(e) = &self.error {
-                                    ui.colored_label(ui.visuals().error_fg_color, e);
+                                    ui.colored_label(palette::ERROR_TEXT.of(ui), e);
                                 }
                             });
                     });

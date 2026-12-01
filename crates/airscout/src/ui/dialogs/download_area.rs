@@ -7,6 +7,7 @@ use crate::app::AppState;
 use crate::download_area::{plan, AreaPlan};
 use crate::jobs::JobEvent;
 use crate::map_preloader::{map_mirror_ok, PRELOAD_MIN_ZOOM};
+use crate::ui::palette;
 use as_geo::latlon::GRect;
 use as_settings::{Settings, MAP_PRELOADER_MAX_ZOOM};
 use eframe::egui;
@@ -139,7 +140,7 @@ impl DownloadAreaDlg {
             match free {
                 Some(f) if !p.enough(f) => {
                     ui.colored_label(
-                        ui.visuals().error_fg_color,
+                        palette::ERROR_TEXT.of(ui),
                         format!(
                             "Not enough free disk space: {} free, about {} needed.",
                             human(f),
@@ -156,7 +157,7 @@ impl DownloadAreaDlg {
             }
 
             if let Some(e) = &self.error {
-                ui.colored_label(ui.visuals().error_fg_color, e);
+                ui.colored_label(palette::ERROR_TEXT.of(ui), e);
             }
             if let Some(d) = &self.done {
                 ui.colored_label(ui.visuals().warn_fg_color, d);

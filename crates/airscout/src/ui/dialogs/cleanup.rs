@@ -10,6 +10,7 @@ use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::trace::{self, Kind};
 use crate::ui::forms::widgets;
 use crate::ui::options::fields::fitted_wrapped_centred_label;
+use crate::ui::palette;
 use eframe::egui::{self, vec2, Rect};
 
 /// The modal id of the dialog.
@@ -125,7 +126,7 @@ fn body(ui: &mut egui::Ui, dlg: &mut CleanupDlg, r: Rect) {
     };
     let rect = designer_rect(r, [42, 340], [540, 18]);
     let label = if failed && !dlg.busy() {
-        egui::RichText::new(status.as_str()).color(ui.visuals().error_fg_color)
+        egui::RichText::new(status.as_str()).color(palette::ERROR_TEXT.of(ui))
     } else {
         egui::RichText::new(status.as_str())
     };

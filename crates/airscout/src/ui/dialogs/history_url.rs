@@ -14,8 +14,9 @@ use crate::ui::options::fields::{
     fitted_wrapped_centred_coloured_label, fitted_wrapped_centred_label, read_only_text,
     whole_number,
 };
+use crate::ui::palette;
 use as_settings::{Analysis, Settings};
-use eframe::egui::{self, vec2, Color32, Rect};
+use eframe::egui::{self, vec2, Rect};
 use std::path::{Path, PathBuf};
 
 /// The modal id of the dialog.
@@ -266,12 +267,13 @@ impl HistoryUrlDlg {
     /// Cancel and Select were clicked.
     fn body(&mut self, ui: &mut egui::Ui, r: Rect) -> (bool, bool, bool) {
         fitted_wrapped_centred_label(ui, "label3", LABEL3, designer_rect(r, [12, 9], [523, 52]));
+        let caution = palette::ERROR_TEXT.of(ui);
         fitted_wrapped_centred_coloured_label(
             ui,
             "label4",
             LABEL4,
             designer_rect(r, [12, 61], [523, 52]),
-            Color32::RED,
+            caution,
         );
         // The text boxes right of the labels start at `x = 115`.
         let right = designer_rect(r, [115, 0], [0, 0]).left();

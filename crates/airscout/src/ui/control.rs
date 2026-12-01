@@ -13,11 +13,6 @@ use as_geo::band::Band;
 use as_geo::maidenhead;
 use eframe::egui::{self, pos2, vec2, Color32, ComboBox, DragValue, Rect, Sense, TextEdit};
 
-/// The light values of [`palette::VALID_BG`] and [`palette::FIELD_BG`], for the dialogs that
-/// are not themed yet.
-pub(crate) const PALE_GREEN: Color32 = palette::VALID_BG.light;
-pub(crate) const FLORAL_WHITE: Color32 = palette::FIELD_BG.light;
-
 // GroupBox.Height - DisplayRectangle.Height: 16 pt above the body, 3 below it.
 const MINIMIZED_HEIGHT: f32 = 19.0;
 // Cover the egui caption down to the start of the earliest group body.

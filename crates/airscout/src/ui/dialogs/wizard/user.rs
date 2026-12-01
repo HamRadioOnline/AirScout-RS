@@ -10,16 +10,16 @@
 
 use super::WizardState;
 use crate::tiles::{self, MapTiles};
-use crate::ui::control::FLORAL_WHITE;
 use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::trace::{self, Kind};
 use crate::ui::forms::widgets;
 use crate::ui::options::stations::{loc_is_valid, station_coordinate, station_text};
 use crate::ui::options::{fitted_label, fitted_wrapped_label};
+use crate::ui::palette;
 use as_geo::latlon::GPoint;
 use as_geo::maidenhead::{self, PositionInRectangle};
 use as_stations::callsign;
-use eframe::egui::{self, Color32, Rect, TextEdit, Ui};
+use eframe::egui::{self, Rect, TextEdit, Ui};
 
 /// `label19` (`FirstRunWizard.resx`, `\r\n` normalised).
 const INTRO: &str = "Update your user details here. Exact lat/long values are essential for calculation of the radio horizon.\nStart with entering a valid callsign into the callsign box.\nUse the lat/lon textboxes for numeric input or enter a valid Maidenhead Locator.\nDrag the needle on the map for exact location. Use mouse wheel to zoom in and out.";
@@ -194,8 +194,8 @@ pub(super) fn show(ui: &mut Ui, page: Rect, st: &mut WizardState, store: &MapTil
         rect,
         TextEdit::singleline(&mut shown)
             .id_salt("tb_Zoom")
-            .background_color(FLORAL_WHITE)
-            .text_color(Color32::BLACK)
+            .background_color(palette::FIELD_BG.of(ui))
+            .text_color(palette::FIELD_TEXT.of(ui))
             .desired_width(rect.width())
             .min_size(rect.size()),
     )

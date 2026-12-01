@@ -10,7 +10,8 @@ use crate::ui::forms::dialog::DesignerDialog;
 use crate::ui::forms::geometry::designer_rect;
 use crate::ui::forms::trace::{self, Kind};
 use crate::ui::forms::widgets;
-use eframe::egui::{self, vec2, Align, Color32, Rect, RichText, Sense};
+use crate::ui::palette;
+use eframe::egui::{self, vec2, Align, Rect, RichText, Sense};
 use egui_extras::{Column, TableBuilder};
 use std::collections::BTreeSet;
 
@@ -32,10 +33,6 @@ const LABEL1: &str = "You can select callsigns from database and set them on a w
 pub const POPULATING: &str = "Lists are being populated. Please wait...";
 /// The status once the lists are filled (`bw_Watchlist_Fill_RunWorkerCompleted`).
 pub const READY: &str = "Ready.";
-
-/// `label2.BackColor` (`Color.Khaki`) and `label3.BackColor` (`Color.PaleGreen`).
-const KHAKI: Color32 = Color32::from_rgb(240, 230, 140);
-const PALE_GREEN: Color32 = Color32::from_rgb(152, 251, 152);
 
 /// The grid row and header heights.
 const ROW_HEIGHT: f32 = 18.0;
@@ -232,14 +229,14 @@ fn body(ui: &mut egui::Ui, dlg: &mut WatchlistDlg, r: Rect, loaded: bool) -> (bo
         "label2",
         "Available Callsigns",
         designer_rect(r, [15, 42], [180, 25]),
-        KHAKI,
+        palette::BANNER_AVAILABLE_BG,
     );
     let label3 = banner(
         ui,
         "label3",
         "Selected Callsigns",
         designer_rect(r, [288, 42], [180, 25]),
-        PALE_GREEN,
+        palette::BANNER_SELECTED_BG,
     );
     if filter_box(
         ui,
@@ -344,14 +341,21 @@ fn body(ui: &mut egui::Ui, dlg: &mut WatchlistDlg, r: Rect, loaded: bool) -> (bo
 }
 
 /// A bold label with a background colour, its text centred (`label2`, `label3`:
-/// `TextAlign = MiddleCenter`). The text is black, as on the C# light background.
-fn banner(ui: &mut egui::Ui, name: &str, text: &str, rect: Rect, fill: Color32) -> egui::Response {
-    ui.painter().rect_filled(rect, 0.0, fill);
+/// `TextAlign = MiddleCenter`), in [`palette::BANNER_TEXT`].
+fn banner(
+    ui: &mut egui::Ui,
+    name: &str,
+    text: &str,
+    rect: Rect,
+    fill: palette::Pair,
+) -> egui::Response {
+    ui.painter().rect_filled(rect, 0.0, fill.of(ui));
+    let colour = palette::BANNER_TEXT.of(ui);
     trace::record(ui, name, Kind::Text, text, rect);
     trace::painted(ui, name, Some(text), |ui| {
         ui.put(
             rect,
-            egui::Label::new(RichText::new(text).strong().color(Color32::BLACK)).extend(),
+            egui::Label::new(RichText::new(text).strong().color(colour)).extend(),
         )
     })
 }
@@ -432,7 +436,7 @@ fn grid(ui: &mut egui::Ui, name: &str, rows: &[&Station], sel: &mut Selection, r
                             ui.painter().rect_stroke(
                                 cell,
                                 0.0,
-                                egui::Stroke::new(1.0, Color32::LIGHT_GRAY),
+                                egui::Stroke::new(1.0, palette::CELL_BORDER.of(ui)),
                                 egui::StrokeKind::Inside,
                             );
                             // Not selectable: a click on the text is the row's.

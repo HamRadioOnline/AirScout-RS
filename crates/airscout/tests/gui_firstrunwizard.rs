@@ -5,11 +5,13 @@ mod gui_ref;
 
 use airscout::ui::dialogs::wizard::{WizardAction, WizardPage, WizardState};
 use airscout::ui::forms::trace::{self, Entry, Kind};
+use airscout::ui::palette;
 use as_elevation::ElevationModel;
 use as_settings::{ElevationEnabled, Settings};
 use eframe::egui;
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
+use gui_ref::contrast::{disabled_rects, low_contrast, LowText};
 use gui_ref::fidelity::{
     assert_allowlist, assert_designer_rects, assert_subtree, compare, load_allow, load_deviations,
 };
@@ -76,8 +78,19 @@ struct Wiz {
     action: WizardAction,
 }
 
-/// The real wizard at `size` / `ppp`, tracing on, tooltips without delay.
+/// The real wizard at `size` / `ppp`, tracing on, tooltips without delay, in the dark theme.
 fn harness(
+    page: WizardPage,
+    size: egui::Vec2,
+    ppp: f32,
+    setup: impl FnOnce(&mut WizardState),
+) -> Harness<'static, Wiz> {
+    harness_in(egui::Theme::Dark, page, size, ppp, setup)
+}
+
+/// As [`harness`], in `theme`.
+fn harness_in(
+    theme: egui::Theme,
     page: WizardPage,
     size: egui::Vec2,
     ppp: f32,
@@ -87,6 +100,7 @@ fn harness(
     Harness::builder()
         .with_size(size)
         .with_pixels_per_point(ppp)
+        .with_theme(theme)
         .build_ui_state(
             |ui, s: &mut Wiz| {
                 trace::enable(ui.ctx());
@@ -584,6 +598,7 @@ fn harness_with_store(
     let w = wizard(page, setup);
     Harness::builder()
         .with_size(egui::vec2(1366.0, 768.0))
+        .with_theme(egui::Theme::Dark)
         .build_ui_state(
             move |ui, s: &mut Wiz| {
                 trace::enable(ui.ctx());
@@ -1018,7 +1033,7 @@ fn caution_is_red() {
     use egui::epaint::Shape;
     use egui::Color32;
     for (size, ppp) in RENDER_SETTINGS {
-        let mut h = harness(WizardPage::Coverage, size, ppp, |_| {});
+        let mut h = harness_in(egui::Theme::Light, WizardPage::Coverage, size, ppp, |_| {});
         h.run();
         let red = h.output().shapes.iter().any(|s| match &s.shape {
             Shape::Text(t) => {
@@ -2539,18 +2554,22 @@ fn locator_box_colours() {
     const FLORAL_WHITE: egui::Color32 = egui::Color32::from_rgb(255, 250, 240);
     let mut h = user_harness(|w| (w.draft.my_lat, w.draft.my_lon) = (50.01, 10.01));
     h.run();
+    let (bg, fg) = h.state().w.locator_fill();
     assert_eq!(
-        h.state().w.locator_fill(),
-        PALE_GREEN,
+        (bg, fg),
+        (palette::VALID_BG, palette::VALID_TEXT),
         "more precise than the locator"
     );
+    assert_eq!((bg.light, fg.light), (PALE_GREEN, egui::Color32::BLACK));
     let mut h = user_harness(|_| {});
     h.run();
+    let (bg, fg) = h.state().w.locator_fill();
     assert_eq!(
-        h.state().w.locator_fill(),
-        FLORAL_WHITE,
+        (bg, fg),
+        (palette::FIELD_BG, palette::FIELD_TEXT),
         "the locator centre"
     );
+    assert_eq!((bg.light, fg.light), (FLORAL_WHITE, egui::Color32::BLACK));
 }
 
 #[test]
@@ -3428,4 +3447,104 @@ fn tabbing_over_empty_coordinates_keeps_them_empty() {
         d.my_lat,
         d.my_lon
     );
+}
+
+/// One settled pass of `h`: its trace and its low-contrast texts outside the wizard maps (map
+/// content) and the disabled widgets, against the panel fill.
+fn wizard_low(h: &mut Harness<'static, Wiz>) -> (Vec<Entry>, Vec<LowText>) {
+    let t = settled_trace(h);
+    let mut skip: Vec<egui::Rect> = t
+        .iter()
+        .filter(|e| e.name.starts_with("gm_"))
+        .map(|e| e.rect)
+        .collect();
+    skip.extend(disabled_rects(h));
+    let base = h.ctx.global_style().visuals.panel_fill;
+    let low = low_contrast(h.output(), base, &skip);
+    (t, low)
+}
+
+#[test]
+fn every_wizard_page_is_readable_in_dark_mode() {
+    let mut low = Vec::new();
+    for (page, name, ..) in WizardPage::ALL {
+        let size = egui::vec2(1366.0, 768.0);
+        let mut h = harness_in(egui::Theme::Dark, page, size, 1.0, page_setup(page));
+        let (_, l) = wizard_low(&mut h);
+        assert!(h.ctx.global_style().visuals.dark_mode, "{name}");
+        low.extend(l.into_iter().map(|l| (name, l)));
+    }
+    assert!(low.is_empty(), "{low:#?}");
+}
+
+#[test]
+fn every_wizard_page_keeps_its_layout_in_light_mode() {
+    for (size, ppp) in RENDER_SETTINGS {
+        for (page, name, ..) in WizardPage::ALL {
+            let mut h = harness_in(egui::Theme::Light, page, size, ppp, page_setup(page));
+            let t = settled_trace(&mut h);
+            assert!(!h.ctx.global_style().visuals.dark_mode, "{name}");
+            assert_subtree("FirstRunWizard", name, None, &t);
+            assert_subtree("FirstRunWizard", "ss_Main", None, &t);
+        }
+    }
+}
+
+/// Replace the text of the focused-on-click text box labelled `caption` by `text`; the box
+/// keeps the focus.
+fn replace_text(h: &mut Harness<'static, Wiz>, caption: &str, text: &str) {
+    use egui::accesskit::Role;
+    h.get_by_role_and_label(Role::TextInput, caption).click();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run();
+    h.key_press(egui::Key::Backspace);
+    h.run();
+    if !text.is_empty() {
+        h.get_by_role_and_label(Role::TextInput, caption)
+            .type_text(text);
+        h.run();
+    }
+}
+
+/// The call sign and locator boxes of the User page in every state of their text and fill.
+#[test]
+fn user_page_station_states_are_readable_in_dark_mode() {
+    // (case, a position more precise than the locator, box caption, typed text)
+    let cases = [
+        ("valid locator, precise position", true, "", ""),
+        ("valid locator, locator centre", false, "", ""),
+        ("invalid locator", false, "Locator:", "JO50A!"),
+        ("empty locator", false, "Locator:", ""),
+        ("invalid call sign", false, "Callsign:", "TE1ST!"),
+        ("empty call sign", false, "Callsign:", ""),
+    ];
+    let mut low = Vec::new();
+    for (case, precise, caption, text) in cases {
+        let mut h = harness_in(
+            egui::Theme::Dark,
+            WizardPage::User,
+            egui::vec2(1366.0, 768.0),
+            1.0,
+            |w| {
+                user_setup(w);
+                if precise {
+                    (w.draft.my_lat, w.draft.my_lon) = (50.01, 10.01);
+                }
+            },
+        );
+        h.run();
+        if !caption.is_empty() {
+            replace_text(&mut h, caption, text);
+            let shown = if caption == "Locator:" {
+                loc_text(&h)
+            } else {
+                h.state().w.draft.my_call.clone()
+            };
+            assert_eq!(shown, text, "{case}");
+        }
+        let (_, l) = wizard_low(&mut h);
+        low.extend(l.into_iter().map(|l| (case, l)));
+    }
+    assert!(low.is_empty(), "{low:#?}");
 }

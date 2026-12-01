@@ -28,24 +28,44 @@ const OVERLAP: f32 = 1.0;
 /// The most passes [`settled`] runs.
 const MAX_PASSES: usize = 32;
 
+thread_local! {
+    /// The theme of the harnesses [`dialog_harness`] builds; `None` keeps kittest's (dark).
+    static THEME: std::cell::Cell<Option<egui::Theme>> = const { std::cell::Cell::new(None) };
+}
+
+/// Run `f` with every [`dialog_harness`] it builds in `theme`.
+pub fn in_theme<R>(theme: egui::Theme, f: impl FnOnce() -> R) -> R {
+    struct Restore(Option<egui::Theme>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            THEME.set(self.0);
+        }
+    }
+    let _restore = Restore(THEME.replace(Some(theme)));
+    f()
+}
+
 /// A harness of `size` points at `ppp` pixels per point that draws `draw` on `state`, with the
-/// forms trace on in every pass.
+/// forms trace on in every pass. Inside [`in_theme`] it draws in that theme.
 pub fn dialog_harness<S: 'static>(
     state: S,
     size: Vec2,
     ppp: f32,
     mut draw: impl FnMut(&egui::Context, &mut S) + 'static,
 ) -> Harness<'static, S> {
-    Harness::builder()
+    let mut builder = Harness::builder()
         .with_size(size)
-        .with_pixels_per_point(ppp)
-        .build_ui_state(
-            move |ui, s: &mut S| {
-                begin_pass(ui.ctx());
-                draw(ui.ctx(), s);
-            },
-            state,
-        )
+        .with_pixels_per_point(ppp);
+    if let Some(theme) = THEME.get() {
+        builder = builder.with_theme(theme);
+    }
+    builder.build_ui_state(
+        move |ui, s: &mut S| {
+            begin_pass(ui.ctx());
+            draw(ui.ctx(), s);
+        },
+        state,
+    )
 }
 
 /// Start a draw pass of a test harness: turn the forms trace on and clear the trace, the fits

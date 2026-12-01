@@ -5,8 +5,9 @@ use super::WizardState;
 use crate::tiles::MapTiles;
 use crate::ui::forms::geometry::designer_rect;
 use crate::ui::options::{fitted_label, fitted_wrapped_coloured_label, whole_number_on_commit};
+use crate::ui::palette;
 use as_settings::Area;
-use eframe::egui::{Color32, Rect, Ui};
+use eframe::egui::{Rect, Ui};
 
 /// `label17`.
 const INTRO: &str =
@@ -131,12 +132,13 @@ pub(super) fn show(ui: &mut Ui, page: Rect, st: &mut WizardState, store: &MapTil
     }
 
     // `label6.ForeColor = Color.Red` (FirstRunWizard.Designer.cs:218).
+    let caution = palette::ERROR_TEXT.of(ui);
     fitted_wrapped_coloured_label(
         ui,
         "label6",
         CAUTION,
         designer_rect(page, [14, 24], [532, 30]),
-        Color32::RED,
+        caution,
     );
 }
 
