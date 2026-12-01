@@ -11,12 +11,14 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "release"))
+import collect as collect_module  # noqa: E402
 from test_container import CONTAINER, container_stage_root, toolchain_env
 from test_linux import APP_ID, ROOT, yaml
 
 RELEASE = ROOT / "packaging/release"
 WORKFLOWS = ROOT / ".github/workflows"
-VERSION = re.search(r'(?m)^\[workspace\.package\]\nversion = "([^"]+)"',
+VERSION = re.search(r'(?m)^\[workspace\.metadata\.airscout\]\nversion = "([^"]+)"',
                     (ROOT / "Cargo.toml").read_text())[1]
 LINUX = {"x86_64": "2.35", "arm64": "2.35", "armhf": "2.34", "i686": "2.36"}
 DEP = {"check-tag", "linux", "appimage", "windows", "macos", "flatpak", "container"}
@@ -126,6 +128,62 @@ class ReleaseTests(unittest.TestCase):
                     result = run("bash", RELEASE / "check-tag.sh", prefix + suffix, env=env)
                     self.assertNotEqual(result.returncode, 0)
                     self.assertEqual(output.read_text(), "")
+
+    def test_display_helpers(self):
+        c = collect_module
+        self.assertEqual(c.cargo_version("1.4.5.1.001"), "1.4.5001001")
+        self.assertEqual(c.msi_version("1.4.5.1.001"), "1.4.5.1001")
+        self.assertEqual(c.macos_versions("1.4.5.1.001"), ("1.4.5", "1.4.5001001"))
+        self.assertEqual(c.display_parts("1.4.5.1.001"), (1, 4, 5, 1, 1))
+        with self.assertRaises(ValueError):
+            c.msi_version("1.4.5.66.001")
+        for bad in ("1.4.5.1.000", "1.4.5.1.01", "1.4.5.01.001", "1.4.5.1", "1.4.5001001",
+                    "1.4.5.1000.001", "01.4.5.1.001", "1.4.5.1.0001", "1.4.5.1.001 ",
+                    "1.4.5.1.001\n", "1.4.5.1.00a", ""):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                c.display_parts(bad)
+
+    def test_tag_info_accepts_display_tags(self):
+        c = collect_module
+        self.assertEqual(c.tag_info("v1.4.5.1.001"), ("1.4.5.1.001", "stable"))
+        self.assertEqual(c.tag_info("beta-v1.4.5.1.001-1"), ("1.4.5.1.001", "beta"))
+        self.assertEqual(c.tag_info("alpha-v1.4.5.1.001-rc.2"), ("1.4.5.1.001", "alpha"))
+        for bad in ("v0.1.0", "v1.4.5.1", "beta-v0.1.0-10", "v1.4.5.1.000", "v1.4.5.1.001\n"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                c.tag_info(bad)
+
+    def test_check_tag_compares_display_and_cargo_versions(self):
+        def check(tag, display, cargo):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "packaging/release").mkdir(parents=True)
+                shutil.copy(RELEASE / "check-tag.sh", root / "packaging/release/check-tag.sh")
+                (root / "Cargo.toml").write_text(
+                    f'[workspace.package]\nversion = "{cargo}"\nedition = "2021"\n\n'
+                    f'[workspace.metadata.airscout]\nversion = "{display}"\n')
+                output = root / "github-output"
+                output.write_text("")
+                env = dict(os.environ, GITHUB_OUTPUT=str(output))
+                result = run("bash", root / "packaging/release/check-tag.sh", tag, env=env)
+                return result, output.read_text()
+
+        result, out = check("v1.4.5.1.001", "1.4.5.1.001", "1.4.5001001")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("version=1.4.5.1.001\n", out)
+        result, out = check("v1.4.5.1.002", "1.4.5.1.002", "1.4.5001001")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("1.4.5001002", result.stderr)
+        self.assertEqual(out, "")
+        result, out = check("v1.4.5.1.002", "1.4.5.1.001", "1.4.5001001")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(out, "")
+        for bad in ("1.4.5.1.000", "1.4.5.1.01", "1.4.5.01.001", "1.4.5.1", "1.4.5001001"):
+            with self.subTest(bad=bad):
+                result, out = check(f"v{bad}", bad, "1.4.5001001")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(out, "")
+        result, out = check("v0.1.0", "1.4.5.1.001", "1.4.5001001")
+        self.assertEqual(result.returncode, 1)
 
     def collect(self, root, tag, output):
         with tempfile.TemporaryDirectory() as tmp:

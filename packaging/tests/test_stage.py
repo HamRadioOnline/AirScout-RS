@@ -58,10 +58,12 @@ class StageTests(unittest.TestCase):
                                  "false" if values["channel"] == "stable" else "true")
                 return values["channel"], values["version"]
 
-            self.assertEqual(classify("v0.1.0"), ("stable", "0.1.0"))
-            self.assertEqual(classify("beta-v0.1.0-rc.2"), ("beta", "0.1.0"))
-            self.assertEqual(classify("alpha-v0.1.0-preview1"), ("alpha", "0.1.0"))
-            for tag in ("v0.2.0", "beta-v0.1.0-bad-suffix", "alpha-v0.1.0-"):
+            self.assertEqual(classify("v1.4.5.1.001"), ("stable", "1.4.5.1.001"))
+            self.assertEqual(classify("beta-v1.4.5.1.001-rc.2"), ("beta", "1.4.5.1.001"))
+            self.assertEqual(classify("beta-v1.4.5.1.001-1"), ("beta", "1.4.5.1.001"))
+            self.assertEqual(classify("alpha-v1.4.5.1.001-preview1"), ("alpha", "1.4.5.1.001"))
+            for tag in ("v1.4.5.1.002", "v0.1.0", "v1.4.5.1", "v1.4.5001001",
+                        "beta-v1.4.5.1.001-bad-suffix", "alpha-v1.4.5.1.001-"):
                 with self.subTest(tag=tag):
                     output.write_text("")
                     self.assertNotEqual(shell(RELEASE / "check-tag.sh", tag, env=env).returncode, 0)
@@ -92,7 +94,7 @@ class StageTests(unittest.TestCase):
                 self.assertEqual((output / name).read_bytes(), (ROOT / name).read_bytes())
             stage = json.loads((output / "stage.json").read_text())
             self.assertEqual((stage["target"], stage["slug"], stage["version"]),
-                             (target, "macos-arm64", "0.1.0"))
+                             (target, "macos-arm64", "1.4.5.1.001"))
 
             missing = release / "maptile-gen"
             missing.unlink()

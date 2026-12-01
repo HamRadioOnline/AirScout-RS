@@ -8,31 +8,44 @@ if [[ $# != 1 ]]; then
 fi
 
 tag=$1
-if [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+# Display version U1.U2.U3.U4.PPP: no leading zeros in U1-U4, U4 <= 999, PPP is 001-999.
+display='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]{0,2})\.(00[1-9]|0[1-9][0-9]|[1-9][0-9]{2})'
+if [[ "$tag" =~ ^v($display)$ ]]; then
     version=${BASH_REMATCH[1]}
     channel=stable
     prerelease=false
-elif [[ "$tag" =~ ^(alpha|beta)-v([0-9]+\.[0-9]+\.[0-9]+)-[A-Za-z0-9.]+$ ]]; then
+elif [[ "$tag" =~ ^(alpha|beta)-v($display)-[A-Za-z0-9.]+$ ]]; then
     version=${BASH_REMATCH[2]}
     channel=${BASH_REMATCH[1]}
     prerelease=true
 else
-    echo "::error::Tag '$tag' is neither vX.Y.Z nor alpha-/beta-vX.Y.Z-<suffix>" >&2
+    echo "::error::Tag '$tag' is neither v<version> nor alpha-/beta-v<version>-<suffix> with a display version U1.U2.U3.U4.PPP" >&2
     exit 1
 fi
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+display_version=$(sed -n '/^\[workspace.metadata.airscout\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$root/Cargo.toml")
+if [[ ! "$display_version" =~ ^$display$ ]]; then
+    echo "::error::Cargo.toml [workspace.metadata.airscout] version '$display_version' is not a display version U1.U2.U3.U4.PPP" >&2
+    exit 1
+fi
+if [[ "$version" != "$display_version" ]]; then
+    echo "::error::Tag version $version differs from the Cargo.toml display version $display_version" >&2
+    exit 1
+fi
+[[ "$display_version" =~ ^$display$ ]]
+cargo_expected="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((10#${BASH_REMATCH[3]} * 1000000 + 10#${BASH_REMATCH[4]} * 1000 + 10#${BASH_REMATCH[5]}))"
 workspace_version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$root/Cargo.toml")
-if [[ "$version" != "$workspace_version" ]]; then
-    echo "::error::Tag version $version differs from the Cargo.toml version $workspace_version" >&2
+if [[ "$workspace_version" != "$cargo_expected" ]]; then
+    echo "::error::Cargo.toml version $workspace_version is not the Cargo form $cargo_expected of display version $display_version" >&2
     exit 1
 fi
 
 # GHCR uses the stable version as an immutable tag and the full beta release tag
 # as a version annotation for precedence. Check these forms before building.
-canonical_version='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+canonical_version="^$display\$"
 if [[ "$channel" != alpha && ( ! "$version" =~ $canonical_version || ${#version} -gt 128 ) ]]; then
-    echo "::error::Version '$version' must be a canonical X.Y.Z of at most 128 characters for GHCR" >&2
+    echo "::error::Version '$version' must be a display version U1.U2.U3.U4.PPP of at most 128 characters for GHCR" >&2
     exit 1
 fi
 if [[ "$channel" == beta ]]; then

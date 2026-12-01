@@ -45,11 +45,41 @@ def sha256(path):
     return digest.hexdigest()
 
 
+# Display version U1.U2.U3.U4.PPP, the same regex as check-tag.sh and version.rs.
+DISPLAY_VERSION = (r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]{0,2})"
+                   r"\.(00[1-9]|0[1-9][0-9]|[1-9][0-9]{2})")
+
+
+def display_parts(version):
+    match = re.fullmatch(DISPLAY_VERSION, version, re.ASCII)
+    require(match, f"Invalid display version: {version!r}")
+    return tuple(int(part) for part in match.groups())
+
+
+def cargo_version(version):
+    u1, u2, u3, u4, ppp = display_parts(version)
+    return f"{u1}.{u2}.{u3 * 1_000_000 + u4 * 1_000 + ppp}"
+
+
+def msi_version(version):
+    u1, u2, u3, u4, ppp = display_parts(version)
+    build = u4 * 1_000 + ppp
+    require(u1 <= 255 and u2 <= 255 and u3 <= 65535 and build <= 65535,
+            f"Display version {version} is out of MSI ProductVersion bounds")
+    return f"{u1}.{u2}.{u3}.{build}"
+
+
+def macos_versions(version):
+    u1, u2, u3, _, _ = display_parts(version)
+    return f"{u1}.{u2}.{u3}", cargo_version(version)
+
+
 def tag_info(tag):
-    match = re.fullmatch(r"(?:v(\d+\.\d+\.\d+)|(alpha|beta)-v(\d+\.\d+\.\d+)-[A-Za-z0-9.]+)",
+    match = re.fullmatch(rf"(?:v({DISPLAY_VERSION})|(alpha|beta)-v({DISPLAY_VERSION})-[A-Za-z0-9.]+)",
                          tag, re.ASCII)
     require(match, f"Invalid release tag: {tag}")
-    stable, channel, prerelease = match.groups()
+    groups = match.groups()
+    stable, channel, prerelease = groups[0], groups[6], groups[7]
     return stable or prerelease, channel or "stable"
 
 

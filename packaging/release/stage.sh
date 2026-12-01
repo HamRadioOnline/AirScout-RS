@@ -42,8 +42,9 @@ esac
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 build_dir="${CARGO_TARGET_DIR:-$root/target}/$target/release"
-version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$root/Cargo.toml")
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Invalid workspace version: $version"
+version=$(sed -n '/^\[workspace.metadata.airscout\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$root/Cargo.toml")
+display='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]{0,2})\.(00[1-9]|0[1-9][0-9]|[1-9][0-9]{2})$'
+[[ "$version" =~ $display ]] || fail "Invalid display version: $version"
 [[ ! -e "$output" && ! -L "$output" ]] || fail "Output already exists: $output"
 
 inspect_elf() {
