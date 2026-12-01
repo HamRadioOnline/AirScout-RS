@@ -143,10 +143,8 @@ impl Services for RealServices {
         let worker = std::thread::Builder::new()
             .name("check-dark-tiles".into())
             .spawn(move || {
-                let (result, text) = crate::tiles::run_dark_check(&provider);
-                if let Some(text) = text {
-                    let _ = tx.send(ServiceEvent::Status(text));
-                }
+                // No status text here: the app tells only a refusal of the key in effect.
+                let result = crate::tiles::run_dark_check(&provider);
                 let _ = tx.send(ServiceEvent::DarkTilesChecked { key_id, result });
             });
         if worker.is_err() {

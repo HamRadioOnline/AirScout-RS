@@ -121,6 +121,9 @@ pub enum MapTab {
     News,
 }
 
+/// The status text when Thunderforest refuses the key in effect for the dark map.
+const DARK_KEY_REFUSED: &str = "Thunderforest refused the key: the dark maps use darkened tiles";
+
 /// Tab of the bottom panel below the map (`tc_Main`), in Designer order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BottomTab {
@@ -702,10 +705,10 @@ impl AppState {
     }
 
     /// Ask the services for the Thunderforest key check that is due, if any
-    /// ([`crate::tiles::TilePolicy::dark_check_due`]); `dark_ui` is the theme the maps are
-    /// drawn in.
-    pub fn poll_dark_tiles(&mut self, dark_ui: bool, now: Instant) {
-        if let Some((key_id, provider)) = self.tile_policy.dark_check_due(dark_ui, now) {
+    /// ([`crate::tiles::TilePolicy::dark_check_due`]). The shell calls it after drawing the
+    /// main window or the first-run wizard, so only a dark map drawn in that pass asks.
+    pub fn poll_dark_tiles(&mut self, now: Instant) {
+        if let Some((key_id, provider)) = self.tile_policy.dark_check_due(now) {
             self.services.check_dark_tiles(key_id, provider);
         }
     }
@@ -1036,13 +1039,15 @@ impl AppState {
         self.services.stop_background();
     }
 
-    /// A service event from the shell. While the wizard is open only its own answers (jobs
-    /// and QRZ lookups) are handled; every other event is kept, in arrival order, until the
+    /// A service event from the shell. While the wizard is open only its own answers (jobs,
+    /// QRZ lookups and the key checks of its dark maps) are handled; every other event is kept, in arrival order, until the
     /// wizard closed. Without the wizard the kept events go first.
     pub fn deliver(&mut self, e: ServiceEvent) {
         if self.wizard.is_some() {
             match e {
-                ServiceEvent::Job { .. } | ServiceEvent::QrzLookup { .. } => self.on_event(e),
+                ServiceEvent::Job { .. }
+                | ServiceEvent::QrzLookup { .. }
+                | ServiceEvent::DarkTilesChecked { .. } => self.on_event(e),
                 _ => self.deferred.push(e),
             }
             return;
@@ -1089,8 +1094,16 @@ impl AppState {
             ServiceEvent::Status(s) => self.status = s,
             ServiceEvent::Error(s) => self.status = format!("error: {s}"),
             ServiceEvent::DarkTilesChecked { key_id, result } => {
-                self.tile_policy
+                // The stored key may have changed since the last pass: an answer for the old
+                // key is dropped, and so is its status.
+                self.sync_tile_policy();
+                let taken = self
+                    .tile_policy
                     .dark_checked(key_id, result, Instant::now());
+                // A refused key is not checked again in the session: this shows once per key.
+                if taken && result == crate::tiles::DarkTilesCheck::Refused {
+                    self.status = DARK_KEY_REFUSED.into();
+                }
             }
             ServiceEvent::News(result) => {
                 let Some(url) = self.news_request_url.take() else {

@@ -749,6 +749,105 @@ fn no_key_check_in_light_mode_or_with_the_box_off() {
     }
 }
 
+/// Review: the key check runs only while a dark map is drawn, not for a dark window that shows
+/// Latest News and the path profile.
+#[test]
+fn no_key_check_without_a_drawn_dark_map() {
+    let (chosen, dark) = (tile_server(), tile_server());
+    let mut sh = map_shell(dark_with_key(), &chosen, &dark, true);
+    let st = sh.state();
+    st.map_tab = MapTab::News;
+    st.bottom_tab = BottomTab::Profile;
+    for _ in 0..3 {
+        sh.settle();
+    }
+    assert!(key_checks(&sh).is_empty(), "{:?}", key_checks(&sh));
+    sh.state().map_tab = MapTab::Map;
+    sh.settle();
+    assert_eq!(key_checks(&sh).len(), 1);
+}
+
+/// Review: the first-run wizard maps check the key too (without the deferred events) and draw
+/// Transport Dark after an Ok.
+#[test]
+fn wizard_dark_maps_check_the_key_and_draw_transport_dark() {
+    use airscout::ui::dialogs::wizard::{WizardPage, WizardState};
+    let (chosen, dark) = (tile_server(), tile_server());
+    let s = dark_with_key();
+    let mut sh = map_shell(s.clone(), &chosen, &dark, true);
+    let mut w = WizardState::new(&s);
+    w.page = WizardPage::Coverage;
+    sh.state().wizard = Some(w);
+    sh.settle();
+    let checks = key_checks(&sh);
+    assert_eq!(checks.len(), 1, "{checks:?}");
+    let coverage = |sh: &mut Shell| {
+        take_map_probes(&sh.harness.ctx);
+        sh.harness.step();
+        take_map_probes(&sh.harness.ctx)
+            .into_iter()
+            .filter(|p| p.name == "gm_Coverage")
+            .collect::<Vec<_>>()
+    };
+    let probes = coverage(&mut sh);
+    assert!(
+        !probes.is_empty() && probes.iter().all(|p| p.url == chosen.url && p.darkened),
+        "{probes:?}"
+    );
+    answer_key_check(&mut sh, DarkTilesCheck::Ok);
+    assert_eq!(sh.state().deferred_len(), 0, "the answer is not kept");
+    let template = transport_dark(&Secret::from("TE1STKEY")).url;
+    let probes = coverage(&mut sh);
+    assert!(
+        !probes.is_empty() && probes.iter().all(|p| p.url == template && !p.darkened),
+        "{probes:?}"
+    );
+    assert_eq!(key_checks(&sh).len(), 1);
+}
+
+/// Review: a failed check leaves the status line alone, an answer for an older key (here one
+/// that arrives before the next pass syncs the new key) shows nothing, and only a refusal of
+/// the key in effect shows one short text without the key.
+#[test]
+fn key_check_answers_leave_the_status_line_but_for_a_refusal() {
+    let (chosen, dark) = (tile_server(), tile_server());
+    let mut sh = map_shell(dark_with_key(), &chosen, &dark, true);
+    sh.settle();
+    let first = key_checks(&sh);
+    assert_eq!(first.len(), 1);
+    let status = "TE1ST status".to_owned();
+    sh.state().status = status.clone();
+    // Options OK replaced the key while the check of the old one runs.
+    sh.state().settings.gui.thunderforest_api_key = Secret::from("TE2STKEY");
+    sh.events
+        .send(ServiceEvent::DarkTilesChecked {
+            key_id: first[0].id.expect("a key id"),
+            result: DarkTilesCheck::Refused,
+        })
+        .expect("the shell holds the receiver");
+    sh.settle();
+    assert_eq!(sh.state().status, status);
+    // Only now the new key is checked.
+    let checks = key_checks(&sh);
+    assert_eq!(checks.len(), 2, "{checks:?}");
+    assert_ne!(checks[1].id, first[0].id);
+    answer_key_check(&mut sh, DarkTilesCheck::Failed);
+    assert_eq!(sh.state().status, status);
+    // A refusal of the key in effect shows once.
+    sh.state().settings.gui.thunderforest_api_key = Secret::from("TE1STKEY");
+    sh.settle();
+    assert_eq!(key_checks(&sh).len(), 3);
+    answer_key_check(&mut sh, DarkTilesCheck::Refused);
+    let refused = sh.state().status.clone();
+    assert_ne!(refused, status);
+    assert!(refused.starts_with("Thunderforest"), "{refused}");
+    assert!(!refused.contains("TE1STKEY"), "{refused}");
+    let probes = every_map_probe(&mut sh);
+    let other = other_probes(&probes, &chosen.url, true, false);
+    assert!(other.is_empty(), "{other:#?}");
+    assert_eq!(key_checks(&sh).len(), 3);
+}
+
 /// Without a key the dark maps darken the chosen provider's tiles.
 #[test]
 fn dark_maps_probe_darkened_tiles_without_a_key() {

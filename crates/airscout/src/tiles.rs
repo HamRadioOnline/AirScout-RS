@@ -4,6 +4,7 @@ use as_maps::{TileKey, TileStore};
 use as_settings::Secret;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 use walkers::sources::{Attribution, TileUrls};
@@ -137,43 +138,26 @@ pub const RECHECK_OK: Duration = Duration::from_secs(30 * 60);
 pub const RETRY_FAILED: Duration = Duration::from_secs(5 * 60);
 
 /// Check the key of `p` (Transport Dark) with one request of tile 0/0/0, on the caller's
-/// thread. Gives the verdict and, unless Ok, a status text. The text names only the check and
-/// the HTTP status, never the URL or the key.
-pub fn run_dark_check(p: &TileProvider) -> (DarkTilesCheck, Option<String>) {
-    const WHAT: &str = "Thunderforest key check";
+/// thread, and give the verdict. The request follows no redirect and sends no `Referer`, so the
+/// key never goes to another host; a redirect is Failed. Nothing of the URL or the key leaves
+/// this function.
+pub fn run_dark_check(p: &TileProvider) -> DarkTilesCheck {
     let response = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(15))
         .user_agent(as_net::user_agent())
+        .redirect(reqwest::redirect::Policy::none())
+        .referer(false)
         .build()
         .and_then(|client| client.get(tile_url(p, 0, 0, 0)).send());
-    // A reqwest error carries the URL with the key: only its kind is told.
-    let response = match response {
-        Ok(r) => r,
-        Err(e) => {
-            let why = if e.is_timeout() {
-                "timed out"
-            } else if e.is_connect() {
-                "no connection"
-            } else {
-                "failed"
-            };
-            return (DarkTilesCheck::Failed, Some(format!("{WHAT}: {why}")));
-        }
+    // A reqwest error carries the URL with the key: it is dropped unread.
+    let Ok(response) = response else {
+        return DarkTilesCheck::Failed;
     };
-    let status = response.status().as_u16();
     let content_type = response
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok());
-    let verdict = classify_dark_check(status, content_type);
-    let text = match verdict {
-        DarkTilesCheck::Ok => None,
-        DarkTilesCheck::Refused if (200..=299).contains(&status) => {
-            Some(format!("{WHAT}: HTTP {status}, not an image"))
-        }
-        _ => Some(format!("{WHAT}: HTTP {status}")),
-    };
-    (verdict, text)
+    classify_dark_check(response.status().as_u16(), content_type)
 }
 
 /// The basemap a map draws: `provider`'s tiles, darkened while drawing if `darkened`
@@ -479,6 +463,12 @@ struct PolicyState {
     builtin_key: Option<Secret>,
     /// The check state of the key in effect.
     check: KeyCheck,
+    /// The key id of the check handed out and not answered yet, whatever key is in effect
+    /// now: one check at a time, also across key changes.
+    in_flight: Option<u64>,
+    /// A map drew a dark basemap that wants a key check ([`TilePolicy::basemap`]) since the
+    /// last [`TilePolicy::dark_check_due`].
+    dark_wanted: AtomicBool,
     /// The URL template Transport Dark tiles are requested from instead (test seam).
     dark_request_url: Option<String>,
 }
@@ -503,8 +493,6 @@ struct KeyCheck {
     /// Changes whenever `key` does, so answers for an older key are dropped.
     key_id: u64,
     verdict: KeyVerdict,
-    /// A check was handed out and is not answered yet.
-    in_flight: bool,
     /// When the next check is due; `None`: at once.
     next: Option<Instant>,
 }
@@ -519,6 +507,8 @@ impl Default for PolicyState {
             user_key: None,
             builtin_key: None,
             check: KeyCheck::default(),
+            in_flight: None,
+            dark_wanted: AtomicBool::new(false),
             dark_request_url: None,
         }
     }
@@ -526,7 +516,7 @@ impl Default for PolicyState {
 
 impl PolicyState {
     /// Take the key in effect from the user's and the built-in key; a new key starts
-    /// unchecked under a new key id.
+    /// unchecked under a new key id. A check still in flight for the old key stays in flight.
     fn update_key(&mut self) {
         let key = self.user_key.clone().or_else(|| self.builtin_key.clone());
         if self.check.key != key {
@@ -637,18 +627,20 @@ impl TilePolicy {
     }
 
     /// The key check to run now, if one is due: `(key id, Transport Dark provider)`, whose tile
-    /// 0/0/0 the services request ([`run_dark_check`]). Due while a dark map is shown
-    /// (`dark_ui`, the dark map on, a key in effect, the maps may download): at once for a new
-    /// key, [`RECHECK_OK`] after an Ok, [`RETRY_FAILED`] after a failure, never after a refusal.
-    /// One at a time: none while a check is not answered.
-    pub fn dark_check_due(&self, dark_ui: bool, now: Instant) -> Option<(u64, TileProvider)> {
-        let st = self.read();
+    /// 0/0/0 the services request ([`run_dark_check`]). The app asks after drawing each pass.
+    /// Due only if a map drew a dark basemap since the last ask ([`Self::basemap`]: dark UI,
+    /// the dark map on, a key in effect, the maps may download): at once for a new key,
+    /// [`RECHECK_OK`] after an Ok, [`RETRY_FAILED`] after a failure, never after a refusal.
+    /// One at a time: none while a check, also one of an older key, is not answered.
+    pub fn dark_check_due(&self, now: Instant) -> Option<(u64, TileProvider)> {
+        let mut st = self.write();
+        if !st.dark_wanted.swap(false, Ordering::Relaxed) || st.in_flight.is_some() {
+            return None;
+        }
         let c = &st.check;
         let key = c.key.as_ref()?;
-        if !dark_ui
-            || !st.dark_map
+        if !st.dark_map
             || st.http_cache.is_none()
-            || c.in_flight
             || c.verdict == KeyVerdict::Refused
             || c.next.is_some_and(|t| now < t)
         {
@@ -656,25 +648,22 @@ impl TilePolicy {
         }
         let provider = st.request_provider(&transport_dark(key));
         let key_id = c.key_id;
-        drop(st);
-        let mut st = self.write();
-        if st.check.key_id != key_id || st.check.in_flight {
-            return None;
-        }
-        st.check.in_flight = true;
+        st.in_flight = Some(key_id);
         Some((key_id, provider))
     }
 
-    /// Take the answer `result` of the key check `key_id` at `now`. An answer for an older key
-    /// is dropped. A failure keeps the verdict (Unchecked stays darkened, Ok stays Transport
-    /// Dark).
-    pub fn dark_checked(&self, key_id: u64, result: DarkTilesCheck, now: Instant) {
+    /// Take the answer `result` of the key check `key_id` at `now`. It ends the check in
+    /// flight. An answer for an older key is dropped: gives whether it was taken. A failure
+    /// keeps the verdict (Unchecked stays darkened, Ok stays Transport Dark).
+    pub fn dark_checked(&self, key_id: u64, result: DarkTilesCheck, now: Instant) -> bool {
         let mut st = self.write();
+        if st.in_flight == Some(key_id) {
+            st.in_flight = None;
+        }
         let c = &mut st.check;
         if c.key_id != key_id {
-            return;
+            return false;
         }
-        c.in_flight = false;
         match result {
             DarkTilesCheck::Ok => {
                 c.verdict = KeyVerdict::Ok;
@@ -686,6 +675,7 @@ impl TilePolicy {
             }
             DarkTilesCheck::Failed => c.next = Some(now + RETRY_FAILED),
         }
+        true
     }
 
     /// Request Transport Dark tiles from the URL template `url` instead. Only the requests
@@ -705,11 +695,16 @@ impl TilePolicy {
     /// The basemap of a map that would draw `chosen`. Light UI (`dark_ui` false) or the dark
     /// map off: `chosen` as it is. Else Transport Dark while a key is in effect, its check said
     /// Ok and the maps may download, otherwise `chosen` darkened, so a map that cannot download
-    /// never gets a Transport Dark layer that could only stay blank.
+    /// never gets a Transport Dark layer that could only stay blank. Each map calls it in each
+    /// pass it is drawn; a dark one with a key and downloads marks the key check as wanted
+    /// ([`Self::dark_check_due`]).
     pub fn basemap(&self, chosen: TileProvider, dark_ui: bool) -> Basemap {
         let st = self.read();
         if !dark_ui || !st.dark_map {
             return Basemap::plain(chosen);
+        }
+        if st.check.key.is_some() && st.http_cache.is_some() {
+            st.dark_wanted.store(true, Ordering::Relaxed);
         }
         match (&st.check.key, st.check.verdict, st.http_cache.is_some()) {
             (Some(key), KeyVerdict::Ok, true) => Basemap::plain(transport_dark(key)),
@@ -1502,7 +1497,8 @@ mod tests {
             p.set_dark_key(key.clone());
             p.set_http_cache(may_download.then(|| cache.path().to_path_buf()));
             // The key check, where one is due, says Ok.
-            if let Some((id, _)) = p.dark_check_due(dark_ui, now) {
+            let _ = p.basemap(chosen.clone(), dark_ui);
+            if let Some((id, _)) = p.dark_check_due(now) {
                 p.dark_checked(id, DarkTilesCheck::Ok, now);
             }
             let at = format!("{dark_ui} {map_dark} {key:?} {may_download}");
@@ -1629,9 +1625,22 @@ mod tests {
         p
     }
 
+    /// The key check intervals of the spec, independent of [`RETRY_FAILED`] and [`RECHECK_OK`].
+    const FIVE_MIN: Duration = Duration::from_secs(5 * 60);
+    const HALF_HOUR: Duration = Duration::from_secs(30 * 60);
+    /// Just before a deadline.
+    const JUST: Duration = Duration::from_secs(1);
+
+    /// Draw one dark map with `p`, as a map does in each pass, then take the key check due at
+    /// `now`, as the app does after drawing.
+    fn due(p: &TilePolicy, now: Instant) -> Option<(u64, TileProvider)> {
+        let _ = p.basemap(osm_provider(), true);
+        p.dark_check_due(now)
+    }
+
     /// Answer the key check that is due now with `result`; its key id and provider.
     fn answer_check(p: &TilePolicy, now: Instant, result: DarkTilesCheck) -> (u64, TileProvider) {
-        let (id, provider) = p.dark_check_due(true, now).expect("a key check is due");
+        let (id, provider) = due(p, now).expect("a key check is due");
         p.dark_checked(id, result, now);
         (id, provider)
     }
@@ -1653,6 +1662,9 @@ mod tests {
             (200, json, Refused),
             (204, None, Refused),
             (500, Some("image/png"), Failed),
+            (301, Some("image/png"), Failed),
+            (302, None, Failed),
+            (307, None, Failed),
             (404, json, Failed),
             (0, None, Failed),
         ];
@@ -1718,15 +1730,15 @@ mod tests {
         answer_check(&p, now, DarkTilesCheck::Ok);
         assert_eq!(p.basemap(osm_provider(), true), dark_of("TE1STKEY"));
         // The re-check after 30 minutes is refused (quota used up, key revoked).
-        assert!(p.dark_check_due(true, now + RECHECK_OK / 2).is_none());
-        answer_check(&p, now + RECHECK_OK, DarkTilesCheck::Refused);
+        assert!(due(&p, now + HALF_HOUR - JUST).is_none());
+        answer_check(&p, now + HALF_HOUR, DarkTilesCheck::Refused);
         assert_eq!(
             p.basemap(osm_provider(), true),
             Basemap::darkened(osm_provider())
         );
         // No further Transport Dark request in the session.
-        for later in [RETRY_FAILED, RECHECK_OK, RECHECK_OK * 10] {
-            assert!(p.dark_check_due(true, now + RECHECK_OK + later).is_none());
+        for later in [FIVE_MIN, HALF_HOUR, HALF_HOUR * 10] {
+            assert!(due(&p, now + HALF_HOUR + later).is_none());
         }
         assert_eq!(
             p.basemap(osm_provider(), true),
@@ -1766,7 +1778,7 @@ mod tests {
             p.basemap(osm_provider(), true),
             Basemap::darkened(osm_provider())
         );
-        assert!(p.dark_check_due(true, now).is_none());
+        assert!(due(&p, now).is_none());
     }
 
     #[test]
@@ -1775,25 +1787,59 @@ mod tests {
         let now = Instant::now();
         let p = online_policy(&cache);
         p.set_dark_key(Some(Secret::from("TE1STKEY")));
-        let (old, _) = p.dark_check_due(true, now).expect("a check");
+        let (old, _) = due(&p, now).expect("a check");
         // One at a time.
-        assert!(p.dark_check_due(true, now).is_none());
+        assert!(due(&p, now).is_none());
+        // A new key waits until the check of the old key is answered.
         p.set_dark_key(Some(Secret::from("TE2STKEY")));
-        let (new, asked) = p.dark_check_due(true, now).expect("a check of the new key");
+        assert!(due(&p, now).is_none());
+        // The answer for the old key changes nothing, but frees the way for the new key.
+        assert!(!p.dark_checked(old, DarkTilesCheck::Ok, now));
+        assert_eq!(
+            p.basemap(osm_provider(), true),
+            Basemap::darkened(osm_provider())
+        );
+        let (new, asked) = due(&p, now).expect("a check of the new key");
         assert_ne!(old, new);
         assert_eq!(asked.api_key, Secret::from("TE2STKEY"));
-        // The answer for the old key changes nothing.
-        p.dark_checked(old, DarkTilesCheck::Ok, now);
+        // A late or repeated answer for the old key neither frees nor changes anything.
+        assert!(!p.dark_checked(old, DarkTilesCheck::Ok, now));
+        assert!(due(&p, now).is_none());
+        assert!(p.dark_checked(new, DarkTilesCheck::Refused, now));
+        assert!(!p.dark_checked(old, DarkTilesCheck::Ok, now));
         assert_eq!(
             p.basemap(osm_provider(), true),
             Basemap::darkened(osm_provider())
         );
-        p.dark_checked(new, DarkTilesCheck::Refused, now);
-        p.dark_checked(old, DarkTilesCheck::Ok, now);
-        assert_eq!(
-            p.basemap(osm_provider(), true),
-            Basemap::darkened(osm_provider())
-        );
+        // Back to the first key while nothing runs: checked anew under a third id.
+        p.set_dark_key(Some(Secret::from("TE1STKEY")));
+        let (third, _) = due(&p, now).expect("a check of the key in effect");
+        assert!(third != old && third != new);
+        assert!(!p.dark_checked(old, DarkTilesCheck::Ok, now));
+        assert!(due(&p, now).is_none(), "the third check still runs");
+    }
+
+    #[test]
+    fn key_checks_run_only_while_a_dark_map_is_drawn() {
+        let cache = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let p = online_policy(&cache);
+        p.set_dark_key(Some(Secret::from("TE1STKEY")));
+        // No map drawn in this pass (Latest News, no dialog map): no check.
+        assert!(p.dark_check_due(now).is_none());
+        // A light map does not ask for one either.
+        let _ = p.basemap(osm_provider(), false);
+        assert!(p.dark_check_due(now).is_none());
+        // A drawn dark map asks once per pass.
+        let _ = p.basemap(osm_provider(), true);
+        let (id, _) = p.dark_check_due(now).expect("a dark map is drawn");
+        p.dark_checked(id, DarkTilesCheck::Failed, now);
+        let _ = p.basemap(osm_provider(), true);
+        assert!(p.dark_check_due(now + FIVE_MIN - JUST).is_none());
+        // The retry is due, but no dark map was drawn since the last pass.
+        assert!(p.dark_check_due(now + FIVE_MIN).is_none());
+        let _ = p.basemap(osm_provider(), true);
+        assert!(p.dark_check_due(now + FIVE_MIN).is_some());
     }
 
     #[test]
@@ -1803,12 +1849,13 @@ mod tests {
         let p = online_policy(&cache);
         p.set_dark_key(Some(Secret::from("TE1STKEY")));
         // No dark map shown: light UI, the box off, or maps that may not download.
-        assert!(p.dark_check_due(false, now).is_none());
+        let _ = p.basemap(osm_provider(), false);
+        assert!(p.dark_check_due(now).is_none());
         p.set_dark_map(false);
-        assert!(p.dark_check_due(true, now).is_none());
+        assert!(due(&p, now).is_none());
         p.set_dark_map(true);
         p.set_http_cache(None);
-        assert!(p.dark_check_due(true, now).is_none());
+        assert!(due(&p, now).is_none());
         p.set_http_cache(Some(cache.path().to_path_buf()));
         // A failure (network) does not switch: still unchecked, retried after 5 minutes.
         answer_check(&p, now, DarkTilesCheck::Failed);
@@ -1816,21 +1863,19 @@ mod tests {
             p.basemap(osm_provider(), true),
             Basemap::darkened(osm_provider())
         );
-        assert!(p.dark_check_due(true, now + RETRY_FAILED / 2).is_none());
-        let t = now + RETRY_FAILED;
+        assert!(due(&p, now + FIVE_MIN - JUST).is_none());
+        let t = now + FIVE_MIN;
         answer_check(&p, t, DarkTilesCheck::Ok);
         assert_eq!(p.basemap(osm_provider(), true), dark_of("TE1STKEY"));
         // Ok is checked again after 30 minutes; a failed re-check keeps Transport Dark.
-        assert!(p.dark_check_due(true, t + RECHECK_OK / 2).is_none());
-        let t = t + RECHECK_OK;
+        assert!(due(&p, t + HALF_HOUR - JUST).is_none());
+        let t = t + HALF_HOUR;
         answer_check(&p, t, DarkTilesCheck::Failed);
         assert_eq!(p.basemap(osm_provider(), true), dark_of("TE1STKEY"));
-        assert!(p.dark_check_due(true, t + RETRY_FAILED / 2).is_none());
-        answer_check(&p, t + RETRY_FAILED, DarkTilesCheck::Ok);
+        assert!(due(&p, t + FIVE_MIN - JUST).is_none());
+        answer_check(&p, t + FIVE_MIN, DarkTilesCheck::Ok);
         // While a check runs, the maps keep drawing Transport Dark.
-        let _ = p
-            .dark_check_due(true, t + RETRY_FAILED + RECHECK_OK)
-            .expect("the next re-check");
+        let _ = due(&p, t + FIVE_MIN + HALF_HOUR).expect("the next re-check");
         assert_eq!(p.basemap(osm_provider(), true), dark_of("TE1STKEY"));
     }
 
@@ -1867,32 +1912,61 @@ mod tests {
     #[test]
     fn key_check_asks_tile_zero_and_classifies_the_answer() {
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let answers: [(&[u8], DarkTilesCheck, Option<&str>); 3] = [
+        let answers: [(&[u8], DarkTilesCheck); 4] = [
             (
                 b"HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
                 DarkTilesCheck::Ok,
-                None,
             ),
             (
                 b"HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
                 DarkTilesCheck::Refused,
-                Some("Thunderforest key check: HTTP 401"),
             ),
             (
                 b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
                 DarkTilesCheck::Refused,
-                Some("Thunderforest key check: HTTP 200, not an image"),
+            ),
+            (
+                b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                DarkTilesCheck::Failed,
             ),
         ];
-        for (response, want, text) in answers {
+        for (response, want) in answers {
             let (url, server) = serve_once(response);
-            let (got, note) = run_dark_check(&local_dark(url));
+            let got = run_dark_check(&local_dark(url));
             let request = server.join().unwrap();
             assert_eq!(
                 request,
                 "GET /transport-dark/0/0/0.png?apikey=TE1STKEY HTTP/1.1"
             );
-            assert_eq!((got, note.as_deref()), (want, text));
+            assert_eq!(got, want);
+        }
+    }
+
+    /// Review: a redirect must not carry the key (in the URL or a `Referer`) to another host,
+    /// nor give the verdict of another server.
+    #[test]
+    fn key_check_follows_no_redirect() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        other.set_nonblocking(true).unwrap();
+        let port = other.local_addr().unwrap().port();
+        for status in [
+            "301 Moved Permanently",
+            "302 Found",
+            "307 Temporary Redirect",
+        ] {
+            let response = format!(
+                "HTTP/1.1 {status}\r\nLocation: http://localhost:{port}/0.png?apikey=TE1STKEY\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+            let (url, server) = serve_once(Box::leak(response.into_bytes().into_boxed_slice()));
+            let got = run_dark_check(&local_dark(url));
+            server.join().unwrap();
+            assert_eq!(got, DarkTilesCheck::Failed, "{status}");
+            assert_eq!(
+                other.accept().map(|_| ()).map_err(|e| e.kind()),
+                Err(std::io::ErrorKind::WouldBlock),
+                "{status}: the redirect was followed"
+            );
         }
     }
 
@@ -1910,7 +1984,7 @@ mod tests {
         assert!(probes
             .iter()
             .all(|p| !format!("{p:?}").contains("TE1STKEY")));
-        // A failed check (nothing listens) names neither the URL nor the key.
+        // A failed check (nothing listens) gives only its verdict: no text with the URL or key.
         let _ = rustls::crypto::ring::default_provider().install_default();
         let port = std::net::TcpListener::bind("127.0.0.1:0")
             .unwrap()
@@ -1918,26 +1992,8 @@ mod tests {
             .unwrap()
             .port();
         let url = format!("http://127.0.0.1:{port}/{{z}}/{{x}}/{{y}}.png?apikey={{apikey}}");
-        let (got, note) = run_dark_check(&local_dark(url));
+        let got = run_dark_check(&local_dark(url));
         assert_eq!(got, DarkTilesCheck::Failed);
-        let note = note.expect("a status text");
-        assert!(note.starts_with("Thunderforest key check"), "{note}");
-        assert!(
-            !note.contains("TE1STKEY") && !note.contains("127.0.0.1"),
-            "{note}"
-        );
-        let (url, server) = serve_once(
-            b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-        );
-        let (got, note) = run_dark_check(&local_dark(url));
-        server.join().unwrap();
-        assert_eq!(
-            (got, note.as_deref()),
-            (
-                DarkTilesCheck::Failed,
-                Some("Thunderforest key check: HTTP 500")
-            )
-        );
         let event = crate::services::ServiceEvent::DarkTilesChecked {
             key_id: 1,
             result: got,

@@ -179,6 +179,8 @@ impl AirScoutApp {
                 Some(w) => w.show_with(ui, tiles),
                 None => WizardAction::None,
             };
+            // after drawing: only a dark wizard map drawn in this pass asks for a key check
+            self.state.poll_dark_tiles(Instant::now());
             if self.state.wizard_requests() {
                 // the looked-up position recentres the user page map on the next frame
                 ctx.request_repaint();
@@ -229,9 +231,9 @@ impl AirScoutApp {
         }
         self.finish_map_capture();
         self.state.sync_tile_policy();
-        self.state
-            .poll_dark_tiles(ctx.global_style().visuals.dark_mode, now);
         crate::ui::show(ui, &mut self.state, &mut self.maps);
+        // after drawing: only a dark map drawn in this pass asks for a key check
+        self.state.poll_dark_tiles(now);
         self.request_map_capture(&ctx);
         self.state.sync_my();
         self.state.sync_map_layers();
