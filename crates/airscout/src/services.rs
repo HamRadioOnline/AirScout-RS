@@ -180,6 +180,12 @@ pub enum ServiceEvent {
     Status(String),
     Error(String),
     News(Result<DateTime<Utc>, String>),
+    /// Answer of `Services::check_dark_tiles` for the key id `key_id`
+    /// ([`crate::tiles::TilePolicy::dark_checked`]). Carries no key.
+    DarkTilesChecked {
+        key_id: u64,
+        result: crate::tiles::DarkTilesCheck,
+    },
     /// Elevation data note for the path request `id` (missing squares, download error). It stays
     /// visible after the path result arrives, until the next Play.
     PathNote {

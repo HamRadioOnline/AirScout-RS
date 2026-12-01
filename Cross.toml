@@ -1,3 +1,8 @@
+# The release build passes the built-in Thunderforest key (secret THUNDERFOREST_API_KEY) as
+# an env var; `option_env!` reads it at compile time inside the container.
+[build.env]
+passthrough = ["AIRSCOUT_THUNDERFOREST_KEY"]
+
 [target.armv7-unknown-linux-gnueabihf.dockerfile]
 file = "packaging/cross/armhf.Dockerfile"
 context = "packaging/cross"

@@ -21,12 +21,16 @@ cargo run -p airscout --release
   or Dark in "View → Theme" (applies and saves at once) or in Options →
   General "Appearance" (applies on OK). The setting is `gui.theme` in
   `settings.toml`.
-- Dark map: in dark mode the maps draw a dark basemap. With a Thunderforest
-  API key (Options → Map) and map downloads allowed they show Thunderforest
-  Transport Dark; otherwise the chosen tiles are darkened on your computer.
-  Transport Dark tiles are not stored in the offline tile store, and map
-  preloading and area downloads keep the chosen provider. Untick Options →
-  Map "Dark map in dark mode" (`gui.map_dark`) to keep the light tiles.
+- Dark map: in dark mode the maps draw a dark basemap. With map downloads
+  allowed they show Thunderforest Transport Dark, with your Thunderforest API
+  key (Options → Map) or, without one, a key built into release builds. A key
+  check (one tile request) runs when a dark map is first shown and every 30
+  minutes; until it succeeds, and for the rest of the session if Thunderforest
+  refuses the key, the chosen tiles are darkened on your computer. Builds from
+  source have no built-in key. Transport Dark tiles are not stored in the
+  offline tile store, and map preloading and area downloads keep the chosen
+  provider. Untick Options → Map "Dark map in dark mode" (`gui.map_dark`) to
+  keep the light tiles.
 - `airscout --clean` opens a dialog for resetting settings and deleting
   databases or caches. It leaves the offline tile store in place.
 

@@ -41,6 +41,7 @@ use tempfile::TempDir;
 pub const NETWORK: &[&str] = &[
     "start_feed",
     "check_news",
+    "check_dark_tiles",
     "request_qrz_lookup",
     "start_background",
     "restart_background",
@@ -112,7 +113,7 @@ pub enum Args {
     Area(Option<GRect>),
     /// `resolve_watchlist`.
     Watchlist(Vec<WatchItem>),
-    /// `check_news`.
+    /// `check_news`; the URL template of `check_dark_tiles`.
     Url(String),
     /// `set_near_field_suppression` [m].
     Meters(f64),
@@ -406,6 +407,9 @@ impl Services for CountingServices {
     }
     fn check_news(&mut self, url: &str) {
         self.record("check_news", None, Args::Url(url.to_owned()));
+    }
+    fn check_dark_tiles(&mut self, key_id: u64, provider: TileProvider) {
+        self.record("check_dark_tiles", Some(key_id), Args::Url(provider.url));
     }
     fn restart_background(&mut self, settings: &Settings, generation: u64) {
         self.record(

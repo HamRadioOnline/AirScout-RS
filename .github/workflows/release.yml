@@ -148,12 +148,16 @@ jobs:
       - name: Build release binaries
         if: ${{ !matrix.cross }}
         shell: bash
+        env:
+          AIRSCOUT_THUNDERFOREST_KEY: ${{ secrets.THUNDERFOREST_API_KEY }}
         run: cargo build --workspace --bins --release --locked --target "$TARGET"
       - name: Register armhf emulation
         if: matrix.name == 'linux-armhf'
         run: packaging/cross/register-arm-emulation.sh arm
       - name: Cross-build release binaries
         if: matrix.cross
+        env:
+          AIRSCOUT_THUNDERFOREST_KEY: ${{ secrets.THUNDERFOREST_API_KEY }}
         run: cross build --workspace --bins --release --locked --target "$TARGET"
       - name: Stage release binaries
         shell: bash

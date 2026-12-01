@@ -96,6 +96,10 @@ impl AirScoutApp {
         state
             .tile_policy
             .set_http_cache(Some(crate::tiles::tiles_cache_dir(data_dir)));
+        // Release builds carry a Thunderforest key for the dark map; others have none.
+        state
+            .tile_policy
+            .set_builtin_key(crate::tiles::builtin_key());
         state.data_dir = Some(data_dir.to_path_buf());
         // Without the store the map loads every tile over HTTP, as before.
         let (map_store, store_error) = crate::tiles::open_store(data_dir);
@@ -225,6 +229,8 @@ impl AirScoutApp {
         }
         self.finish_map_capture();
         self.state.sync_tile_policy();
+        self.state
+            .poll_dark_tiles(ctx.global_style().visuals.dark_mode, now);
         crate::ui::show(ui, &mut self.state, &mut self.maps);
         self.request_map_capture(&ctx);
         self.state.sync_my();

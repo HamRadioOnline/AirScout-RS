@@ -18,6 +18,7 @@ SECRETS = (
     "MACOS_NOTARY_KEY_ID", "MACOS_NOTARY_ISSUER",
     "FLATPAK_GPG_PRIVATE_KEY", "RELEASE_GPG_PRIVATE_KEY", "RELEASE_GPG_PASSPHRASE",
     "AUR_SSH_PRIVATE_KEY", "HOMEBREW_TAP_TOKEN", "WINGET_TOKEN",
+    "THUNDERFOREST_API_KEY",
 )
 
 # Package-source identifiers that the install matrix must name, each as a whole

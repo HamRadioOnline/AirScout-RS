@@ -5,6 +5,7 @@ use as_settings::Secret;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock};
+use std::time::{Duration, Instant};
 use walkers::sources::{Attribution, TileUrls};
 use walkers::{
     HeaderValue, HttpOptions, HttpSource, SourceData, Stats, Style, StyledSources, TileData,
@@ -86,6 +87,93 @@ pub fn transport_dark(key: &Secret) -> TileProvider {
         max_zoom: 22,
         api_key: key.clone(),
     }
+}
+
+/// The Thunderforest key built into release builds: the build env var
+/// `AIRSCOUT_THUNDERFOREST_KEY` (the repository secret `THUNDERFOREST_API_KEY`), trimmed;
+/// `None` in builds without it (local, forks). Only for Transport Dark: never shown in Options,
+/// written to the settings, logged or used for OCM Landscape, the preloader or the area
+/// download.
+pub fn builtin_key() -> Option<Secret> {
+    key_from_env(option_env!("AIRSCOUT_THUNDERFOREST_KEY"))
+}
+
+/// The key of the env var value `v`; `None` if it is missing or blank.
+fn key_from_env(v: Option<&str>) -> Option<Secret> {
+    v.map(str::trim).filter(|k| !k.is_empty()).map(Secret::from)
+}
+
+/// The verdict of one Thunderforest key check ([`run_dark_check`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DarkTilesCheck {
+    /// The key gives Transport Dark tiles.
+    Ok,
+    /// Thunderforest refuses the key (invalid, revoked, quota used up): darkened tiles for the
+    /// rest of the session.
+    Refused,
+    /// No verdict (network error, server error): checked again later.
+    Failed,
+}
+
+/// The verdict of a key check answered with HTTP `status` (0: no answer) and `content_type`:
+/// 2xx with an `image/*` body is Ok; 401, 403, 429 or 2xx with another body is Refused;
+/// anything else Failed.
+pub fn classify_dark_check(status: u16, content_type: Option<&str>) -> DarkTilesCheck {
+    let image = content_type.is_some_and(|c| {
+        c.trim_start()
+            .get(..6)
+            .is_some_and(|t| t.eq_ignore_ascii_case("image/"))
+    });
+    match status {
+        200..=299 if image => DarkTilesCheck::Ok,
+        200..=299 | 401 | 403 | 429 => DarkTilesCheck::Refused,
+        _ => DarkTilesCheck::Failed,
+    }
+}
+
+/// How long an Ok verdict holds before the key is checked again.
+pub const RECHECK_OK: Duration = Duration::from_secs(30 * 60);
+/// How long after a failed check (no verdict) the key is checked again.
+pub const RETRY_FAILED: Duration = Duration::from_secs(5 * 60);
+
+/// Check the key of `p` (Transport Dark) with one request of tile 0/0/0, on the caller's
+/// thread. Gives the verdict and, unless Ok, a status text. The text names only the check and
+/// the HTTP status, never the URL or the key.
+pub fn run_dark_check(p: &TileProvider) -> (DarkTilesCheck, Option<String>) {
+    const WHAT: &str = "Thunderforest key check";
+    let response = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .user_agent(as_net::user_agent())
+        .build()
+        .and_then(|client| client.get(tile_url(p, 0, 0, 0)).send());
+    // A reqwest error carries the URL with the key: only its kind is told.
+    let response = match response {
+        Ok(r) => r,
+        Err(e) => {
+            let why = if e.is_timeout() {
+                "timed out"
+            } else if e.is_connect() {
+                "no connection"
+            } else {
+                "failed"
+            };
+            return (DarkTilesCheck::Failed, Some(format!("{WHAT}: {why}")));
+        }
+    };
+    let status = response.status().as_u16();
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok());
+    let verdict = classify_dark_check(status, content_type);
+    let text = match verdict {
+        DarkTilesCheck::Ok => None,
+        DarkTilesCheck::Refused if (200..=299).contains(&status) => {
+            Some(format!("{WHAT}: HTTP {status}, not an image"))
+        }
+        _ => Some(format!("{WHAT}: HTTP {status}")),
+    };
+    (verdict, text)
 }
 
 /// The basemap a map draws: `provider`'s tiles, darkened while drawing if `darkened`
@@ -373,7 +461,9 @@ fn styled(
 /// [`crate::app::AppState::sync_tile_policy`]). The main and Spectrum maps
 /// ([`crate::ui::map::MapView`]) and every dialog map ([`MapTiles::like_main_map`]) read this
 /// one shared value in each pass, so they always agree, and a change also applies to the maps
-/// already open. Clones share the state.
+/// already open. It also holds the Thunderforest key in effect for Transport Dark (the user's,
+/// else the built-in one) and its key check state ([`Self::dark_check_due`],
+/// [`Self::dark_checked`]). Clones share the state.
 #[derive(Clone, Default)]
 pub struct TilePolicy(Arc<RwLock<PolicyState>>);
 
@@ -383,10 +473,40 @@ struct PolicyState {
     provider_override: Option<TileProvider>,
     /// `gui.map_dark`: dark UI draws a dark basemap.
     dark_map: bool,
-    /// The Thunderforest key Transport Dark may use; never empty.
-    dark_key: Option<Secret>,
+    /// The user's Thunderforest key; never empty.
+    user_key: Option<Secret>,
+    /// The key built into the build ([`builtin_key`]); never empty.
+    builtin_key: Option<Secret>,
+    /// The check state of the key in effect.
+    check: KeyCheck,
     /// The URL template Transport Dark tiles are requested from instead (test seam).
     dark_request_url: Option<String>,
+}
+
+/// The verdict on the key in effect.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum KeyVerdict {
+    /// Not checked yet, or the checks so far failed: darkened tiles.
+    #[default]
+    Unchecked,
+    /// Transport Dark.
+    Ok,
+    /// Darkened tiles for the rest of the session.
+    Refused,
+}
+
+/// The key check state of the key in effect (the user's key, else the built-in one).
+#[derive(Default)]
+struct KeyCheck {
+    /// The key in effect; never empty.
+    key: Option<Secret>,
+    /// Changes whenever `key` does, so answers for an older key are dropped.
+    key_id: u64,
+    verdict: KeyVerdict,
+    /// A check was handed out and is not answered yet.
+    in_flight: bool,
+    /// When the next check is due; `None`: at once.
+    next: Option<Instant>,
 }
 
 impl Default for PolicyState {
@@ -396,8 +516,38 @@ impl Default for PolicyState {
             committed: None,
             provider_override: None,
             dark_map: true,
-            dark_key: None,
+            user_key: None,
+            builtin_key: None,
+            check: KeyCheck::default(),
             dark_request_url: None,
+        }
+    }
+}
+
+impl PolicyState {
+    /// Take the key in effect from the user's and the built-in key; a new key starts
+    /// unchecked under a new key id.
+    fn update_key(&mut self) {
+        let key = self.user_key.clone().or_else(|| self.builtin_key.clone());
+        if self.check.key != key {
+            self.check = KeyCheck {
+                key,
+                key_id: self.check.key_id.wrapping_add(1),
+                ..KeyCheck::default()
+            };
+        }
+    }
+
+    /// The provider whose URL the tiles of `p` are requested from: `p`, or for Transport Dark
+    /// the URL of [`TilePolicy::set_dark_request_url`] without a key.
+    fn request_provider(&self, p: &TileProvider) -> TileProvider {
+        match &self.dark_request_url {
+            Some(url) if p.name == TRANSPORT_DARK_NAME => TileProvider {
+                url: url.clone(),
+                api_key: Secret::default(),
+                ..p.clone()
+            },
+            _ => p.clone(),
         }
     }
 }
@@ -464,12 +614,77 @@ impl TilePolicy {
         }
     }
 
-    /// The Thunderforest key in effect for Transport Dark: the user's key; `None` or an empty
-    /// key leaves the dark maps on darkened tiles.
+    /// The user's Thunderforest key. It wins over the built-in key
+    /// ([`Self::set_builtin_key`]); `None` or an empty key leaves the built-in one, else the
+    /// dark maps stay on darkened tiles.
     pub fn set_dark_key(&self, key: Option<Secret>) {
         let key = key.filter(|k| !k.is_empty());
-        if self.read().dark_key != key {
-            self.write().dark_key = key;
+        if self.read().user_key != key {
+            let mut st = self.write();
+            st.user_key = key;
+            st.update_key();
+        }
+    }
+
+    /// The key built into the build ([`builtin_key`]), used for Transport Dark only while the
+    /// user has none. The app shell sets it at start; test seam for other keys.
+    #[doc(hidden)]
+    pub fn set_builtin_key(&self, key: Option<Secret>) {
+        let key = key.filter(|k| !k.is_empty());
+        let mut st = self.write();
+        st.builtin_key = key;
+        st.update_key();
+    }
+
+    /// The key check to run now, if one is due: `(key id, Transport Dark provider)`, whose tile
+    /// 0/0/0 the services request ([`run_dark_check`]). Due while a dark map is shown
+    /// (`dark_ui`, the dark map on, a key in effect, the maps may download): at once for a new
+    /// key, [`RECHECK_OK`] after an Ok, [`RETRY_FAILED`] after a failure, never after a refusal.
+    /// One at a time: none while a check is not answered.
+    pub fn dark_check_due(&self, dark_ui: bool, now: Instant) -> Option<(u64, TileProvider)> {
+        let st = self.read();
+        let c = &st.check;
+        let key = c.key.as_ref()?;
+        if !dark_ui
+            || !st.dark_map
+            || st.http_cache.is_none()
+            || c.in_flight
+            || c.verdict == KeyVerdict::Refused
+            || c.next.is_some_and(|t| now < t)
+        {
+            return None;
+        }
+        let provider = st.request_provider(&transport_dark(key));
+        let key_id = c.key_id;
+        drop(st);
+        let mut st = self.write();
+        if st.check.key_id != key_id || st.check.in_flight {
+            return None;
+        }
+        st.check.in_flight = true;
+        Some((key_id, provider))
+    }
+
+    /// Take the answer `result` of the key check `key_id` at `now`. An answer for an older key
+    /// is dropped. A failure keeps the verdict (Unchecked stays darkened, Ok stays Transport
+    /// Dark).
+    pub fn dark_checked(&self, key_id: u64, result: DarkTilesCheck, now: Instant) {
+        let mut st = self.write();
+        let c = &mut st.check;
+        if c.key_id != key_id {
+            return;
+        }
+        c.in_flight = false;
+        match result {
+            DarkTilesCheck::Ok => {
+                c.verdict = KeyVerdict::Ok;
+                c.next = Some(now + RECHECK_OK);
+            }
+            DarkTilesCheck::Refused => {
+                c.verdict = KeyVerdict::Refused;
+                c.next = None;
+            }
+            DarkTilesCheck::Failed => c.next = Some(now + RETRY_FAILED),
         }
     }
 
@@ -484,27 +699,20 @@ impl TilePolicy {
     /// The provider whose URL the tiles of `p` are requested from: `p`, or for Transport Dark
     /// the URL of [`Self::set_dark_request_url`] without a key.
     fn request_provider(&self, p: &TileProvider) -> TileProvider {
-        match &self.read().dark_request_url {
-            Some(url) if p.name == TRANSPORT_DARK_NAME => TileProvider {
-                url: url.clone(),
-                api_key: Secret::default(),
-                ..p.clone()
-            },
-            _ => p.clone(),
-        }
+        self.read().request_provider(p)
     }
 
     /// The basemap of a map that would draw `chosen`. Light UI (`dark_ui` false) or the dark
-    /// map off: `chosen` as it is. Else Transport Dark while a key is in effect and the maps
-    /// may download, otherwise `chosen` darkened, so a map that cannot download never gets a
-    /// Transport Dark layer that could only stay blank.
+    /// map off: `chosen` as it is. Else Transport Dark while a key is in effect, its check said
+    /// Ok and the maps may download, otherwise `chosen` darkened, so a map that cannot download
+    /// never gets a Transport Dark layer that could only stay blank.
     pub fn basemap(&self, chosen: TileProvider, dark_ui: bool) -> Basemap {
         let st = self.read();
         if !dark_ui || !st.dark_map {
             return Basemap::plain(chosen);
         }
-        match (&st.dark_key, st.http_cache.is_some()) {
-            (Some(key), true) => Basemap::plain(transport_dark(key)),
+        match (&st.check.key, st.check.verdict, st.http_cache.is_some()) {
+            (Some(key), KeyVerdict::Ok, true) => Basemap::plain(transport_dark(key)),
             _ => Basemap::darkened(chosen),
         }
     }
@@ -1287,11 +1495,16 @@ mod tests {
             (true, true, None, false, &darkened),
         ];
         let cache = tempfile::tempdir().unwrap();
+        let now = Instant::now();
         for (dark_ui, map_dark, key, may_download, want) in table {
             let p = TilePolicy::default();
             p.set_dark_map(map_dark);
             p.set_dark_key(key.clone());
             p.set_http_cache(may_download.then(|| cache.path().to_path_buf()));
+            // The key check, where one is due, says Ok.
+            if let Some((id, _)) = p.dark_check_due(dark_ui, now) {
+                p.dark_checked(id, DarkTilesCheck::Ok, now);
+            }
             let at = format!("{dark_ui} {map_dark} {key:?} {may_download}");
             assert_eq!(&p.basemap(chosen.clone(), dark_ui), want, "{at}");
         }
@@ -1307,6 +1520,8 @@ mod tests {
         let follows = MapTiles::like_main_map(None, &p);
         assert_eq!(follows.basemap(topo.clone(), true), darkened);
         p.set_http_cache(Some(cache.path().to_path_buf()));
+        assert_eq!(follows.basemap(topo.clone(), true), darkened);
+        answer_check(&p, now, DarkTilesCheck::Ok);
         assert_eq!(follows.basemap(topo.clone(), true), td);
         assert_eq!(follows.basemap(topo.clone(), false), plain);
         // The test seam redirects only the Transport Dark requests, never the basemap.
@@ -1405,6 +1620,329 @@ mod tests {
         ctx.set_theme(eframe::egui::Theme::Light);
         update(&ctx, &mut layer);
         assert_eq!(layer.key.as_ref().map(|(b, _)| b.darkened), Some(false));
+    }
+
+    /// A policy whose maps may download.
+    fn online_policy(cache: &tempfile::TempDir) -> TilePolicy {
+        let p = TilePolicy::default();
+        p.set_http_cache(Some(cache.path().to_path_buf()));
+        p
+    }
+
+    /// Answer the key check that is due now with `result`; its key id and provider.
+    fn answer_check(p: &TilePolicy, now: Instant, result: DarkTilesCheck) -> (u64, TileProvider) {
+        let (id, provider) = p.dark_check_due(true, now).expect("a key check is due");
+        p.dark_checked(id, result, now);
+        (id, provider)
+    }
+
+    fn dark_of(key: &str) -> Basemap {
+        Basemap::plain(transport_dark(&Secret::from(key)))
+    }
+
+    #[test]
+    fn classify_dark_check_table() {
+        use DarkTilesCheck::*;
+        let json = Some("application/json");
+        let table = [
+            (200, Some("image/png"), Ok),
+            (200, Some("Image/PNG; charset=binary"), Ok),
+            (401, json, Refused),
+            (403, None, Refused),
+            (429, Some("text/html"), Refused),
+            (200, json, Refused),
+            (204, None, Refused),
+            (500, Some("image/png"), Failed),
+            (404, json, Failed),
+            (0, None, Failed),
+        ];
+        for (status, ct, want) in table {
+            assert_eq!(classify_dark_check(status, ct), want, "{status} {ct:?}");
+        }
+    }
+
+    #[test]
+    fn builtin_key_is_trimmed_and_never_empty() {
+        assert_eq!(key_from_env(None), None);
+        assert_eq!(key_from_env(Some("")), None);
+        assert_eq!(key_from_env(Some(" \n")), None);
+        assert_eq!(
+            key_from_env(Some(" BUILTIN\n")).map(|k| k.expose().to_owned()),
+            Some("BUILTIN".to_owned())
+        );
+    }
+
+    #[test]
+    fn user_key_wins_over_builtin_and_builtin_only_for_transport_dark() {
+        let cache = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let p = online_policy(&cache);
+        p.set_builtin_key(Some(Secret::from("BUILTIN")));
+        // As `AppState::sync_tile_policy` passes it: the user's key, here empty.
+        p.set_dark_key(Some(Secret::default()));
+        let (_, asked) = answer_check(&p, now, DarkTilesCheck::Ok);
+        assert_eq!(asked, transport_dark(&Secret::from("BUILTIN")));
+        assert_eq!(p.basemap(osm_provider(), true), dark_of("BUILTIN"));
+        // Never OCM Landscape: the chosen provider takes only the user's key.
+        assert!(providers(&Secret::default())
+            .iter()
+            .all(|q| q.name != THUNDERFOREST_NAME && q.api_key.is_empty()));
+        p.set_committed(THUNDERFOREST_NAME, &Secret::default());
+        assert_eq!(p.provider(), osm_provider());
+        assert_eq!(
+            p.basemap(p.provider(), false),
+            Basemap::plain(osm_provider())
+        );
+        // The user's key wins, after its own check.
+        p.set_dark_key(Some(Secret::from("TE1STKEY")));
+        assert_eq!(
+            p.basemap(osm_provider(), true),
+            Basemap::darkened(osm_provider())
+        );
+        let (_, asked) = answer_check(&p, now, DarkTilesCheck::Ok);
+        assert_eq!(asked.api_key, Secret::from("TE1STKEY"));
+        assert_eq!(p.basemap(osm_provider(), true), dark_of("TE1STKEY"));
+    }
+
+    #[test]
+    fn refused_key_falls_back_to_darkened_for_the_session() {
+        let cache = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let p = online_policy(&cache);
+        p.set_dark_key(Some(Secret::from("TE1STKEY")));
+        // Unchecked: darkened until the check says Ok.
+        assert_eq!(
+            p.basemap(osm_provider(), true),
+            Basemap::darkened(osm_provider())
+        );
+        answer_check(&p, now, DarkTilesCheck::Ok);
+        assert_eq!(p.basemap(osm_provider(), true), dark_of("TE1STKEY"));
+        // The re-check after 30 minutes is refused (quota used up, key revoked).
+        assert!(p.dark_check_due(true, now + RECHECK_OK / 2).is_none());
+        answer_check(&p, now + RECHECK_OK, DarkTilesCheck::Refused);
+        assert_eq!(
+            p.basemap(osm_provider(), true),
+            Basemap::darkened(osm_provider())
+        );
+        // No further Transport Dark request in the session.
+        for later in [RETRY_FAILED, RECHECK_OK, RECHECK_OK * 10] {
+            assert!(p.dark_check_due(true, now + RECHECK_OK + later).is_none());
+        }
+        assert_eq!(
+            p.basemap(osm_provider(), true),
+            Basemap::darkened(osm_provider())
+        );
+    }
+
+    #[test]
+    fn new_key_resets_a_refused_verdict() {
+        let cache = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let p = online_policy(&cache);
+        p.set_builtin_key(Some(Secret::from("BUILTIN")));
+        p.set_dark_key(Some(Secret::from("TE1STKEY")));
+        answer_check(&p, now, DarkTilesCheck::Refused);
+        assert_eq!(
+            p.basemap(osm_provider(), true),
+            Basemap::darkened(osm_provider())
+        );
+        // Another key in Options: checked anew, its verdict is its own.
+        p.set_dark_key(Some(Secret::from("TE2STKEY")));
+        let (_, asked) = answer_check(&p, now, DarkTilesCheck::Ok);
+        assert_eq!(asked.api_key, Secret::from("TE2STKEY"));
+        assert_eq!(p.basemap(osm_provider(), true), dark_of("TE2STKEY"));
+        // The key cleared while Transport Dark is drawn: the built-in key, after its check.
+        p.set_dark_key(Some(Secret::default()));
+        assert_eq!(
+            p.basemap(osm_provider(), true),
+            Basemap::darkened(osm_provider())
+        );
+        let (_, asked) = answer_check(&p, now, DarkTilesCheck::Ok);
+        assert_eq!(asked.api_key, Secret::from("BUILTIN"));
+        assert_eq!(p.basemap(osm_provider(), true), dark_of("BUILTIN"));
+        // No key at all: darkened, and nothing to check.
+        p.set_builtin_key(None);
+        assert_eq!(
+            p.basemap(osm_provider(), true),
+            Basemap::darkened(osm_provider())
+        );
+        assert!(p.dark_check_due(true, now).is_none());
+    }
+
+    #[test]
+    fn stale_check_results_are_dropped() {
+        let cache = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let p = online_policy(&cache);
+        p.set_dark_key(Some(Secret::from("TE1STKEY")));
+        let (old, _) = p.dark_check_due(true, now).expect("a check");
+        // One at a time.
+        assert!(p.dark_check_due(true, now).is_none());
+        p.set_dark_key(Some(Secret::from("TE2STKEY")));
+        let (new, asked) = p.dark_check_due(true, now).expect("a check of the new key");
+        assert_ne!(old, new);
+        assert_eq!(asked.api_key, Secret::from("TE2STKEY"));
+        // The answer for the old key changes nothing.
+        p.dark_checked(old, DarkTilesCheck::Ok, now);
+        assert_eq!(
+            p.basemap(osm_provider(), true),
+            Basemap::darkened(osm_provider())
+        );
+        p.dark_checked(new, DarkTilesCheck::Refused, now);
+        p.dark_checked(old, DarkTilesCheck::Ok, now);
+        assert_eq!(
+            p.basemap(osm_provider(), true),
+            Basemap::darkened(osm_provider())
+        );
+    }
+
+    #[test]
+    fn key_checks_wait_for_a_dark_map_and_repeat() {
+        let cache = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let p = online_policy(&cache);
+        p.set_dark_key(Some(Secret::from("TE1STKEY")));
+        // No dark map shown: light UI, the box off, or maps that may not download.
+        assert!(p.dark_check_due(false, now).is_none());
+        p.set_dark_map(false);
+        assert!(p.dark_check_due(true, now).is_none());
+        p.set_dark_map(true);
+        p.set_http_cache(None);
+        assert!(p.dark_check_due(true, now).is_none());
+        p.set_http_cache(Some(cache.path().to_path_buf()));
+        // A failure (network) does not switch: still unchecked, retried after 5 minutes.
+        answer_check(&p, now, DarkTilesCheck::Failed);
+        assert_eq!(
+            p.basemap(osm_provider(), true),
+            Basemap::darkened(osm_provider())
+        );
+        assert!(p.dark_check_due(true, now + RETRY_FAILED / 2).is_none());
+        let t = now + RETRY_FAILED;
+        answer_check(&p, t, DarkTilesCheck::Ok);
+        assert_eq!(p.basemap(osm_provider(), true), dark_of("TE1STKEY"));
+        // Ok is checked again after 30 minutes; a failed re-check keeps Transport Dark.
+        assert!(p.dark_check_due(true, t + RECHECK_OK / 2).is_none());
+        let t = t + RECHECK_OK;
+        answer_check(&p, t, DarkTilesCheck::Failed);
+        assert_eq!(p.basemap(osm_provider(), true), dark_of("TE1STKEY"));
+        assert!(p.dark_check_due(true, t + RETRY_FAILED / 2).is_none());
+        answer_check(&p, t + RETRY_FAILED, DarkTilesCheck::Ok);
+        // While a check runs, the maps keep drawing Transport Dark.
+        let _ = p
+            .dark_check_due(true, t + RETRY_FAILED + RECHECK_OK)
+            .expect("the next re-check");
+        assert_eq!(p.basemap(osm_provider(), true), dark_of("TE1STKEY"));
+    }
+
+    /// A localhost server that answers one request with `response` and hands back the request
+    /// line; its URL template.
+    fn serve_once(response: &'static [u8]) -> (String, std::thread::JoinHandle<String>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            let _ = stream.write_all(response);
+            String::from_utf8_lossy(&buf[..n])
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_owned()
+        });
+        let url = format!(
+            "http://127.0.0.1:{port}/transport-dark/{{z}}/{{x}}/{{y}}.png?apikey={{apikey}}"
+        );
+        (url, handle)
+    }
+
+    fn local_dark(url: String) -> TileProvider {
+        TileProvider {
+            url,
+            ..transport_dark(&Secret::from("TE1STKEY"))
+        }
+    }
+
+    #[test]
+    fn key_check_asks_tile_zero_and_classifies_the_answer() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let answers: [(&[u8], DarkTilesCheck, Option<&str>); 3] = [
+            (
+                b"HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                DarkTilesCheck::Ok,
+                None,
+            ),
+            (
+                b"HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+                DarkTilesCheck::Refused,
+                Some("Thunderforest key check: HTTP 401"),
+            ),
+            (
+                b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+                DarkTilesCheck::Refused,
+                Some("Thunderforest key check: HTTP 200, not an image"),
+            ),
+        ];
+        for (response, want, text) in answers {
+            let (url, server) = serve_once(response);
+            let (got, note) = run_dark_check(&local_dark(url));
+            let request = server.join().unwrap();
+            assert_eq!(
+                request,
+                "GET /transport-dark/0/0/0.png?apikey=TE1STKEY HTTP/1.1"
+            );
+            assert_eq!((got, note.as_deref()), (want, text));
+        }
+    }
+
+    #[test]
+    fn key_never_appears_in_debug_probes_or_errors() {
+        let key = Secret::from("TE1STKEY");
+        let dark = transport_dark(&key);
+        assert!(!format!("{dark:?}").contains("TE1STKEY"));
+        assert!(!format!("{:?}", Basemap::plain(dark.clone())).contains("TE1STKEY"));
+        let ctx = eframe::egui::Context::default();
+        crate::ui::forms::trace::enable(&ctx);
+        record_basemap_probe(&ctx, "gm_Main", &Basemap::plain(dark.clone()), false);
+        let probes = take_map_probes(&ctx);
+        assert_eq!(probes.len(), 1);
+        assert!(probes
+            .iter()
+            .all(|p| !format!("{p:?}").contains("TE1STKEY")));
+        // A failed check (nothing listens) names neither the URL nor the key.
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let url = format!("http://127.0.0.1:{port}/{{z}}/{{x}}/{{y}}.png?apikey={{apikey}}");
+        let (got, note) = run_dark_check(&local_dark(url));
+        assert_eq!(got, DarkTilesCheck::Failed);
+        let note = note.expect("a status text");
+        assert!(note.starts_with("Thunderforest key check"), "{note}");
+        assert!(
+            !note.contains("TE1STKEY") && !note.contains("127.0.0.1"),
+            "{note}"
+        );
+        let (url, server) = serve_once(
+            b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        );
+        let (got, note) = run_dark_check(&local_dark(url));
+        server.join().unwrap();
+        assert_eq!(
+            (got, note.as_deref()),
+            (
+                DarkTilesCheck::Failed,
+                Some("Thunderforest key check: HTTP 500")
+            )
+        );
+        let event = crate::services::ServiceEvent::DarkTilesChecked {
+            key_id: 1,
+            result: got,
+        };
+        assert!(!format!("{event:?}").contains("TE1STKEY"));
     }
 
     #[test]

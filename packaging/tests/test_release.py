@@ -526,6 +526,37 @@ class ReleaseTests(unittest.TestCase):
                                           nested=f"{uses}:{nested_name}", scope=scope):
                             self.assertLessEqual(rank[level], rank[granted(scope)])
 
+    def test_release_build_passes_the_thunderforest_key(self):
+        # The built-in key reaches the compiler as a build env var (`option_env!`), on the two
+        # build steps only; never as RUSTFLAGS, never on another step or workflow.
+        line = "AIRSCOUT_THUNDERFOREST_KEY: ${{ secrets.THUNDERFOREST_API_KEY }}"
+        source = (WORKFLOWS / "release.yml").read_text()
+        steps = re.findall(r"(?ms)^      - (.*?)(?=^      - |^  [\w-]+:\n|\Z)", source)
+        users = [step for step in steps if "THUNDERFOREST_API_KEY" in step]
+        names = [re.search(r"(?m)name: (.+)$", step).group(1) for step in users]
+        self.assertEqual(names, ["Build release binaries", "Cross-build release binaries"])
+        for step in users:
+            self.assertRegex(step, r"(?m)^        env:\n          " + re.escape(line) + "$")
+        if yaml:
+            build = yaml.load(source, Loader=yaml.BaseLoader)["jobs"]
+            found = [step for job in build.values() for step in job.get("steps", [])
+                     if "AIRSCOUT_THUNDERFOREST_KEY" in step.get("env", {})]
+            self.assertEqual([step["name"] for step in found], names)
+            for step in found:
+                self.assertEqual(step["env"]["AIRSCOUT_THUNDERFOREST_KEY"],
+                                 "${{ secrets.THUNDERFOREST_API_KEY }}")
+        for workflow in sorted(WORKFLOWS.glob("*.yml")):
+            if workflow.name != "release.yml":
+                self.assertNotIn("THUNDERFOREST", workflow.read_text(), workflow.name)
+
+    def test_cross_passes_the_key_into_the_container(self):
+        cross = (ROOT / "Cross.toml").read_text()
+        block = re.search(r"(?ms)^\[build\.env\]\n(.*?)(?=^\[|\Z)", cross)
+        self.assertIsNotNone(block, "Cross.toml has a [build.env] table")
+        passthrough = re.search(r"(?m)^passthrough = \[(.*)\]$", block.group(1))
+        self.assertIsNotNone(passthrough)
+        self.assertIn('"AIRSCOUT_THUNDERFOREST_KEY"', passthrough.group(1))
+
     def test_secret_boundary(self):
         workflow = (WORKFLOWS / "release-assets.yml").read_text()
         jobs = workflow_jobs("release-assets.yml")

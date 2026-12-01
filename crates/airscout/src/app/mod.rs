@@ -569,7 +569,7 @@ impl AppState {
     }
 
     /// Mirror the stored (committed) provider, `gui.map_provider` with the Thunderforest key,
-    /// `gui.map_dark` and the key in effect for Transport Dark (the user's) into
+    /// `gui.map_dark` and the user's key for Transport Dark (it wins over the built-in one) into
     /// [`Self::tile_policy`]; an unsaved Options draft never reaches it. The shell calls it in
     /// each pass, and so do [`Self::map_tiles`] and [`Self::dialog_tile_provider`].
     pub fn sync_tile_policy(&self) {
@@ -699,6 +699,15 @@ impl AppState {
         }
         self.map_tab = tab;
         true
+    }
+
+    /// Ask the services for the Thunderforest key check that is due, if any
+    /// ([`crate::tiles::TilePolicy::dark_check_due`]); `dark_ui` is the theme the maps are
+    /// drawn in.
+    pub fn poll_dark_tiles(&mut self, dark_ui: bool, now: Instant) {
+        if let Some((key_id, provider)) = self.tile_policy.dark_check_due(dark_ui, now) {
+            self.services.check_dark_tiles(key_id, provider);
+        }
     }
 
     /// Start a due check unless one is running or a news prompt is open.
@@ -1079,6 +1088,10 @@ impl AppState {
             ServiceEvent::Calculations { text, .. } => self.calculations = text,
             ServiceEvent::Status(s) => self.status = s,
             ServiceEvent::Error(s) => self.status = format!("error: {s}"),
+            ServiceEvent::DarkTilesChecked { key_id, result } => {
+                self.tile_policy
+                    .dark_checked(key_id, result, Instant::now());
+            }
             ServiceEvent::News(result) => {
                 let Some(url) = self.news_request_url.take() else {
                     return;

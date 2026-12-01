@@ -309,7 +309,28 @@ The release pipeline uses these repository secrets:
 `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_ISSUER` (macOS),
 `FLATPAK_GPG_PRIVATE_KEY` (Flatpak), `RELEASE_GPG_PRIVATE_KEY`,
 `RELEASE_GPG_PASSPHRASE` (checksums), `AUR_SSH_PRIVATE_KEY` (AUR),
-`HOMEBREW_TAP_TOKEN` (Homebrew) and `WINGET_TOKEN` (WinGet).
+`HOMEBREW_TAP_TOKEN` (Homebrew), `WINGET_TOKEN` (WinGet) and
+`THUNDERFOREST_API_KEY` (the built-in key of the dark map).
+
+### Built-in Thunderforest key
+
+In dark mode the maps draw Thunderforest Transport Dark. Users without their own
+Thunderforest key get a key of HamRadioOnline built into release builds. The
+`build` job passes the `THUNDERFOREST_API_KEY` secret as the environment
+variable `AIRSCOUT_THUNDERFOREST_KEY` to its two build steps ("Build release
+binaries" and "Cross-build release binaries"); `Cross.toml` passes it into the
+Cross container. It is not passed through `RUSTFLAGS`. The `airscout` binary reads
+it at compile time with `option_env!`. The key is public in effect: anyone can
+read it from the binary, and all users share its free quota.
+
+Every channel packaged from the release build carries the key in the AirScout-RS
+binary: macOS, Windows MSI/ZIP, the Linux archives and packages, AppImage,
+Flatpak, AUR `airscout-rs-bin`, Homebrew and winget. The container image comes
+from the release build too, but holds only PlaneServer, which draws no maps.
+Builds from source have no key: the AUR `airscout-rs` and `airscout-rs-git`
+packages, local builds and builds in forks. They draw the chosen map tiles
+darkened instead, unless the user enters their own key. Without the secret the
+release build has no key either.
 
 Secret values never appear in the repository or the logs. Signed Windows and
 macOS files expose the public certificate subject — the signer name the

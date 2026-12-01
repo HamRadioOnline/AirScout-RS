@@ -48,6 +48,10 @@ pub trait Services {
     /// Read the news page's modification time off the caller's thread and answer with
     /// `ServiceEvent::News`. The default delivers nothing.
     fn check_news(&mut self, _url: &str) {}
+    /// Check the Thunderforest key of `provider` (Transport Dark) with one request of its tile
+    /// 0/0/0 off the caller's thread ([`crate::tiles::run_dark_check`]) and answer with
+    /// `ServiceEvent::DarkTilesChecked` for `key_id`. The default delivers nothing.
+    fn check_dark_tiles(&mut self, _key_id: u64, _provider: crate::tiles::TileProvider) {}
     /// Restart the background workers (database updates, calculations) with new settings, after
     /// the Options dialog was confirmed. The default does nothing.
     /// `generation` tags the events of the new workers; the app drops those of older ones.

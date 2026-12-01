@@ -138,6 +138,25 @@ impl Services for RealServices {
         }
     }
 
+    fn check_dark_tiles(&mut self, key_id: u64, provider: crate::tiles::TileProvider) {
+        let tx = self.tx.clone();
+        let worker = std::thread::Builder::new()
+            .name("check-dark-tiles".into())
+            .spawn(move || {
+                let (result, text) = crate::tiles::run_dark_check(&provider);
+                if let Some(text) = text {
+                    let _ = tx.send(ServiceEvent::Status(text));
+                }
+                let _ = tx.send(ServiceEvent::DarkTilesChecked { key_id, result });
+            });
+        if worker.is_err() {
+            let _ = self.tx.send(ServiceEvent::DarkTilesChecked {
+                key_id,
+                result: crate::tiles::DarkTilesCheck::Failed,
+            });
+        }
+    }
+
     fn request_path(&mut self, req: PathRequest) {
         if let Some(p) = &self.path_service {
             p.request(req);

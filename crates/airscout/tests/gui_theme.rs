@@ -4,7 +4,8 @@
 mod gui_ref;
 
 use airscout::app::{BottomTab, ControlTab, MapTab, PathEntry};
-use airscout::tiles::{take_map_probes, transport_dark, MapProbe};
+use airscout::services::ServiceEvent;
+use airscout::tiles::{take_map_probes, transport_dark, DarkTilesCheck, MapProbe};
 use airscout::ui::forms::trace::{self, Entry, Kind};
 use airscout::ui::options::OptionsTab;
 use airscout::ui::palette::contrast_ratio;
@@ -17,7 +18,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use gui_ref::contrast::{disabled_rects, low_contrast, low_contrast_from, LowText};
 use gui_ref::fidelity::assert_window;
 use gui_ref::options_pages::{assert_page_matches_designer, CAT_ENGINES};
-use gui_ref::shell::{shell, tile_server, Shell, TileServer};
+use gui_ref::shell::{shell, tile_server, Args, Call, Shell, TileServer};
 use std::time::{Duration, Instant};
 
 /// The test window: the reference client is 1008×730, plus the 24 pt menu bar.
@@ -637,13 +638,33 @@ fn dark_with_key() -> Settings {
     s
 }
 
-/// With a key and downloads allowed every dark map draws the real Transport Dark, not darkened:
-/// the probe keeps the `{apikey}` template and never the key. The store has no Transport Dark
-/// tiles, so they load over HTTP; the requests go to the localhost stand-in only.
+/// The key checks the services were asked for so far.
+fn key_checks(sh: &Shell) -> Vec<Call> {
+    sh.calls.borrow().named("check_dark_tiles")
+}
+
+/// Answer the last key check with `result`, as the services would, and settle.
+fn answer_key_check(sh: &mut Shell, result: DarkTilesCheck) {
+    let key_id = key_checks(sh)
+        .last()
+        .and_then(|c| c.id)
+        .expect("a key check was asked for");
+    sh.events
+        .send(ServiceEvent::DarkTilesChecked { key_id, result })
+        .expect("the shell holds the receiver");
+    sh.settle();
+}
+
+/// With a key and downloads allowed every dark map draws the real Transport Dark, not darkened,
+/// once the key check said Ok: the probe keeps the `{apikey}` template and never the key. The
+/// store has no Transport Dark tiles, so they load over HTTP; the requests go to the localhost
+/// stand-in only.
 #[test]
 fn dark_maps_probe_transport_dark_with_a_key() {
     let (chosen, dark) = (tile_server(), tile_server());
     let mut sh = map_shell(dark_with_key(), &chosen, &dark, true);
+    sh.settle();
+    answer_key_check(&mut sh, DarkTilesCheck::Ok);
     let probes = every_map_probe(&mut sh);
     let template = "https://tile.thunderforest.com/transport-dark/{z}/{x}/{y}.png?apikey={apikey}";
     assert_eq!(transport_dark(&Secret::from("TE1STKEY")).url, template);
@@ -655,8 +676,77 @@ fn dark_maps_probe_transport_dark_with_a_key() {
         sh.harness.step();
         std::thread::sleep(Duration::from_millis(10));
     }
+    // The chosen tiles may have loaded too: they are drawn darkened until the check says Ok.
     assert!(dark.hits() > 0, "Transport Dark tiles load over HTTP");
-    assert_eq!(chosen.hits(), 0);
+}
+
+/// Dark mode with a key asks for one key check (Transport Dark tile 0/0/0, from the localhost
+/// stand-in) and draws darkened tiles until it says Ok; then Transport Dark, with no second
+/// check.
+#[test]
+fn dark_mode_requests_one_key_check_and_draws_darkened_until_ok() {
+    let (chosen, dark) = (tile_server(), tile_server());
+    let mut sh = map_shell(dark_with_key(), &chosen, &dark, true);
+    let st = sh.state();
+    st.map_tab = MapTab::Map;
+    st.bottom_tab = BottomTab::Spectrum;
+    sh.settle();
+    take_map_probes(&sh.harness.ctx);
+    sh.harness.step();
+    let probes = take_map_probes(&sh.harness.ctx);
+    assert!(probes.iter().any(|p| p.name == "gm_Main"), "{probes:?}");
+    let other = other_probes(&probes, &chosen.url, true, false);
+    assert!(other.is_empty(), "{other:#?}");
+    let checks = key_checks(&sh);
+    assert_eq!(checks.len(), 1, "{checks:?}");
+    assert!(checks[0].is_network());
+    match &checks[0].args {
+        Args::Url(url) => assert_eq!(url, &dark.url),
+        other => panic!("{other:?}"),
+    }
+    answer_key_check(&mut sh, DarkTilesCheck::Ok);
+    let probes = every_map_probe(&mut sh);
+    let template = transport_dark(&Secret::from("TE1STKEY")).url;
+    let other = other_probes(&probes, &template, false, false);
+    assert!(other.is_empty(), "{other:#?}");
+    assert_eq!(key_checks(&sh).len(), 1);
+}
+
+/// A refused key falls back to darkened tiles for the session.
+#[test]
+fn refused_key_check_keeps_the_dark_maps_darkened() {
+    let (chosen, dark) = (tile_server(), tile_server());
+    let mut sh = map_shell(dark_with_key(), &chosen, &dark, true);
+    sh.settle();
+    answer_key_check(&mut sh, DarkTilesCheck::Refused);
+    let probes = every_map_probe(&mut sh);
+    let other = other_probes(&probes, &chosen.url, true, false);
+    assert!(other.is_empty(), "{other:#?}");
+    assert_eq!(key_checks(&sh).len(), 1);
+}
+
+/// No key check in light mode, with the box off, without a key or while the maps may not
+/// download: no dark map can show Transport Dark then.
+#[test]
+fn no_key_check_in_light_mode_or_with_the_box_off() {
+    let mut light = dark_with_key();
+    light.gui.theme = Theme::Light;
+    let mut off = dark_with_key();
+    off.gui.map_dark = false;
+    let mut no_key = dark_with_key();
+    no_key.gui.thunderforest_api_key = Secret::default();
+    let cases = [
+        ("light", light, true),
+        ("box off", off, true),
+        ("no key", no_key, true),
+        ("cache only", dark_with_key(), false),
+    ];
+    for (at, s, download) in cases {
+        let (chosen, dark) = (tile_server(), tile_server());
+        let mut sh = map_shell(s, &chosen, &dark, download);
+        every_map_probe(&mut sh);
+        assert!(key_checks(&sh).is_empty(), "{at}");
+    }
 }
 
 /// Without a key the dark maps darken the chosen provider's tiles.
