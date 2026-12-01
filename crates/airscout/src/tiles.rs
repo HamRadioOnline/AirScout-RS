@@ -116,19 +116,57 @@ pub enum DarkTilesCheck {
     Failed,
 }
 
-/// The verdict of a key check answered with HTTP `status` (0: no answer) and `content_type`:
-/// 2xx with an `image/*` body is Ok; 401, 403, 429 or 2xx with another body is Refused;
-/// anything else Failed.
-pub fn classify_dark_check(status: u16, content_type: Option<&str>) -> DarkTilesCheck {
-    let image = content_type.is_some_and(|c| {
-        c.trim_start()
-            .get(..6)
-            .is_some_and(|t| t.eq_ignore_ascii_case("image/"))
-    });
-    match status {
-        200..=299 if image => DarkTilesCheck::Ok,
-        200..=299 | 401 | 403 | 429 => DarkTilesCheck::Refused,
+/// The verdict of a Transport Dark answer with HTTP `status` (0: no answer) and, for a 2xx
+/// status, its `body` (`None`: not read in full). 2xx with a body that decodes as an image is
+/// Ok; 401, 403, 429 or 2xx with a complete body that is no image (whatever its
+/// `Content-Type`) is Refused; anything else (a body read failure, a redirect, 404, 5xx)
+/// Failed. The key check ([`run_dark_check`]) is judged by it.
+pub fn classify_dark_answer(status: u16, body: Option<&[u8]>) -> DarkTilesCheck {
+    match (status, body) {
+        (200..=299, Some(b)) if is_tile_image(b) => DarkTilesCheck::Ok,
+        (200..=299, Some(_)) | (401 | 403 | 429, _) => DarkTilesCheck::Refused,
         _ => DarkTilesCheck::Failed,
+    }
+}
+
+/// Whether `body` decodes as an image.
+fn is_tile_image(body: &[u8]) -> bool {
+    image::load_from_memory(body).is_ok()
+}
+
+/// The most of a Transport Dark body read: a 256 px tile is some tens of kB. A longer body is
+/// not read in full (Failed).
+pub const DARK_BODY_LIMIT: u64 = 1024 * 1024;
+
+/// The client of every Transport Dark request: it follows no redirect and sends no `Referer`,
+/// so the key never goes to another host.
+pub(crate) fn dark_client(timeout: Duration) -> reqwest::Result<reqwest::blocking::Client> {
+    reqwest::blocking::Client::builder()
+        .timeout(timeout)
+        .user_agent(as_net::user_agent())
+        .redirect(reqwest::redirect::Policy::none())
+        .referer(false)
+        .build()
+}
+
+/// GET `url` (a Transport Dark tile with the key) with `client` on the caller's thread: the
+/// verdict ([`classify_dark_answer`]) and, when Ok, the body. Nothing of the URL or the key
+/// leaves this function: a reqwest error carries the URL, so it is dropped unread.
+pub(crate) fn fetch_dark(
+    client: &reqwest::blocking::Client,
+    url: String,
+) -> (DarkTilesCheck, Option<Vec<u8>>) {
+    let Ok(response) = client.get(url).send() else {
+        return (DarkTilesCheck::Failed, None);
+    };
+    let status = response.status().as_u16();
+    if !response.status().is_success() {
+        return (classify_dark_answer(status, None), None);
+    }
+    let body = as_net::read_response(response, DARK_BODY_LIMIT).ok();
+    match classify_dark_answer(status, body.as_deref()) {
+        DarkTilesCheck::Ok => (DarkTilesCheck::Ok, body),
+        other => (other, None),
     }
 }
 
@@ -138,26 +176,13 @@ pub const RECHECK_OK: Duration = Duration::from_secs(30 * 60);
 pub const RETRY_FAILED: Duration = Duration::from_secs(5 * 60);
 
 /// Check the key of `p` (Transport Dark) with one request of tile 0/0/0, on the caller's
-/// thread, and give the verdict. The request follows no redirect and sends no `Referer`, so the
-/// key never goes to another host; a redirect is Failed. Nothing of the URL or the key leaves
-/// this function.
+/// thread, and give the verdict ([`fetch_dark`]): a redirect is Failed, a body that is no image
+/// Refused. Nothing of the URL or the key leaves this function.
 pub fn run_dark_check(p: &TileProvider) -> DarkTilesCheck {
-    let response = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(15))
-        .user_agent(as_net::user_agent())
-        .redirect(reqwest::redirect::Policy::none())
-        .referer(false)
-        .build()
-        .and_then(|client| client.get(tile_url(p, 0, 0, 0)).send());
-    // A reqwest error carries the URL with the key: it is dropped unread.
-    let Ok(response) = response else {
-        return DarkTilesCheck::Failed;
-    };
-    let content_type = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok());
-    classify_dark_check(response.status().as_u16(), content_type)
+    match dark_client(Duration::from_secs(15)) {
+        Ok(client) => fetch_dark(&client, tile_url(p, 0, 0, 0)).0,
+        Err(_) => DarkTilesCheck::Failed,
+    }
 }
 
 /// The basemap a map draws: `provider`'s tiles, darkened while drawing if `darkened`
@@ -1650,27 +1675,51 @@ mod tests {
     }
 
     #[test]
-    fn classify_dark_check_table() {
+    fn classify_dark_answer_table() {
         use DarkTilesCheck::*;
-        let json = Some("application/json");
-        let table = [
-            (200, Some("image/png"), Ok),
-            (200, Some("Image/PNG; charset=binary"), Ok),
-            (401, json, Refused),
-            (403, None, Refused),
-            (429, Some("text/html"), Refused),
-            (200, json, Refused),
-            (204, None, Refused),
-            (500, Some("image/png"), Failed),
-            (301, Some("image/png"), Failed),
-            (302, None, Failed),
+        let png = png_bytes();
+        let png: &[u8] = &png;
+        let truncated = &png[..png.len() / 2];
+        let table: [(u16, Option<&[u8]>, DarkTilesCheck); 15] = [
+            (200, Some(png), Ok),
+            (203, Some(png), Ok),
+            // A complete body that is no tile image, whatever its Content-Type said.
+            (200, Some(b""), Refused),
+            (200, Some(b"{}"), Refused),
+            (200, Some(truncated), Refused),
+            (204, Some(b""), Refused),
+            // The body of a 2xx could not be read in full: no verdict.
+            (200, None, Failed),
+            (401, None, Refused),
+            (403, Some(png), Refused),
+            (429, Some(b"slow down"), Refused),
+            (500, Some(png), Failed),
+            (301, Some(png), Failed),
             (307, None, Failed),
-            (404, json, Failed),
+            (404, Some(b"{}"), Failed),
             (0, None, Failed),
         ];
-        for (status, ct, want) in table {
-            assert_eq!(classify_dark_check(status, ct), want, "{status} {ct:?}");
+        for (status, body, want) in table {
+            let len = body.map(<[u8]>::len);
+            assert_eq!(classify_dark_answer(status, body), want, "{status} {len:?}");
         }
+    }
+
+    /// A 1×1 PNG.
+    fn png_bytes() -> Vec<u8> {
+        let mut out = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::new(1, 1)
+            .write_to(&mut out, image::ImageFormat::Png)
+            .unwrap();
+        out.into_inner()
+    }
+
+    /// An HTTP/1.1 response with `head` (status line and headers) and `body`, leaked for
+    /// [`serve_once`].
+    fn http_answer(head: &str, body: &[u8]) -> &'static [u8] {
+        let mut r = format!("{head}\r\nConnection: close\r\n\r\n").into_bytes();
+        r.extend_from_slice(body);
+        Box::leak(r.into_boxed_slice())
     }
 
     #[test]
@@ -1909,28 +1958,71 @@ mod tests {
         }
     }
 
+    /// Review (Ruling B): the verdict comes from the body. A zero-byte `200 image/png` is
+    /// Refused, a real PNG Ok, a body cut short by the server Failed.
     #[test]
     fn key_check_asks_tile_zero_and_classifies_the_answer() {
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let answers: [(&[u8], DarkTilesCheck); 4] = [
+        let png = png_bytes();
+        let answers: [(&[u8], DarkTilesCheck); 7] = [
             (
-                b"HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                http_answer(
+                    &format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}",
+                        png.len()
+                    ),
+                    &png,
+                ),
                 DarkTilesCheck::Ok,
             ),
             (
-                b"HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+                http_answer(
+                    "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 0",
+                    b"",
+                ),
                 DarkTilesCheck::Refused,
             ),
             (
-                b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+                http_answer(
+                    "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 2",
+                    b"{}",
+                ),
                 DarkTilesCheck::Refused,
             ),
             (
-                b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                http_answer(
+                    "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: 2",
+                    b"{}",
+                ),
+                DarkTilesCheck::Refused,
+            ),
+            (
+                http_answer(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2",
+                    b"{}",
+                ),
+                DarkTilesCheck::Refused,
+            ),
+            // The server promises more than it sends, then closes: a read failure.
+            (
+                http_answer(
+                    &format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}",
+                        png.len() + 100
+                    ),
+                    &png,
+                ),
+                DarkTilesCheck::Failed,
+            ),
+            (
+                http_answer(
+                    "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0",
+                    b"",
+                ),
                 DarkTilesCheck::Failed,
             ),
         ];
-        for (response, want) in answers {
+        for (i, (response, want)) in answers.into_iter().enumerate() {
             let (url, server) = serve_once(response);
             let got = run_dark_check(&local_dark(url));
             let request = server.join().unwrap();
@@ -1938,7 +2030,7 @@ mod tests {
                 request,
                 "GET /transport-dark/0/0/0.png?apikey=TE1STKEY HTTP/1.1"
             );
-            assert_eq!(got, want);
+            assert_eq!(got, want, "answer {i}");
         }
     }
 
