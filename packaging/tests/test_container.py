@@ -612,6 +612,44 @@ class ContainerTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(log.read_text(), previous)
 
+    def seed_beta(self, root, annotation):
+        seed_registry(root, f"{REPO}:beta", {
+            "mediaType": "application/vnd.oci.image.index.v1+json",
+            "manifests": [],
+            "annotations": {"org.opencontainers.image.version": annotation},
+        })
+
+    def test_beta_promotes_over_legacy_annotation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output, env = self.build_candidate(root)
+            self.seed_beta(root, "beta-v0.1.0-10")
+            result = self.publish(output, env, "beta", "1")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(create_tags(root), {"beta"})
+
+    def test_older_display_beta_does_not_promote(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output, env = self.build_candidate(root)
+            self.seed_beta(root, "beta-v1.4.5.1.002-1")
+            result = run("bash", CONTAINER / "publish.sh", output, "beta", "1.4.5.1.001",
+                         "beta-v1.4.5.1.001-3", env=env, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(create_tags(root), set())
+
+    def test_stable_display_tag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output, env = self.build_candidate(root)
+            result = run("bash", CONTAINER / "publish.sh", output, "stable", "1.4.5.1.001",
+                         "v1.4.5.1.001", env=env, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            result = run("bash", CONTAINER / "publish.sh", output, "stable", "1.4.5001001",
+                         "v1.4.5001001", env=env, check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("invalid workspace version", result.stderr)
+
     def test_publish_immutable_mismatch_fails(self):
         version = workspace_version()
         with tempfile.TemporaryDirectory() as tmp:

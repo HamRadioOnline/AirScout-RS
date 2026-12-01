@@ -80,8 +80,8 @@ Make it executable and run it to open AirScout;
 dispatch the other tools with `--tool`:
 
 ```sh
-./AirScout-RS-vX.Y.Z-linux-x86_64.AppImage --tool airscout-planeserver
-./AirScout-RS-vX.Y.Z-linux-x86_64.AppImage --tool airscout-cli feeds
+./AirScout-RS-v1.4.5.1.001-linux-x86_64.AppImage --tool airscout-planeserver
+./AirScout-RS-v1.4.5.1.001-linux-x86_64.AppImage --tool airscout-cli feeds
 ```
 
 On hosts without FUSE, prepend `--appimage-extract-and-run`.
@@ -249,9 +249,13 @@ the container exposes `9872/tcp` on all interfaces. See
 
 ## Release pipeline
 
-A tag push builds, verifies and publishes the release. Tags are `vX.Y.Z`
-(stable), `alpha-vX.Y.Z-<suffix>` and `beta-vX.Y.Z-<suffix>` (pre-releases);
-`X.Y.Z` must equal the workspace version in `Cargo.toml`. The pipeline runs:
+A tag push builds, verifies and publishes the release. Tags are
+`v<U1.U2.U3.U4.PPP>` (stable), `alpha-v<U1.U2.U3.U4.PPP>-<suffix>` and
+`beta-v<U1.U2.U3.U4.PPP>-<suffix>` (pre-releases), for example `v1.4.5.1.001`.
+The display version is the upstream version (`U1.U2.U3.U4`) plus a three-digit
+port counter (`PPP`); it must equal `[workspace.metadata.airscout]` in
+`Cargo.toml`, and the Cargo workspace version must be its derived form
+(`1.4.5001001`). The pipeline runs:
 
 1. `check-tag` — rejects a tag whose version differs from `Cargo.toml`.
 2. `test` — `cargo fmt` runs on Linux only; clippy and the workspace tests run

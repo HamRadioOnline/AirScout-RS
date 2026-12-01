@@ -1,10 +1,10 @@
 name: Tagged Release
 
 # A tag builds and verifies packages before publishing a GitHub release. Tags:
-#   vX.Y.Z                 a release
-#   alpha-vX.Y.Z-<suffix>  an alpha, published as a pre-release
-#   beta-vX.Y.Z-<suffix>   a beta, published as a pre-release
-# X.Y.Z must equal the workspace version in Cargo.toml.
+#   v<U1.U2.U3.U4.PPP>                 a release, e.g. v1.4.5.1.001
+#   alpha-v<U1.U2.U3.U4.PPP>-<suffix>  an alpha, published as a pre-release
+#   beta-v<U1.U2.U3.U4.PPP>-<suffix>   a beta, published as a pre-release
+# U1.U2.U3.U4.PPP must equal the display version in Cargo.toml metadata.
 # GitHub-hosted runners only.
 
 on:

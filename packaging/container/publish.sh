@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Publish the original OCI manifests by digest and promote their OCI index.
-# A beta requires its full beta-vX.Y.Z-<suffix> tag for prerelease precedence.
+# A beta requires its full beta-v<U1.U2.U3.U4.PPP>-<suffix> tag for prerelease precedence.
 set -euo pipefail
 umask 022
 export LC_ALL=C
@@ -76,7 +76,8 @@ from pathlib import Path
 
 candidate, channel, version, release_tag, work = sys.argv[1:]
 candidate, work = Path(candidate), Path(work)
-core = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+core = (r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]{0,2})"
+        r"\.(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2})")
 if not re.fullmatch(core, version):
     sys.exit("publish.sh: invalid workspace version")
 if channel == "stable":
@@ -191,21 +192,30 @@ def read(path):
         return json.load(file)
 
 
-def precedence(value):
+def precedence(value, legacy):
     if not isinstance(value, str):
         raise ValueError("missing or invalid version annotation")
-    core = r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+    num = r"(0|[1-9][0-9]*)"
+    display = rf"{num}\.{num}\.{num}\.(0|[1-9][0-9]{{0,2}})\.(00[1-9]|0[1-9][0-9]|[1-9][0-9]{{2}})"
+    # Only an existing remote annotation may be a legacy X.Y.Z form (0.1.0
+    # releases); the candidate's own annotation must be a display version.
+    core = rf"(?:{display}|{num}\.{num}\.{num})" if legacy else display
     pattern = (rf"beta-v{core}-([A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*)"
                if annotation.startswith("beta-v") else core)
     match = re.fullmatch(pattern, value)
     if not match:
         raise ValueError("invalid version annotation")
-    version = tuple(map(int, match.groups()[:3]))
-    if len(match.groups()) == 3:
+    groups = match.groups()
+    suffix_text = groups[-1] if annotation.startswith("beta-v") else None
+    numbers = [int(g) for g in (groups[:-1] if suffix_text is not None else groups)
+               if g is not None]
+    # A legacy X.Y.Z ranks as (X, Y, Z, 0, 0).
+    version = tuple(numbers + [0] * (5 - len(numbers)))
+    if suffix_text is None:
         return version, ()
     # Numeric identifiers sort before alphanumeric ones, with an equal
     # prefix and fewer identifiers taking lower precedence.
-    parts = match[4].split(".")
+    parts = suffix_text.split(".")
     if any(part.isdigit() and len(part) > 1 and part.startswith("0") for part in parts):
         raise ValueError("invalid numeric prerelease identifier")
     suffix = tuple((0, int(part)) if part.isdigit() else (1, part) for part in parts)
@@ -217,7 +227,7 @@ try:
     if existing["schemaVersion"] != 2 or existing["mediaType"] != expected["mediaType"]:
         raise ValueError("expected a versioned OCI image index")
     old = existing.get("annotations", {}).get(version_key)
-    old_version, new_version = precedence(old), precedence(annotation)
+    old_version, new_version = precedence(old, True), precedence(annotation, False)
 
     def descriptors(index):
         return sorted(json.dumps({k: m[k] for k in ("digest", "platform", "mediaType", "size")},
