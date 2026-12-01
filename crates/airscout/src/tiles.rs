@@ -385,7 +385,8 @@ struct PolicyState {
     dark_map: bool,
     /// The Thunderforest key Transport Dark may use; never empty.
     dark_key: Option<Secret>,
-    dark_override: Option<TileProvider>,
+    /// The URL template Transport Dark tiles are requested from instead (test seam).
+    dark_request_url: Option<String>,
 }
 
 impl Default for PolicyState {
@@ -396,7 +397,7 @@ impl Default for PolicyState {
             provider_override: None,
             dark_map: true,
             dark_key: None,
-            dark_override: None,
+            dark_request_url: None,
         }
     }
 }
@@ -472,11 +473,25 @@ impl TilePolicy {
         }
     }
 
-    /// Draw `provider` wherever Transport Dark would be drawn. Test seam: a localhost tile
-    /// server, so tests never reach Thunderforest.
+    /// Request Transport Dark tiles from the URL template `url` instead. Only the requests
+    /// change: the basemap, its probe and its credit stay the real Transport Dark. Test seam: a
+    /// localhost tile server, so tests never reach Thunderforest.
     #[doc(hidden)]
-    pub fn set_dark_override(&self, provider: Option<TileProvider>) {
-        self.write().dark_override = provider;
+    pub fn set_dark_request_url(&self, url: Option<String>) {
+        self.write().dark_request_url = url;
+    }
+
+    /// The provider whose URL the tiles of `p` are requested from: `p`, or for Transport Dark
+    /// the URL of [`Self::set_dark_request_url`] without a key.
+    fn request_provider(&self, p: &TileProvider) -> TileProvider {
+        match &self.read().dark_request_url {
+            Some(url) if p.name == TRANSPORT_DARK_NAME => TileProvider {
+                url: url.clone(),
+                api_key: Secret::default(),
+                ..p.clone()
+            },
+            _ => p.clone(),
+        }
     }
 
     /// The basemap of a map that would draw `chosen`. Light UI (`dark_ui` false) or the dark
@@ -489,11 +504,7 @@ impl TilePolicy {
             return Basemap::plain(chosen);
         }
         match (&st.dark_key, st.http_cache.is_some()) {
-            (Some(key), true) => Basemap::plain(
-                st.dark_override
-                    .clone()
-                    .unwrap_or_else(|| transport_dark(key)),
-            ),
+            (Some(key), true) => Basemap::plain(transport_dark(key)),
             _ => Basemap::darkened(chosen),
         }
     }
@@ -551,6 +562,14 @@ impl MapTiles {
         self.policy.as_ref().and_then(TilePolicy::http_cache)
     }
 
+    /// The provider the tiles of `p` are requested from ([`TilePolicy::request_provider`]).
+    fn request_provider(&self, p: &TileProvider) -> TileProvider {
+        match &self.policy {
+            Some(policy) => policy.request_provider(p),
+            None => p.clone(),
+        }
+    }
+
     /// Whether the layer stays cache-only (no HTTP fallback) in this pass.
     pub fn is_cache_only(&self) -> bool {
         !self.policy.as_ref().is_some_and(TilePolicy::may_download)
@@ -579,10 +598,14 @@ impl MapTiles {
 
     /// The map layer of `b`; `None` for a cache-only layer without a store (a blank map).
     pub fn layer(&self, b: &Basemap, ctx: &eframe::egui::Context) -> Option<StyledSources> {
-        let p = &b.provider;
         match self.http_cache() {
             Some(dir) => Some(styled(
-                http_source(p, self.store.clone(), &dir, ctx),
+                http_source(
+                    &self.request_provider(&b.provider),
+                    self.store.clone(),
+                    &dir,
+                    ctx,
+                ),
                 b.darkened,
                 ctx,
             )),
@@ -1286,15 +1309,15 @@ mod tests {
         p.set_http_cache(Some(cache.path().to_path_buf()));
         assert_eq!(follows.basemap(topo.clone(), true), td);
         assert_eq!(follows.basemap(topo.clone(), false), plain);
-        // The test seam stands in for Transport Dark only.
-        let local = TileProvider {
-            name: TRANSPORT_DARK_NAME,
-            url: "http://127.0.0.1:1/{z}/{x}/{y}.png".into(),
-            ..dark.clone()
-        };
-        p.set_dark_override(Some(local.clone()));
-        assert_eq!(follows.basemap(topo.clone(), true).provider, local);
+        // The test seam redirects only the Transport Dark requests, never the basemap.
+        let local = "http://127.0.0.1:1/{z}/{x}/{y}.png";
+        p.set_dark_request_url(Some(local.into()));
+        assert_eq!(follows.basemap(topo.clone(), true), td);
         assert_eq!(follows.basemap(topo.clone(), false), plain);
+        let req = follows.request_provider(&td.provider);
+        assert_eq!((req.name, req.url.as_str()), (TRANSPORT_DARK_NAME, local));
+        assert!(req.api_key.is_empty());
+        assert_eq!(follows.request_provider(&topo), topo);
         p.set_dark_key(None);
         assert_eq!(follows.basemap(topo.clone(), true), darkened);
         // Cache-only maps have no policy: dark UI darkens their own (or override) provider.

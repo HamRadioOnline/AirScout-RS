@@ -4,7 +4,7 @@
 mod gui_ref;
 
 use airscout::app::{BottomTab, ControlTab, MapTab, PathEntry};
-use airscout::tiles::{take_map_probes, transport_dark, MapProbe, TileProvider};
+use airscout::tiles::{take_map_probes, transport_dark, MapProbe};
 use airscout::ui::forms::trace::{self, Entry, Kind};
 use airscout::ui::options::OptionsTab;
 use airscout::ui::palette::contrast_ratio;
@@ -579,17 +579,10 @@ fn every_options_page_keeps_its_layout_in_light_mode() {
     assert_window("OptionsDlg", &merged);
 }
 
-/// A provider named Transport Dark on the localhost `server`, the stand-in for the real one
-/// ([`airscout::tiles::TilePolicy::set_dark_override`]): tests never reach Thunderforest.
-fn local_transport_dark(server: &TileServer) -> TileProvider {
-    TileProvider {
-        name: airscout::tiles::TRANSPORT_DARK_NAME,
-        ..server.provider()
-    }
-}
-
-/// A shell with `s` whose chosen provider is `chosen` and whose Transport Dark is `dark`, both
-/// on localhost; with `download` the maps may download into the shell's tile cache.
+/// A shell with `s` whose chosen provider is `chosen` on localhost. Transport Dark stays the
+/// real provider, but its tile requests go to `dark` on localhost
+/// ([`airscout::tiles::TilePolicy::set_dark_request_url`]), so tests never reach Thunderforest.
+/// With `download` the maps may download into the shell's tile cache.
 fn map_shell(s: Settings, chosen: &TileServer, dark: &TileServer, download: bool) -> Shell {
     // As `main` does before the first HTTP client.
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -597,7 +590,7 @@ fn map_shell(s: Settings, chosen: &TileServer, dark: &TileServer, download: bool
     let dir = airscout::tiles::tiles_cache_dir(sh.data_dir.path());
     let policy = &sh.state().tile_policy;
     policy.set_provider_override(Some(chosen.provider()));
-    policy.set_dark_override(Some(local_transport_dark(dark)));
+    policy.set_dark_request_url(Some(dark.url.clone()));
     policy.set_http_cache(download.then_some(dir));
     sh
 }
@@ -644,29 +637,26 @@ fn dark_with_key() -> Settings {
     s
 }
 
-/// With a key and downloads allowed every dark map draws Transport Dark, not darkened, and loads
-/// it over HTTP (the store has no Transport Dark tiles). The probe keeps the `{apikey}`
-/// template; only localhost is contacted.
+/// With a key and downloads allowed every dark map draws the real Transport Dark, not darkened:
+/// the probe keeps the `{apikey}` template and never the key. The store has no Transport Dark
+/// tiles, so they load over HTTP; the requests go to the localhost stand-in only.
 #[test]
 fn dark_maps_probe_transport_dark_with_a_key() {
     let (chosen, dark) = (tile_server(), tile_server());
     let mut sh = map_shell(dark_with_key(), &chosen, &dark, true);
     let probes = every_map_probe(&mut sh);
-    let other = other_probes(&probes, &dark.url, false, false);
+    let template = "https://tile.thunderforest.com/transport-dark/{z}/{x}/{y}.png?apikey={apikey}";
+    assert_eq!(transport_dark(&Secret::from("TE1STKEY")).url, template);
+    let other = other_probes(&probes, template, false, false);
     assert!(other.is_empty(), "{other:#?}");
+    assert!(probes.iter().all(|p| !p.url.contains("TE1STKEY")));
     let until = Instant::now() + Duration::from_secs(5);
     while dark.hits() == 0 && Instant::now() < until {
         sh.harness.step();
         std::thread::sleep(Duration::from_millis(10));
     }
     assert!(dark.hits() > 0, "Transport Dark tiles load over HTTP");
-    assert!(probes.iter().all(|p| !p.url.contains("TE1STKEY")));
-    // Without the stand-in the policy picks the real Transport Dark template with the key.
-    let policy = &sh.state().tile_policy;
-    policy.set_dark_override(None);
-    let b = policy.basemap(chosen.provider(), true);
-    assert_eq!(b.provider, transport_dark(&Secret::from("TE1STKEY")));
-    assert!(!b.darkened);
+    assert_eq!(chosen.hits(), 0);
 }
 
 /// Without a key the dark maps darken the chosen provider's tiles.
