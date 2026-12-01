@@ -261,5 +261,38 @@ class MacosTests(unittest.TestCase):
                         self.assertNotIn(line, result.stderr)
 
 
+class VerifyMacosVersionTests(unittest.TestCase):
+    """verify-macos.sh must derive the same bundle versions as the builder."""
+
+    DERIVATION = re.compile(
+        r"^(IFS=\. read -r u1 u2 u3 u4 ppp <<< \"\$\w+\"\n"
+        r"short_version=.*\n(?:#.*\n)?bundle_version=.*)$", re.M)
+
+    def derive(self, script, version):
+        source = script.read_text()
+        match = self.DERIVATION.search(source)
+        self.assertTrue(match, f"{script.name}: no version derivation")
+        snippet = re.sub(r"<<< \"\$\w+\"", '<<< "$version"', match.group(1))
+        result = run("bash", "-c", snippet + '\necho "$short_version $bundle_version"',
+                     env=dict(os.environ, version=version))
+        return tuple(result.stdout.split())
+
+    def test_verify_derives_the_builder_forms(self):
+        sys.path.insert(0, str(ROOT / "packaging/release"))
+        import collect
+        verify = ROOT / "packaging/tests/hosted/verify-macos.sh"
+        build = MACOS / "build-signed-dmg.sh"
+        for version in ("1.4.5.1.001", "1.4.5.1.010", "2.0.0.0.999", "1.4.6.12.034"):
+            expected = collect.macos_versions(version)
+            self.assertEqual(self.derive(build, version), expected)
+            self.assertEqual(self.derive(verify, version), expected)
+
+    def test_verify_checks_both_plist_keys_against_derived_forms(self):
+        source = (ROOT / "packaging/tests/hosted/verify-macos.sh").read_text()
+        self.assertRegex(source, r"CFBundleShortVersionString.*== \"\$short_version\"")
+        self.assertRegex(source, r"CFBundleVersion.*== \"\$bundle_version\"")
+        self.assertNotRegex(source, r"CFBundleShortVersionString.*== \"\$version\"")
+
+
 if __name__ == "__main__":
     unittest.main()

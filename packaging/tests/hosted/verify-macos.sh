@@ -17,7 +17,12 @@ trap 'hdiutil detach "$mount" -quiet || hdiutil detach "$mount" -force -quiet; r
 app="$mount/AirScout-RS.app"
 bins="$app/Contents/MacOS"
 [[ $(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Contents/Info.plist") == io.github.hamradioonline.AirScoutRS ]]
-[[ $(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist") == "$version" ]]
+IFS=. read -r u1 u2 u3 u4 ppp <<< "$version"
+short_version="$u1.$u2.$u3"
+# Cargo form U1.U2.(U3*1000000+U4*1000+PPP); 10# blocks octal reading of PPP.
+bundle_version="$u1.$u2.$((u3 * 1000000 + u4 * 1000 + 10#$ppp))"
+[[ $(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist") == "$short_version" ]]
+[[ $(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Contents/Info.plist") == "$bundle_version" ]]
 
 case "${APPLE_SIGNING:-unsigned}" in
     signed)

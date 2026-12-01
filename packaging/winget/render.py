@@ -14,7 +14,7 @@ from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "release"))
-from collect import file, read_json, require, sha256, tag_info
+from collect import file, msi_version, read_json, require, sha256, tag_info
 
 PUBLISHER = "HamRadioOnline"
 APP = "AirScout-RS"
@@ -110,6 +110,8 @@ def msi_properties(path):
 def render(tag, sums, output):
     version = stable_version(tag)
     assets = verify_msis(tag, version, sums)
+    # The MSI carries the four-field form; WinGet matches that ARP version.
+    msi = msi_version(version)
     installers = []
     product_codes = set()
     upgrade_codes = set()
@@ -117,7 +119,7 @@ def render(tag, sums, output):
         path, digest = assets[arch]
         properties = msi_properties(path)
         require((properties["ProductName"], properties["Manufacturer"], properties["ProductVersion"])
-                == (APP, PUBLISHER, version), f"Unexpected MSI product identity: {path.name}")
+                == (APP, PUBLISHER, msi), f"Unexpected MSI product identity: {path.name}")
         product, upgrade = (properties[key].upper() for key in ("ProductCode", "UpgradeCode"))
         guid = r"\{[0-9A-F]{8}-(?:[0-9A-F]{4}-){3}[0-9A-F]{12}\}"
         require(re.fullmatch(guid, product) and re.fullmatch(guid, upgrade),
@@ -131,6 +133,7 @@ def render(tag, sums, output):
   AppsAndFeaturesEntries:
   - DisplayName: {APP}
     Publisher: {PUBLISHER}
+    DisplayVersion: {msi}
     ProductCode: '{product}'
     UpgradeCode: '{upgrade}'
 """)

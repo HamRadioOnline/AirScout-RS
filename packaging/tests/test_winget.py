@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from test_release import ROOT, VERSION, WORKFLOWS, run, workflow_jobs, yaml
+from test_release import ROOT, VERSION, WORKFLOWS, collect_module, run, workflow_jobs, yaml
 
 RENDER = ROOT / "packaging/winget/render.py"
 ID = "HamRadioOnline.AirScout-RS"
@@ -16,6 +16,7 @@ TAG = f"v{VERSION}"
 ARCHES = {"x64": "windows-x86_64", "arm64": "windows-arm64", "x86": "windows-i686"}
 PRODUCT = {arch: f"{{12345678-0000-4444-8888-{index:012d}}}"
            for index, arch in enumerate(ARCHES, 1)}
+MSI_VERSION = collect_module.msi_version(VERSION)
 UPGRADE = "{5CEC7FA4-CCAD-467A-91D1-759E51F78ADD}"
 
 
@@ -47,7 +48,7 @@ def msi_identity(path):
     arch = next(arch for arch, slug in ARCHES.items() if path.stem.endswith(slug))
     return {"ProductCode": PRODUCT[arch], "UpgradeCode": UPGRADE,
             "ProductName": "AirScout-RS", "Manufacturer": "HamRadioOnline",
-            "ProductVersion": VERSION}
+            "ProductVersion": MSI_VERSION}
 
 
 class WingetTests(unittest.TestCase):
@@ -84,6 +85,8 @@ class WingetTests(unittest.TestCase):
                 self.assertIn(f"InstallerSha256: {asset['sha256'].upper()}\n", block)
                 self.assertIn(f"ProductCode: '{PRODUCT[arch]}'\n", block)
                 self.assertIn(f"UpgradeCode: '{UPGRADE}'\n", block)
+                # WinGet matches the installed ARP version, which is the MSI form.
+                self.assertIn(f"    DisplayVersion: {MSI_VERSION}\n", block)
             if yaml:
                 self.assertEqual(set(entry["Architecture"] for entry in
                                      yaml.safe_load(installers)["Installers"]), set(ARCHES))
@@ -112,6 +115,17 @@ class WingetTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         module.render(tag, sums, directory / "output")
                 self.assertFalse(list(directory.rglob("*.yaml")))
+
+    def test_msi_product_version_must_be_the_derived_msi_form(self):
+        module = renderer()
+        for wrong in (VERSION, "0.1.0", "1.4.5.1002"):
+            with self.subTest(product_version=wrong), tempfile.TemporaryDirectory() as tmp:
+                directory = Path(tmp)
+                checksums, _ = fixture(directory)
+                with patch.object(module, "msi_properties", side_effect=lambda path: dict(
+                        msi_identity(path), ProductVersion=wrong)):
+                    with self.assertRaises(ValueError):
+                        module.render(TAG, checksums, directory / "output")
 
     def test_no_pr_without_signing_or_token(self):
         with tempfile.TemporaryDirectory() as tmp:
