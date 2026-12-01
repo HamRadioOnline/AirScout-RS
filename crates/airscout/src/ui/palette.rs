@@ -189,6 +189,9 @@ pub const MAP_ELEVATION_TEXT: Pair = pair(Color32::BLACK, Color32::WHITE);
 pub const MAP_LABEL_BACKING: Pair = pair(Color32::TRANSPARENT, rgba(0, 0, 0, 170));
 /// The plate of the tracking readout and the rig panel.
 pub const MAP_READOUT_BG: Pair = pair(rgba(255, 255, 255, 200), rgba(24, 24, 24, 230));
+/// The gray (no potential) plane icons on the map ([`map_plane`]); dark: lighter, to read on
+/// the dark basemap.
+pub const MAP_PLANE_GRAY: Pair = pair(rgb(128, 128, 128), gray(200));
 
 /// Every pair by name, one per line so later windows can add theirs.
 pub const ALL: &[(&str, Pair)] = &[
@@ -274,6 +277,7 @@ pub const ALL: &[(&str, Pair)] = &[
     ("MAP_ELEVATION_TEXT", MAP_ELEVATION_TEXT),
     ("MAP_LABEL_BACKING", MAP_LABEL_BACKING),
     ("MAP_READOUT_BG", MAP_READOUT_BG),
+    ("MAP_PLANE_GRAY", MAP_PLANE_GRAY),
 ];
 
 /// Every text pair with the background pair it is drawn on, one per line. Translucent
@@ -331,6 +335,17 @@ pub const fn plane_text(c: PlaneColor) -> Pair {
         PlaneColor::Red => PLANE_RED_TEXT,
         PlaneColor::DarkOrange => PLANE_ORANGE_TEXT,
         PlaneColor::Gray => PLANE_GRAY_TEXT,
+    }
+}
+
+/// The plane icon colour of a plane colour class on the map, chosen by the tiles: dark on the
+/// dark basemap. Only the gray icon changes; the light values are [`crate::style::rgb`].
+pub const fn map_plane(c: PlaneColor) -> Pair {
+    match c {
+        PlaneColor::Magenta => pair(rgb(255, 0, 255), rgb(255, 0, 255)),
+        PlaneColor::Red => pair(rgb(255, 0, 0), rgb(255, 0, 0)),
+        PlaneColor::DarkOrange => pair(rgb(255, 140, 0), rgb(255, 140, 0)),
+        PlaneColor::Gray => MAP_PLANE_GRAY,
     }
 }
 
@@ -650,6 +665,7 @@ mod tests {
             "MAP_READOUT_BG",
             Color32::from_rgba_unmultiplied_const(255, 255, 255, 200),
         ),
+        ("MAP_PLANE_GRAY", Color32::from_rgb(128, 128, 128)),
     ];
 
     #[test]
@@ -779,6 +795,30 @@ mod tests {
                 TEXT_ON.iter().any(|(_, t, b)| *t == text && *b == back),
                 "{fg:?} on {bg:?} is not in TEXT_ON"
             );
+        }
+    }
+
+    /// The plane icons on the map: light keeps the plane colour; on the dark basemap the gray
+    /// (no potential) icon is lighter and reads as a graphic (3:1), the others keep their colour.
+    #[test]
+    fn gray_plane_icons_read_on_dark_tiles() {
+        use crate::style::{rgb, PlaneColor};
+        for c in [
+            PlaneColor::Magenta,
+            PlaneColor::Red,
+            PlaneColor::DarkOrange,
+            PlaneColor::Gray,
+        ] {
+            let [r, g, b] = rgb(c);
+            let plane = Color32::from_rgb(r, g, b);
+            assert_eq!(map_plane(c).light, plane, "{c:?}");
+            if c != PlaneColor::Gray {
+                assert_eq!(map_plane(c).dark, plane, "{c:?}");
+            }
+        }
+        for ground in on_tiles::dark_grounds() {
+            let ratio = contrast_ratio(map_plane(PlaneColor::Gray).dark, ground);
+            assert!(ratio >= 3.0, "{ground:?}: {ratio:.2}");
         }
     }
 

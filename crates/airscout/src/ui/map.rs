@@ -8,7 +8,7 @@ use crate::app::AppState;
 use crate::overlay_image::{self, OverlayImage, OverlayLayer};
 use crate::overlays::{self, LocatorCell, PathOverlay};
 use crate::services::{AirportMark, WatchMark};
-use crate::style::{plane_color, plane_icon_px, rgb, tooltip_lines};
+use crate::style::{plane_color, plane_icon_px, tooltip_lines};
 use crate::tiles::{self, Basemap};
 pub use crate::ui::map_geom::{bbox_of, fit_view};
 use crate::ui::map_geom::{beam_wedges, contains, hit_plane, pad, paths_bbox, HIT_SLACK_PX};
@@ -329,7 +329,7 @@ impl MapView {
             if let Some(plane) = &self.nearest_plane {
                 let pos = frame.pos(GPoint::new(plane.lat, plane.lon));
                 let size = plane_icon_px(plane.category, gui.planes_icon_size) as f32;
-                let fill = color(rgb(plane_color(plane.potential)));
+                let fill = palette::map_plane(plane_color(plane.potential)).get(frame.tiles_dark);
                 frame.plane_icon(pos, size, plane.track, fill);
                 if response
                     .hover_pos()
@@ -667,10 +667,6 @@ pub fn fit_due(
     ready && entries > 0 && fitted_for != Some(path_gen)
 }
 
-fn color(c: [u8; 3]) -> Color32 {
-    Color32::from_rgb(c[0], c[1], c[2])
-}
-
 /// Everything one frame needs to paint.
 struct Frame<'a> {
     painter: Painter,
@@ -907,7 +903,8 @@ impl Frame<'_> {
                 continue;
             }
             let size = plane_icon_px(p.category, gui.planes_icon_size) as f32;
-            self.plane_icon(c, size, p.track, color(rgb(plane_color(p.potential))));
+            let fill = palette::map_plane(plane_color(p.potential)).get(self.tiles_dark);
+            self.plane_icon(c, size, p.track, fill);
             if st.selected.as_deref() == Some(p.hex.as_str()) {
                 selected = Some((p, c));
             }
