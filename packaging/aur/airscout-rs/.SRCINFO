@@ -36,6 +36,7 @@ pkgbase = airscout-rs
 	provides = airscout-rs
 	conflicts = airscout-rs-bin
 	conflicts = airscout-rs-git
+	options = !lto
 	backup = etc/airscout-planeserver/planeserver.toml
 	source = airscout-rs-1.4.5.1.001-source.tar.gz::https://github.com/HamRadioOnline/AirScout-RS/releases/download/v1.4.5.1.001/airscout-rs-1.4.5.1.001-source.tar.gz
 	sha256sums = SKIP

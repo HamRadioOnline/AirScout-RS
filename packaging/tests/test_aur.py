@@ -56,6 +56,7 @@ def pkgbuild_fields(path):
         'emit conflicts "${conflicts[@]}"\n'
         'emit install "${install}"\n'
         'emit backup "${backup[@]}"\n'
+        'emit options "${options[@]}"\n'
         'emit source "${source[@]}"\n'
         'emit sha256sums "${sha256sums[@]}"\n'
         'emit source_x86_64 "${source_x86_64[@]}"\n'
@@ -154,6 +155,12 @@ class AurTests(unittest.TestCase):
 
                 conflicts = set(fields["conflicts"])
                 self.assertEqual(conflicts, set(PACKAGES) - {name})
+                # makepkg's default LTO flags turn the bundled SQLite into GCC LTO
+                # objects that rust-lld cannot link, so source builds disable LTO.
+                if name == "airscout-rs-bin":
+                    self.assertNotIn("options", fields)
+                else:
+                    self.assertEqual(fields["options"], ["!lto"])
 
         # source-versus-bin strategy. ${pkgver} expands when the PKGBUILD is
         # sourced, so the field values are concrete, but the raw text stays a
@@ -214,6 +221,7 @@ class AurTests(unittest.TestCase):
                 self.assertEqual(set(src["conflicts"]), set(pkgs["conflicts"]))
                 self.assertEqual(set(src["install"]), set(pkgs["install"]))
                 self.assertEqual(set(src["backup"]), set(pkgs["backup"]))
+                self.assertEqual(set(src.get("options", [])), set(pkgs.get("options", [])))
                 sources = set(pkgs.get("source", [])) | set(
                     sum((pkgs.get(f"source_{arch}", []) for arch in ARCH_SLUGS), []))
                 checksums = set(pkgs.get("sha256sums", [])) | set(

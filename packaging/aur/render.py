@@ -47,6 +47,9 @@ def _header(pkgname, pkgver, pkgdesc, conflicts, makedepends):
     ]
     if makedepends:
         lines.append(f"makedepends={_list(makedepends)}")
+        # makepkg's default LTO flags make the bundled SQLite GCC LTO objects,
+        # which rust-lld cannot link (undefined sqlite3_* symbols).
+        lines.append("options=('!lto')")
     lines += [
         "provides=('airscout-rs')",
         f"conflicts={_list(conflicts)}",

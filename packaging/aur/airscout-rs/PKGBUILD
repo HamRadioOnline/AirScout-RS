@@ -8,6 +8,7 @@ url="https://github.com/HamRadioOnline/AirScout-RS"
 license=('GPL-3.0-only')
 depends=('glibc' 'libgcc' 'gtk3' 'alsa-lib' 'libayatana-appindicator' 'xdotool' 'libx11' 'libxkbcommon' 'libxkbcommon-x11' 'wayland' 'libglvnd' 'mesa' 'vulkan-icd-loader' 'vulkan-swrast' 'adwaita-icon-theme' 'hicolor-icon-theme' 'systemd')
 makedepends=('cargo' 'gcc' 'pkgconf' 'gtk3' 'alsa-lib' 'libayatana-appindicator' 'xdotool')
+options=('!lto')
 provides=('airscout-rs')
 conflicts=('airscout-rs-bin' 'airscout-rs-git')
 backup=('etc/airscout-planeserver/planeserver.toml')
