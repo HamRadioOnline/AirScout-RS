@@ -2,3 +2,11 @@
 /.superpowers
 tools/golden-harness/bin/
 tools/golden-harness/obj/
+tools/bench-harness/bin/
+tools/bench-harness/obj/
+tools/bench-driver/bin/
+tools/bench-driver/obj/
+tools/bench-driver.Tests/bin/
+tools/bench-driver.Tests/obj/
+tools/bench/tests/__pycache__/
+tools/bench/__pycache__/

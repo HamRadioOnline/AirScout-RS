@@ -124,6 +124,25 @@ the release notes, then continue with
 - [Network sockets and ports](docs/network.md)
 - [CLI examples, utilities and golden tests](docs/tools.md)
 
+## Performance
+
+AirScout-RS 1.4.5.1.003 was benchmarked against the C# AirScout 1.4.5.1 on a
+Windows 10 VM (4 vCPU, 4 GB RAM), with a pre-registered protocol and all runs
+kept. The [results with graphs](docs/benchmarks/results.md) show both
+directions:
+
+- Better: the main window answers after 0.3 s instead of 13.6 s; CPU under load
+  is 0.36x to 0.43x of the original; peak working set is about 0.37x.
+- Worse: the propagation and elevation core is 2.4x to 16x slower than the C#
+  code; the first feed request comes later (Play is required first); private
+  memory is 1.2x to 1.6x; the download is 1.4x larger.
+
+The [protocol](docs/benchmarks/protocol.md), the raw CSVs, the
+[pilot runs](docs/benchmarks/pilot/README.md) and the limits of the setup are
+in `docs/benchmarks/`. The tooling is in `crates/as-bench` (Rust compute core),
+`tools/bench-harness` (C# compute core), `tools/bench-driver` (app black box)
+and `tools/bench` (VM orchestration and report).
+
 ## Logic fixes and upstream
 
 The port first reproduced upstream behaviour 1:1, including its defects

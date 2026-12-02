@@ -1,0 +1,149 @@
+2026-12-02 12:25:02.628  run-bench.ps1 -Phase startup -Out C:\bench\results\pilot -Pilot
+2026-12-02 12:25:02.721  session 2, active console session 2, user bench, host BENCH-WIN10
+2026-12-02 12:25:02.737  console session check ok
+2026-12-02 12:25:02.971  protocol sha256 c69231392a951878eb96e35ed80175972246165b83651d83357f48aafa9ce7a7  C:\bench\src\docs\benchmarks\protocol.md
+2026-12-02 12:25:02.971  protocol sha256 c69231392a951878eb96e35ed80175972246165b83651d83357f48aafa9ce7a7  C:\bench\rs\docs\benchmarks\protocol.md
+2026-12-02 12:25:02.987  protocol sha256 c69231392a951878eb96e35ed80175972246165b83651d83357f48aafa9ce7a7  C:\bench\protocol.md (all three equal)
+2026-12-02 12:25:02.987  output   C:\bench\results\pilot\startup.csv
+2026-12-02 12:25:03.268  prepared state csharp : C:\bench\apps\prepared\csharp\state -> C:\Users\bench\AppData\Local\DL2ALF (firstrun data)
+2026-12-02 12:25:03.284  prepared state rust : C:\bench\apps\prepared\rust\state -> C:\Users\bench\AppData\Roaming\airscout\AirScout-RS (firstrun data)
+2026-12-02 12:25:03.300  found    C:\bench\out-driver\bench-driver.exe
+2026-12-02 12:25:03.300  found    C:\bench\apps\original\AirScout.exe
+2026-12-02 12:25:03.300  found    C:\bench\apps\rs\AirScout-RS-v1.4.5.1.003-windows-x86_64\airscout.exe
+2026-12-02 12:25:04.331  current total cpu 0 % (GetSystemTimes over 1 s)
+2026-12-02 12:25:04.331  === phase startup
+2026-12-02 12:25:04.362  === cell startup: 2 runs per side, ABBA order, max 3 replacements per side (appended at the end of the cell)
+2026-12-02 12:25:04.378  run list   1: startup run 1 rust
+2026-12-02 12:25:04.378  run list   2: startup run 1 csharp
+2026-12-02 12:25:04.378  run list   3: startup run 2 csharp
+2026-12-02 12:25:04.393  run list   4: startup run 2 rust
+2026-12-02 12:25:04.393  --- startup run 1 side rust
+2026-12-02 12:25:04.409  no leftover AirScout* processes
+2026-12-02 12:25:04.425  exec: "robocopy.exe" C:\bench\apps\prepared\rust\state C:\Users\bench\AppData\Roaming\airscout\AirScout-RS /MIR /XJ /NFL /NDL /NJH /NJS /R:1 /W:1
+2026-12-02 12:25:04.456      | 
+2026-12-02 12:25:04.456      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\aster1.db3-shm
+2026-12-02 12:25:04.456      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\aster1.db3-wal
+2026-12-02 12:25:04.456      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\aster3.db3-shm
+2026-12-02 12:25:04.456      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\aster3.db3-wal
+2026-12-02 12:25:04.456      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\globe.db3-shm
+2026-12-02 12:25:04.471      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\globe.db3-wal
+2026-12-02 12:25:04.471      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\maptiles.gmdb-shm
+2026-12-02 12:25:04.471      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\maptiles.gmdb-wal
+2026-12-02 12:25:04.471      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_aster1.db3-shm
+2026-12-02 12:25:04.471      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_aster1.db3-wal
+2026-12-02 12:25:04.471      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_aster3.db3-shm
+2026-12-02 12:25:04.471      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_aster3.db3-wal
+2026-12-02 12:25:04.471      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_globe.db3-shm
+2026-12-02 12:25:04.471      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_globe.db3-wal
+2026-12-02 12:25:04.471      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_srtm1.db3-shm
+2026-12-02 12:25:04.487      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_srtm1.db3-wal
+2026-12-02 12:25:04.487      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_srtm3.db3-shm
+2026-12-02 12:25:04.487      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_srtm3.db3-wal
+2026-12-02 12:25:04.487      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\srtm1.db3-shm
+2026-12-02 12:25:04.487      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\srtm1.db3-wal
+2026-12-02 12:25:04.487      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\srtm3.db3-shm
+2026-12-02 12:25:04.487      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\srtm3.db3-wal
+2026-12-02 12:25:04.487      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\stations.db3-shm
+2026-12-02 12:25:04.487      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\stations.db3-wal
+2026-12-02 12:25:04.503  exit code 2
+2026-12-02 12:25:20.643  cpu idle reached after 16 s (last 10 s: 0 0 0 0 0 0 0 0 0,4 0 %)
+2026-12-02 12:25:20.643  exec: "C:\bench\out-driver\bench-driver.exe" startup --side rust --exe C:\bench\apps\rs\AirScout-RS-v1.4.5.1.003-windows-x86_64\airscout.exe --run 1 --out C:\bench\results\pilot\parts\startup-rust-1.csv --protocol C:\bench\protocol.md
+2026-12-02 12:25:52.059      | [feed] +31.258s GET /VirtualRadar/AircraftList.json?fSBnd=35&fNBnd=60&fWBnd=-15&fEBnd=30 -> 0 planes (request 1)
+2026-12-02 12:26:20.952      | c69231392a951878eb96e35ed80175972246165b83651d83357f48aafa9ce7a7,startup_t1,rust,rust,,,1,,328.14,ms,ok,window=Window Class|AirScout-RS;play_at_ms=29045
+2026-12-02 12:26:20.952      | c69231392a951878eb96e35ed80175972246165b83651d83357f48aafa9ce7a7,startup_t2,rust,rust,,,1,,30339.628,ms,ok,planes_served=0
+2026-12-02 12:26:20.952      | c69231392a951878eb96e35ed80175972246165b83651d83357f48aafa9ce7a7,ram_private_idle,rust,rust,,,1,,310521856,bytes,ok,
+2026-12-02 12:26:20.967      | c69231392a951878eb96e35ed80175972246165b83651d83357f48aafa9ce7a7,ram_peak_idle,rust,rust,,,1,,101163008,bytes,ok,
+2026-12-02 12:26:20.967  exit code 0
+2026-12-02 12:26:21.030      row startup_t1=328.14 ms ok window=Window Class|AirScout-RS;play_at_ms=29045
+2026-12-02 12:26:21.046      row startup_t2=30339.628 ms ok planes_served=0
+2026-12-02 12:26:21.046      row ram_private_idle=310521856 bytes ok 
+2026-12-02 12:26:21.046      row ram_peak_idle=101163008 bytes ok 
+2026-12-02 12:26:21.108  pilot note (startup_t1 rust rust  level= run=1 status=ok): window=Window Class|AirScout-RS;play_at_ms=29045
+2026-12-02 12:26:21.155  pilot note (startup_t2 rust rust  level= run=1 status=ok): planes_served=0
+2026-12-02 12:26:21.171  --- startup run 1 side csharp
+2026-12-02 12:26:21.186  no leftover AirScout* processes
+2026-12-02 12:26:21.186  exec: "robocopy.exe" C:\bench\apps\prepared\csharp\state C:\Users\bench\AppData\Local\DL2ALF /MIR /XJ /NFL /NDL /NJH /NJS /R:1 /W:1
+2026-12-02 12:26:21.264      | 
+2026-12-02 12:26:21.264  exit code 1
+2026-12-02 12:26:31.374  cpu idle reached after 10 s (last 10 s: 1,2 0 0 0 0 0 0 0 0 0 %)
+2026-12-02 12:26:31.374  exec: "C:\bench\out-driver\bench-driver.exe" startup --side csharp --exe C:\bench\apps\original\AirScout.exe --run 1 --out C:\bench\results\pilot\parts\startup-csharp-1.csv --protocol C:\bench\protocol.md
+2026-12-02 12:27:35.336      | [feed] +63.859s GET /VirtualRadar/AircraftList.json?fSBnd=35&fNBnd=60&fWBnd=-15&fEBnd=30 -> 0 planes (request 1)
+2026-12-02 12:28:32.346      | c69231392a951878eb96e35ed80175972246165b83651d83357f48aafa9ce7a7,startup_t1,csharp,net48,,,1,,62047.792,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=94434
+2026-12-02 12:28:32.346      | c69231392a951878eb96e35ed80175972246165b83651d83357f48aafa9ce7a7,startup_t2,csharp,net48,,,1,,63798.231,ms,ok,planes_served=0
+2026-12-02 12:28:32.346      | c69231392a951878eb96e35ed80175972246165b83651d83357f48aafa9ce7a7,ram_private_idle,csharp,net48,,,1,,128294912,bytes,ok,
+2026-12-02 12:28:32.346      | c69231392a951878eb96e35ed80175972246165b83651d83357f48aafa9ce7a7,ram_peak_idle,csharp,net48,,,1,,172642304,bytes,ok,
+2026-12-02 12:28:32.362  exit code 0
+2026-12-02 12:28:32.362      row startup_t1=62047.792 ms ok window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=94434
+2026-12-02 12:28:32.362      row startup_t2=63798.231 ms ok planes_served=0
+2026-12-02 12:28:32.378      row ram_private_idle=128294912 bytes ok 
+2026-12-02 12:28:32.378      row ram_peak_idle=172642304 bytes ok 
+2026-12-02 12:28:32.393  pilot note (startup_t1 csharp net48  level= run=1 status=ok): window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=94434
+2026-12-02 12:28:32.393  pilot note (startup_t2 csharp net48  level= run=1 status=ok): planes_served=0
+2026-12-02 12:28:32.409  --- startup run 2 side csharp
+2026-12-02 12:28:32.409  no leftover AirScout* processes
+2026-12-02 12:28:32.409  exec: "robocopy.exe" C:\bench\apps\prepared\csharp\state C:\Users\bench\AppData\Local\DL2ALF /MIR /XJ /NFL /NDL /NJH /NJS /R:1 /W:1
+2026-12-02 12:28:32.456      | 
+2026-12-02 12:28:32.518      | 	  *EXTRA Datei		     149	C:\Users\bench\AppData\Local\DL2ALF\AirScout\Tmp\vrsplanes.json
+2026-12-02 12:28:32.518  exit code 3
+2026-12-02 12:28:42.565  cpu idle reached after 10 s (last 10 s: 0,8 0 0 0 0 0,4 0,4 0 0 0 %)
+2026-12-02 12:28:42.565  exec: "C:\bench\out-driver\bench-driver.exe" startup --side csharp --exe C:\bench\apps\original\AirScout.exe --run 2 --out C:\bench\results\pilot\parts\startup-csharp-2.csv --protocol C:\bench\protocol.md
+2026-12-02 12:29:45.979      | [feed] +63.304s GET /VirtualRadar/AircraftList.json?fSBnd=35&fNBnd=60&fWBnd=-15&fEBnd=30 -> 0 planes (request 1)
+2026-12-02 12:30:42.285      | c69231392a951878eb96e35ed80175972246165b83651d83357f48aafa9ce7a7,startup_t1,csharp,net48,,,2,,61455.183,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=93543
+2026-12-02 12:30:42.285      | c69231392a951878eb96e35ed80175972246165b83651d83357f48aafa9ce7a7,startup_t2,csharp,net48,,,2,,63235.806,ms,ok,planes_served=0
+2026-12-02 12:30:42.300      | c69231392a951878eb96e35ed80175972246165b83651d83357f48aafa9ce7a7,ram_private_idle,csharp,net48,,,2,,122683392,bytes,ok,
+2026-12-02 12:30:42.300      | c69231392a951878eb96e35ed80175972246165b83651d83357f48aafa9ce7a7,ram_peak_idle,csharp,net48,,,2,,166899712,bytes,ok,
+2026-12-02 12:30:42.300  exit code 0
+2026-12-02 12:30:42.316      row startup_t1=61455.183 ms ok window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=93543
+2026-12-02 12:30:42.316      row startup_t2=63235.806 ms ok planes_served=0
+2026-12-02 12:30:42.316      row ram_private_idle=122683392 bytes ok 
+2026-12-02 12:30:42.316      row ram_peak_idle=166899712 bytes ok 
+2026-12-02 12:30:42.316  pilot note (startup_t1 csharp net48  level= run=2 status=ok): window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=93543
+2026-12-02 12:30:42.316  pilot note (startup_t2 csharp net48  level= run=2 status=ok): planes_served=0
+2026-12-02 12:30:42.332  --- startup run 2 side rust
+2026-12-02 12:30:42.332  no leftover AirScout* processes
+2026-12-02 12:30:42.347  exec: "robocopy.exe" C:\bench\apps\prepared\rust\state C:\Users\bench\AppData\Roaming\airscout\AirScout-RS /MIR /XJ /NFL /NDL /NJH /NJS /R:1 /W:1
+2026-12-02 12:30:42.363      | 
+2026-12-02 12:30:42.363      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\aircrafts.db3-shm
+2026-12-02 12:30:42.363      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\aircrafts.db3-wal
+2026-12-02 12:30:42.363      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\aster1.db3-shm
+2026-12-02 12:30:42.363      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\aster1.db3-wal
+2026-12-02 12:30:42.379      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\aster3.db3-shm
+2026-12-02 12:30:42.379      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\aster3.db3-wal
+2026-12-02 12:30:42.379      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\globe.db3-shm
+2026-12-02 12:30:42.379      | 	  *EXTRA Datei		   16512	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\globe.db3-wal
+2026-12-02 12:30:42.379      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\maptiles.gmdb-shm
+2026-12-02 12:30:42.379      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\maptiles.gmdb-wal
+2026-12-02 12:30:42.379      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_aster1.db3-shm
+2026-12-02 12:30:42.394      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_aster1.db3-wal
+2026-12-02 12:30:42.394      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_aster3.db3-shm
+2026-12-02 12:30:42.394      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_aster3.db3-wal
+2026-12-02 12:30:42.394      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_globe.db3-shm
+2026-12-02 12:30:42.394      | 	  *EXTRA Datei		    8272	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_globe.db3-wal
+2026-12-02 12:30:42.394      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_srtm1.db3-shm
+2026-12-02 12:30:42.394      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_srtm1.db3-wal
+2026-12-02 12:30:42.394      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_srtm3.db3-shm
+2026-12-02 12:30:42.394      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\propagation_srtm3.db3-wal
+2026-12-02 12:30:42.394      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\srtm1.db3-shm
+2026-12-02 12:30:42.410      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\srtm1.db3-wal
+2026-12-02 12:30:42.410      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\srtm3.db3-shm
+2026-12-02 12:30:42.410      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\srtm3.db3-wal
+2026-12-02 12:30:42.410      | 	  *EXTRA Datei		   32768	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\stations.db3-shm
+2026-12-02 12:30:42.410      | 	  *EXTRA Datei		       0	C:\Users\bench\AppData\Roaming\airscout\AirScout-RS\data\stations.db3-wal
+2026-12-02 12:30:42.410  exit code 2
+2026-12-02 12:30:52.472  cpu idle reached after 10 s (last 10 s: 0,8 0 0 0 0 0 0 0 0 0 %)
+2026-12-02 12:30:52.472  exec: "C:\bench\out-driver\bench-driver.exe" startup --side rust --exe C:\bench\apps\rs\AirScout-RS-v1.4.5.1.003-windows-x86_64\airscout.exe --run 2 --out C:\bench\results\pilot\parts\startup-rust-2.csv --protocol C:\bench\protocol.md
+2026-12-02 12:31:26.834      | [feed] +34.254s GET /VirtualRadar/AircraftList.json?fSBnd=35&fNBnd=60&fWBnd=-15&fEBnd=30 -> 0 planes (request 1)
+2026-12-02 12:31:55.072      | c69231392a951878eb96e35ed80175972246165b83651d83357f48aafa9ce7a7,startup_t1,rust,rust,,,2,,597.193,ms,ok,window=Window Class|AirScout-RS;play_at_ms=33943
+2026-12-02 12:31:55.072      | c69231392a951878eb96e35ed80175972246165b83651d83357f48aafa9ce7a7,startup_t2,rust,rust,,,2,,34128.667,ms,ok,planes_served=0
+2026-12-02 12:31:55.072      | c69231392a951878eb96e35ed80175972246165b83651d83357f48aafa9ce7a7,ram_private_idle,rust,rust,,,2,,307265536,bytes,ok,
+2026-12-02 12:31:55.072      | c69231392a951878eb96e35ed80175972246165b83651d83357f48aafa9ce7a7,ram_peak_idle,rust,rust,,,2,,99332096,bytes,ok,
+2026-12-02 12:31:55.087  exit code 0
+2026-12-02 12:31:55.087      row startup_t1=597.193 ms ok window=Window Class|AirScout-RS;play_at_ms=33943
+2026-12-02 12:31:55.087      row startup_t2=34128.667 ms ok planes_served=0
+2026-12-02 12:31:55.103      row ram_private_idle=307265536 bytes ok 
+2026-12-02 12:31:55.103      row ram_peak_idle=99332096 bytes ok 
+2026-12-02 12:31:55.103  pilot note (startup_t1 rust rust  level= run=2 status=ok): window=Window Class|AirScout-RS;play_at_ms=33943
+2026-12-02 12:31:55.118  pilot note (startup_t2 rust rust  level= run=2 status=ok): planes_served=0
+2026-12-02 12:31:55.118  cell startup done; replacements used csharp 0, rust 0
+2026-12-02 12:31:55.134  no leftover AirScout* processes
+2026-12-02 12:31:55.134  DONE

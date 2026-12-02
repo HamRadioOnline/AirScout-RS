@@ -1,0 +1,24 @@
+[package]
+name = "as-bench"
+description = "AirScout-RS compute benchmark: times the ported functions over the golden cases (std-only timing)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "as-bench"
+path = "src/main.rs"
+
+[dependencies]
+as-golden.workspace = true
+as-geo.workspace = true
+as-elevation.workspace = true
+as-propagation.workspace = true
+as-aircraft.workspace = true
+as-adsb.workspace = true
+elevation-tile-gen = { path = "../elevation-tile-gen" }
+serde_json.workspace = true
+chrono.workspace = true
+zip.workspace = true
+tempfile.workspace = true

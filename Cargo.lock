@@ -413,6 +413,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "as-bench"
+version = "1.4.5001003"
+dependencies = [
+ "as-adsb",
+ "as-aircraft",
+ "as-elevation",
+ "as-geo",
+ "as-golden",
+ "as-propagation",
+ "chrono",
+ "elevation-tile-gen",
+ "serde_json",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
 name = "as-cat"
 version = "1.4.5001003"
 dependencies = [

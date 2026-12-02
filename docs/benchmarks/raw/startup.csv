@@ -1,0 +1,201 @@
+protocol_sha256,metric,side,runtime,case,level,run,sample,value,unit,status,note
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,1,,704.88,ms,ok,window=Window Class|AirScout-RS;play_at_ms=29389
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,1,,818.692,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,1,,29633.175,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,1,,308584448,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,1,,100704256,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,1,,15117.214,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=47100
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,1,,15119.02,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,1,,16795.72,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,1,,202514432,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,1,,278900736,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,2,,17509.439,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=49618
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,2,,17511.018,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,2,,19382.793,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,2,,202862592,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,2,,275419136,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,2,,304.461,ms,ok,window=Window Class|AirScout-RS;play_at_ms=33526
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,2,,377.433,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,2,,33736.418,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,2,,308547584,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,2,,98598912,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,3,,301.143,ms,ok,window=Window Class|AirScout-RS;play_at_ms=33530
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,3,,381.332,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,3,,33742.361,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,3,,308686848,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,3,,97288192,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,3,,13244.119,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=45132
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,3,,13245.62,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,3,,14650.51,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,3,,185270272,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,3,,256094208,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,4,,13596.226,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=45408
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,4,,13597.594,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,4,,15493.961,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,4,,180715520,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,4,,259842048,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,4,,320.576,ms,ok,window=Window Class|AirScout-RS;play_at_ms=33184
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,4,,478.717,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,4,,33308.727,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,4,,309137408,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,4,,98226176,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,5,,293.623,ms,ok,window=Window Class|AirScout-RS;play_at_ms=33682
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,5,,381.085,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,5,,33867.993,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,5,,306094080,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,5,,98250752,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,5,,14434.208,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=46390
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,5,,14436.242,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,5,,16365.319,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,5,,201248768,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,5,,265404416,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,6,,13405.198,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=45784
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,6,,13406.577,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,6,,15314.454,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,6,,201490432,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,6,,267075584,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,6,,300.552,ms,ok,window=Window Class|AirScout-RS;play_at_ms=33157
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,6,,403.549,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,6,,33340.052,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,6,,309166080,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,6,,97239040,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,7,,340.01,ms,ok,window=Window Class|AirScout-RS;play_at_ms=34224
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,7,,510.877,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,7,,34460.728,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,7,,310636544,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,7,,98217984,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,7,,14449.548,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=47327
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,7,,14451.86,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,7,,16362.147,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,7,,192163840,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,7,,256376832,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,8,,13510.093,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=45465
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,8,,13511.729,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,8,,15429.401,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,8,,197881856,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,8,,264392704,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,8,,306.759,ms,ok,window=Window Class|AirScout-RS;play_at_ms=33135
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,8,,388.691,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,8,,33324.248,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,8,,308883456,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,8,,98070528,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,9,,299.606,ms,ok,window=Window Class|AirScout-RS;play_at_ms=33377
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,9,,416.82,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,9,,33567.918,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,9,,310329344,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,9,,98377728,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,9,,18186.785,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=51124
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,9,,18188.834,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,9,,20147.991,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,9,,202698752,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,9,,265826304,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,10,,16633.755,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=48505
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,10,,16635.314,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,10,,18545.425,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,10,,201203712,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,10,,265416704,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,10,,299.6,ms,ok,window=Window Class|AirScout-RS;play_at_ms=33036
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,10,,383.508,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,10,,33245.102,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,10,,307703808,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,10,,98361344,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,11,,317.62,ms,ok,window=Window Class|AirScout-RS;play_at_ms=32967
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,11,,395.83,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,11,,33101.165,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,11,,309420032,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,11,,97677312,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,11,,13114.168,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=45174
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,11,,13115.79,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,11,,15024.242,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,11,,199884800,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,11,,265723904,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,12,,16165.192,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=48305
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,12,,16166.643,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,12,,17573.72,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,12,,203018240,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,12,,269705216,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,12,,329.697,ms,ok,window=Window Class|AirScout-RS;play_at_ms=33494
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,12,,444.19,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,12,,33617.761,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,12,,306184192,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,12,,98234368,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,13,,306.18,ms,ok,window=Window Class|AirScout-RS;play_at_ms=33693
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,13,,437.994,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,13,,33846.703,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,13,,308047872,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,13,,98603008,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,13,,12621.665,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=45041
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,13,,12622.998,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,13,,14518.597,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,13,,202502144,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,13,,270106624,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,14,,13350.777,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=45561
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,14,,13352.41,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,14,,14776.287,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,14,,192806912,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,14,,263143424,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,14,,318.434,ms,ok,window=Window Class|AirScout-RS;play_at_ms=33086
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,14,,437.035,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,14,,33276.352,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,14,,306155520,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,14,,97669120,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,15,,302.041,ms,ok,window=Window Class|AirScout-RS;play_at_ms=33357
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,15,,384.888,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,15,,33545.39,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,15,,308891648,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,15,,97390592,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,15,,13179.082,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=45129
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,15,,13180.506,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,15,,15099.6,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,15,,202829824,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,15,,267051008,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,16,,13141.703,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=44992
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,16,,13143.245,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,16,,14958.68,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,16,,201719808,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,16,,267771904,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,16,,305.986,ms,ok,window=Window Class|AirScout-RS;play_at_ms=33096
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,16,,394.853,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,16,,33289.176,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,16,,309309440,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,16,,97341440,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,17,,299.476,ms,ok,window=Window Class|AirScout-RS;play_at_ms=33854
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,17,,387.901,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,17,,34010.484,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,17,,306970624,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,17,,97296384,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,17,,13645.429,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=45488
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,17,,13647.18,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,17,,15547.462,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,17,,191995904,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,17,,262098944,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,18,,13025.295,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=45481
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,18,,13026.887,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,18,,14967.67,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,18,,202588160,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,18,,267628544,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,18,,291.838,ms,ok,window=Window Class|AirScout-RS;play_at_ms=33545
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,18,,377.108,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,18,,33764.662,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,18,,306475008,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,18,,97595392,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,19,,303.272,ms,ok,window=Window Class|AirScout-RS;play_at_ms=33216
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,19,,390.207,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,19,,33455.743,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,19,,306847744,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,19,,97607680,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,19,,15409.755,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=47092
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,19,,15411.321,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,19,,17315.683,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,19,,202694656,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,19,,268021760,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,csharp,net48,,,20,,12992.611,ms,ok,window=WindowsForms10.Window.8.app.0.1ca0192_r6_ad1|AirScout - Aircraft Scatter Prediction V1.4.5.1 (c) 2013-202;play_at_ms=44599
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,csharp,net48,,,20,,12994.45,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,csharp,net48,,,20,,14914.22,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,csharp,net48,,,20,,198868992,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,csharp,net48,,,20,,264777728,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t1,rust,rust,,,20,,309.327,ms,ok,window=Window Class|AirScout-RS;play_at_ms=33083
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_ready,rust,rust,,,20,,390.875,ms,ok,window answered the maximize call
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,startup_t2,rust,rust,,,20,,33262.504,ms,ok,planes_served=0
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_private_idle,rust,rust,,,20,,309080064,bytes,ok,
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,ram_peak_idle,rust,rust,,,20,,97898496,bytes,ok,

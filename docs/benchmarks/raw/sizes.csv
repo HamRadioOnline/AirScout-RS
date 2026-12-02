@@ -1,0 +1,7 @@
+protocol_sha256,metric,side,runtime,case,level,run,sample,value,unit,status,note
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,size_download,csharp,net48,,,,,24135632,bytes,ok,AirScout_V1_4_5_1.zip
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,size_installed,csharp,net48,,,,,56504930,bytes,ok,files=211
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,size_firstrun_data,csharp,net48,,,,,488284276,bytes,ok,files=511
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,size_download,rust,rust,,,,,34461825,bytes,ok,AirScout-RS-v1.4.5.1.003-windows-x86_64.zip
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,size_installed,rust,rust,,,,,81036906,bytes,ok,files=9
+e91df77bacef98b85a39029121f6f935cc6fa562e758952904e07af1223feb68,size_firstrun_data,rust,rust,,,,,266310802,bytes,ok,files=526
