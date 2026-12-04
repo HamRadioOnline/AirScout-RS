@@ -125,6 +125,16 @@ fn next(rx: &Receiver<FeedEvent>) -> FeedEvent {
     rx.recv_timeout(Duration::from_secs(5)).expect("event")
 }
 
+/// Poll `cond` until it holds or 5 s pass. The worker emits the live event before the slower
+/// aircraft/history DB writes of the same cycle, so DB state must be awaited, not read at once.
+fn wait_until(what: &str, mut cond: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !cond() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 /// Read events until the next [`FeedEvent::Planes`], skipping worker lifecycle/error events.
 fn next_planes(rx: &Receiver<FeedEvent>) -> Vec<PlaneInfo> {
     loop {
@@ -300,6 +310,10 @@ fn worker_promotes_pending_reports_on_error_and_quiet_cycles_without_regressing(
         cache.latest("3C0001").unwrap().time,
         baseline_same_hex.time.unwrap()
     );
+    // history is written last in a cycle; once it lands, the aircraft DB write is done too
+    wait_until("cycle 1 history write", || {
+        positions.get_by_hex("3C0001").unwrap().len() == 1
+    });
     assert!(cache.latest("3C0002").is_none());
     assert!(cache.latest("3C0003").is_none());
     assert_eq!(db.aircraft_count().unwrap(), 1);
@@ -319,6 +333,9 @@ fn worker_promotes_pending_reports_on_error_and_quiet_cycles_without_regressing(
         e => panic!("{e:?}"),
     }
     assert!(cache.latest("3C0002").is_some());
+    wait_until("cycle 2 history write", || {
+        positions.get_by_hex("3C0002").unwrap().len() == 1
+    });
     assert!(db.aircraft_find_by_hex("3C0002").unwrap().is_some());
     assert_eq!(positions.get_by_hex("3C0002").unwrap().len(), 1);
     assert!(cache.latest("3C0003").is_none());
@@ -332,6 +349,9 @@ fn worker_promotes_pending_reports_on_error_and_quiet_cycles_without_regressing(
         e => panic!("{e:?}"),
     }
     assert!(cache.latest("3C0003").is_some());
+    wait_until("cycle 3 history write", || {
+        positions.get_by_hex("3C0003").unwrap().len() == 1
+    });
     assert!(db.aircraft_find_by_hex("3C0003").unwrap().is_some());
     assert_eq!(positions.get_by_hex("3C0003").unwrap().len(), 1);
 
