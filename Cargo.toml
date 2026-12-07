@@ -62,7 +62,7 @@ ctrlc = { version = "3", features = ["termination"] }
 eframe = "0.37"
 # The planeserver tray icon (macOS, Windows, Linux with GTK 3)
 tray-icon = "0.26"
-egui_plot = "0.38"
+egui_plot = "0.39"
 egui_extras = "0.37"
 egui_kittest = "0.37"
 walkers = { version = "0.66", default-features = false }
