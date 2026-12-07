@@ -32,7 +32,7 @@ as-web = { path = "crates/as-web" }
 as-maps = { path = "crates/as-maps" }
 thiserror = "2"
 serial2 = "0.2"
-windows = "0.62"
+windows = "0.101"
 socket2 = { version = "0.6", features = ["all"] }
 rayon = "1"
 serde = { version = "1", features = ["derive"] }
