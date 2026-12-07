@@ -65,7 +65,7 @@ tray-icon = "0.26"
 egui_plot = "0.38"
 egui_extras = "0.37"
 egui_kittest = "0.37"
-walkers = { version = "0.66", default-features = false }
+walkers = { version = "0.68", default-features = false }
 # The Options user-supplied map overlay (Decision 8; image 0.25.10 and these format crates are
 # already in the tree through eframe/walkers/arboard)
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "bmp", "tiff"] }
