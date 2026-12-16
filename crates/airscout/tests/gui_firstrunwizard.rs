@@ -757,6 +757,7 @@ fn wizard_maps_download_like_the_main_map() {
     // The users see the map of what they enter: the wizard maps load missing tiles over
     // HTTP like the main map (D-046).
     use gui_ref::shell::{shell, tile_server};
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     for (page, name) in [
         (WizardPage::Coverage, "gm_Coverage"),
