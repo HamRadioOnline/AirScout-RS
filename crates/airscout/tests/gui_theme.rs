@@ -586,6 +586,7 @@ fn every_options_page_keeps_its_layout_in_light_mode() {
 /// With `download` the maps may download into the shell's tile cache.
 fn map_shell(s: Settings, chosen: &TileServer, dark: &TileServer, download: bool) -> Shell {
     // As `main` does before the first HTTP client.
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let mut sh = shell(s, OPTIONS_TEST_SIZE);
     let dir = airscout::tiles::tiles_cache_dir(sh.data_dir.path());

@@ -1520,6 +1520,7 @@ mod tests {
     #[test]
     fn map_tiles_go_online_only_with_the_main_map_cache_dir() {
         // As `main` does before the first HTTP client.
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let ctx = eframe::egui::Context::default();
         let p = osm_provider();
@@ -1806,6 +1807,7 @@ mod tests {
 
     #[test]
     fn darkened_layers_keep_the_credit_of_the_chosen_provider() {
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let ctx = eframe::egui::Context::default();
         let (_dir, store) = store_with(DBID_OSM);
@@ -2291,6 +2293,7 @@ mod tests {
     /// directory carries the key, though the request did.
     #[test]
     fn transport_dark_tiles_are_cached_without_the_key() {
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let png = png_bytes();
         let (url, requests) = serve_always(http_answer(
@@ -2366,6 +2369,7 @@ mod tests {
     /// served re-encoded, without the metadata.
     #[test]
     fn transport_dark_tile_metadata_is_not_cached() {
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let png = with_text_chunk(&png_bytes(), "Comment", "apikey=TE1STKEY");
         assert!(image::load_from_memory(&png).is_ok());
@@ -2413,6 +2417,7 @@ mod tests {
     /// goes to another host; the tile stays missing.
     #[test]
     fn transport_dark_tiles_follow_no_redirect() {
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         other.set_nonblocking(true).unwrap();
@@ -2441,6 +2446,7 @@ mod tests {
     /// checked again.
     #[test]
     fn a_refused_tile_after_an_ok_check_refuses_the_key() {
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let (url, requests) = serve_always(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
         let cache = tempfile::tempdir().unwrap();
@@ -2475,6 +2481,7 @@ mod tests {
     #[test]
     fn a_refusal_after_the_source_is_gone_still_refuses_the_key() {
         use std::io::{Read, Write};
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -2516,6 +2523,7 @@ mod tests {
     /// cached comes from the chosen provider, darkened, and Transport Dark gets no request.
     #[test]
     fn cached_transport_dark_tiles_show_while_the_check_failed() {
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let png = png_bytes();
         let cache = tempfile::tempdir().unwrap();
@@ -2560,6 +2568,7 @@ mod tests {
     /// key, as the key check would).
     #[test]
     fn a_transport_dark_body_that_is_no_image_is_not_cached() {
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let body = b"not a tile image";
         let (url, _requests) = serve_always(http_answer(
@@ -2592,6 +2601,7 @@ mod tests {
     /// Refused, a real PNG Ok, a body cut short by the server Failed.
     #[test]
     fn key_check_asks_tile_zero_and_classifies_the_answer() {
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let png = png_bytes();
         let answers: [(&[u8], DarkTilesCheck); 7] = [
@@ -2668,6 +2678,7 @@ mod tests {
     /// nor give the verdict of another server.
     #[test]
     fn key_check_follows_no_redirect() {
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         other.set_nonblocking(true).unwrap();
@@ -2707,6 +2718,7 @@ mod tests {
             .iter()
             .all(|p| !format!("{p:?}").contains("TE1STKEY")));
         // A failed check (nothing listens) gives only its verdict: no text with the URL or key.
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let port = std::net::TcpListener::bind("127.0.0.1:0")
             .unwrap()

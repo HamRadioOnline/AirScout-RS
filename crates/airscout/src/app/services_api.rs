@@ -805,6 +805,7 @@ mod tests {
     #[test]
     fn failed_services_answer_the_key_check() {
         use std::io::{Read, Write};
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();

@@ -1921,6 +1921,7 @@ fn shell_trace_holds_only_the_last_pass() {
 
 #[test]
 fn tile_server_counts_connections() {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let server = tile_server();
     let cache = tempfile::tempdir().unwrap();

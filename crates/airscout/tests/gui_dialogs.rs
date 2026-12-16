@@ -1109,6 +1109,7 @@ fn no_dialog_makes_network_requests() {
 /// sets it) and point every map at a localhost tile server.
 fn allow_downloads(sh: &mut Shell, server: &TileServer) {
     // As `main` does before the first HTTP client.
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let dir = airscout::tiles::tiles_cache_dir(sh.data_dir.path());
     sh.state().tile_policy.set_http_cache(Some(dir));

@@ -28,6 +28,9 @@ fn main() -> eframe::Result<()> {
 
     // walkers is built without default features (aws-lc-rs breaks the Windows cross build),
     // so pick the ring provider here. Err means one is already installed: fine.
+    // rustls 0.23.48 deprecates the ring provider (no post-quantum key exchange).
+    // Kept until a provider switch is decided; the other call sites carry the same allow.
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let mut viewport = egui::ViewportBuilder::default().with_icon(egui::IconData {
         rgba: include_bytes!("../assets/app-icon.rgba").to_vec(),
