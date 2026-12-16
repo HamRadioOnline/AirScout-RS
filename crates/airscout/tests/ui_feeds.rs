@@ -44,6 +44,7 @@ fn harness_in(settings: Settings, data_dir: Option<PathBuf>) -> Harness<'static,
         .with_size(eframe::egui::vec2(900.0, 600.0))
         .build_ui_state(
             |ui, st: &mut AppState| {
+                airscout::app::shell::pin_layout(ui.ctx());
                 control::show(ui, st);
                 dialogs::show(ui.ctx(), st);
             },

@@ -73,6 +73,7 @@ pub fn dialog_harness<S: 'static>(
 /// again within one `Harness::step` (`Context::run_ui`), so draining between steps is not
 /// enough. Every harness closure of `gui_ref` calls this first.
 pub fn begin_pass(ctx: &egui::Context) {
+    airscout::app::shell::pin_layout(ctx);
     trace::enable(ctx);
     trace::take(ctx);
     trace::take_fits(ctx);

@@ -73,6 +73,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
     let dark = ui.visuals().dark_mode;
     TableBuilder::new(ui)
         .striped(true)
+        .edge_margin(false)
         .column(Column::auto().at_least(80.0))
         .columns(Column::auto().at_least(40.0), 7)
         .header(18.0, |mut h| {

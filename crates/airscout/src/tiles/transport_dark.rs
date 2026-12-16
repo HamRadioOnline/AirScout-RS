@@ -18,7 +18,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 use walkers::sources::{Attribution, TileUrls};
 use walkers::{SourceData, Stats, TileData, TileId, TiledSource};
@@ -122,7 +122,9 @@ struct Downloads {
     ctx: eframe::egui::Context,
     jobs: Option<Sender<Job>>,
     answers_tx: Sender<Answer>,
-    answers: Receiver<Answer>,
+    /// Behind a mutex only so the source is `Sync`, as walkers requires; `drain` takes
+    /// `&mut self` and never locks.
+    answers: Mutex<Receiver<Answer>>,
     /// The tiles asked for and not answered yet.
     pending: HashSet<TileId>,
     /// The tiles whose request failed, and when.
@@ -164,7 +166,12 @@ impl Downloads {
     /// Take the answers that came in. A failure or refusal keeps the tile missing for
     /// [`TILE_RETRY`]; the worker has refused the key already ([`work`]).
     fn drain(&mut self, memo: &mut HashMap<TileId, Arc<SourceData>>) {
-        while let Ok(a) = self.answers.try_recv() {
+        while let Ok(a) = self
+            .answers
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner)
+            .try_recv()
+        {
             self.pending.remove(&a.id);
             match (a.result, a.data) {
                 (DarkTilesCheck::Ok, Some(data)) => {
@@ -320,7 +327,7 @@ impl TransportDarkSource {
                 ctx: ctx.clone(),
                 jobs: None,
                 answers_tx,
-                answers,
+                answers: Mutex::new(answers),
                 pending: HashSet::new(),
                 failed: HashMap::new(),
             }),

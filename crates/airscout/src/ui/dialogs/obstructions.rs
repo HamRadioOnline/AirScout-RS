@@ -161,11 +161,13 @@ impl ObstructionsDlg {
                 .layout(egui::Layout::top_down(egui::Align::Min)),
         );
         ui.set_clip_rect(inner.intersect(ui.clip_rect()));
-        let body = inner.height() - HEADER_HEIGHT - ui.spacing().item_spacing.y;
+        // The spacing below the header is the top cell margin of the body rows
+        // (`shell::TABLE_CELL_MARGIN`), inside the scroll body.
+        let body = inner.height() - HEADER_HEIGHT;
         if let Some(id) = self.focus_id.take() {
             ui.memory_mut(|m| m.request_focus(id));
         }
-        let mut table = TableBuilder::new(&mut ui);
+        let mut table = TableBuilder::new(&mut ui).edge_margin(false);
         if let Some((row, _)) = self.focus_next {
             table = table.scroll_to_row(row, None);
         }

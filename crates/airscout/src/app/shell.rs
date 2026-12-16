@@ -21,6 +21,33 @@ pub fn theme_preference(t: Theme) -> egui::ThemePreference {
     }
 }
 
+/// The vertical item spacing the dialogs were laid out with. egui 0.38 raised its default from 3
+/// to 4, which pushes rows of the fixed-size forms out of their groups and combo popups.
+pub const ITEM_SPACING_Y: f32 = 3.0;
+
+/// The table cell margin that gives the egui_extras 0.37 geometry back: 0.38 puts a margin round
+/// every cell where 0.37 left the item spacing between cells (8 between columns, 3 between
+/// rows, nothing after the last row). With `edge_margin(false)` on the tables, the first
+/// column and the first row start at the table edge, as before.
+pub const TABLE_CELL_MARGIN: egui::Margin = egui::Margin {
+    left: 4,
+    right: 4,
+    top: 3,
+    bottom: 0,
+};
+
+/// Keep the layout the dialogs were built for in the light and the dark style:
+/// [`ITEM_SPACING_Y`], [`TABLE_CELL_MARGIN`] and unstriped tables (egui 0.38 stripes tables by
+/// default; the ones that want stripes ask for them). Test harnesses that draw the UI without
+/// the shell call this too, so they lay out as the app does.
+pub fn pin_layout(ctx: &egui::Context) {
+    ctx.all_styles_mut(|s| {
+        s.spacing.item_spacing.y = ITEM_SPACING_Y;
+        s.visuals.table.striped = false;
+        s.visuals.table.cell_margin = TABLE_CELL_MARGIN;
+    });
+}
+
 /// The theme last given to egui, so a frame sets it only when the setting changed.
 #[derive(Default)]
 struct AppliedTheme(Option<Theme>);
@@ -29,6 +56,7 @@ impl AppliedTheme {
     fn apply(&mut self, ctx: &egui::Context, theme: Theme) {
         if self.0 != Some(theme) {
             ctx.set_theme(theme_preference(theme));
+            pin_layout(ctx);
             self.0 = Some(theme);
         }
     }
