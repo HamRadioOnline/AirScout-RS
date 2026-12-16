@@ -27,7 +27,7 @@ use eframe::egui::Color32;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
 /// One status LED.
@@ -143,6 +143,10 @@ pub fn strip_query(text: &str) -> String {
 struct Emitter {
     tx: Sender<ServiceEvent>,
     cancel: Arc<AtomicBool>,
+    /// Held for reading across the cancel check and the send, for writing by
+    /// [`BackgroundService::stop`]: once `stop` returns no send is under way, so nothing
+    /// arrives after it.
+    gate: Arc<RwLock<()>>,
     /// Stamped on every LED event, so the app can drop those of a replaced service.
     generation: u64,
     /// Marked by `idle`; the calculators wait on it.
@@ -151,6 +155,7 @@ struct Emitter {
 
 impl Emitter {
     fn send(&self, e: ServiceEvent) {
+        let _gate = self.gate.read().unwrap_or_else(PoisonError::into_inner);
         if !self.cancel.load(Ordering::Relaxed) {
             let _ = self.tx.send(e);
         }
@@ -214,6 +219,7 @@ type Outcome = Option<(LedState, String)>;
 /// The running updater threads. Dropping it cancels them too.
 pub struct BackgroundService {
     cancel: Arc<AtomicBool>,
+    gate: Arc<RwLock<()>>,
     running: Arc<AtomicUsize>,
 }
 
@@ -233,8 +239,10 @@ impl BackgroundService {
         generation: u64,
         running: Arc<AtomicUsize>,
     ) -> Self {
+        let gate = Arc::new(RwLock::new(()));
         let svc = Self {
             cancel: cancel.clone(),
+            gate: gate.clone(),
             running,
         };
         let bg = &settings.background;
@@ -246,6 +254,7 @@ impl BackgroundService {
         let em = Emitter {
             tx,
             cancel,
+            gate,
             generation,
             idle_set: Arc::new(IdleSet::default()),
         };
@@ -578,18 +587,24 @@ impl BackgroundService {
         self.running.clone()
     }
 
-    /// Set the cancel flag and return at once; a thread inside a blocking request ends when that
-    /// request returns. The shared `running` counter is only decremented by a worker as it exits,
+    /// Set the cancel flag and return at once; no event of the service arrives after that. A
+    /// thread inside a blocking request ends when that request returns. The shared `running` counter is only decremented by a worker as it exits,
     /// so the app's `background_jobs` stays above zero (and refuses a delete/clear) until every
     /// worker is actually gone (#155).
     pub fn stop(self) {
+        self.cancel_now();
+    }
+
+    /// Set the cancel flag while no event is being sent ([`Emitter::gate`]).
+    fn cancel_now(&self) {
+        let _gate = self.gate.write().unwrap_or_else(PoisonError::into_inner);
         self.cancel.store(true, Ordering::Relaxed);
     }
 }
 
 impl Drop for BackgroundService {
     fn drop(&mut self) {
-        self.cancel.store(true, Ordering::Relaxed);
+        self.cancel_now();
     }
 }
 
@@ -616,12 +631,47 @@ mod tests {
     /// the shared `running` counter stays above zero until a worker actually exits. The app gates
     /// a delete/clear on that counter, not on a blocking stop (#155). The worker is held at a
     /// channel rendezvous so it is provably still running when `stop` returns.
+    /// A send that passed the cancel check before `stop` is delivered before `stop` returns, and
+    /// nothing is sent after it: `stop` waits for the send under way ([`Emitter::gate`]).
+    #[test]
+    fn no_event_after_stop_returns() {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let gate = Arc::new(RwLock::new(()));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let em = Emitter {
+            tx,
+            cancel: cancel.clone(),
+            gate: gate.clone(),
+            generation: 1,
+            idle_set: Arc::new(IdleSet::default()),
+        };
+        let svc = BackgroundService {
+            cancel: cancel.clone(),
+            gate: gate.clone(),
+            running: Arc::new(AtomicUsize::new(0)),
+        };
+        // a send under way: past the check, not yet sent
+        let in_flight = gate.read().unwrap();
+        let stopper = std::thread::spawn(move || svc.stop());
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(
+            !cancel.load(Ordering::Relaxed),
+            "stop must wait for the send under way"
+        );
+        drop(in_flight);
+        stopper.join().unwrap();
+        assert!(cancel.load(Ordering::Relaxed));
+        em.led(Led::Stations, LedState::Updating, "late".into());
+        assert!(rx.try_recv().is_err(), "event after stop");
+    }
+
     #[test]
     fn stop_is_signal_only() {
         let cancel = Arc::new(AtomicBool::new(false));
         let running = Arc::new(AtomicUsize::new(1));
         let svc = BackgroundService {
             cancel: cancel.clone(),
+            gate: Arc::default(),
             running: running.clone(),
         };
         let (started, started_rx) = std::sync::mpsc::sync_channel(1);

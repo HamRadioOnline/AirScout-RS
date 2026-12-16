@@ -168,8 +168,26 @@ fn asnearest() -> Vec<u8> {
     .unwrap()
 }
 
-/// Runs the simulator with --listen 2 and sends `rounds` of datagrams at it.
+/// Runs the simulator with --listen 2 and sends datagrams at it. The port is picked free and
+/// bound later by the simulator, so a parallel test can take it in between (it cannot be held
+/// shared here: `SO_REUSEPORT` would split the datagrams between the two sockets). On
+/// "Address already in use" the run is repeated on a new port.
 fn listen_with(extra_junk: bool) -> serde_json::Value {
+    for _ in 0..5 {
+        let out = listen_once(extra_junk);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        if out.status.success() {
+            return serde_json::from_slice(&out.stdout).unwrap();
+        }
+        assert!(
+            stderr.contains("Address already in use"),
+            "stderr: {stderr}"
+        );
+    }
+    panic!("no free port in 5 tries");
+}
+
+fn listen_once(extra_junk: bool) -> std::process::Output {
     let p = free_udp_port().to_string();
     let child = std::process::Command::new(assert_cmd::cargo::cargo_bin("airscout-cli"))
         .args([
@@ -200,13 +218,7 @@ fn listen_with(extra_junk: bool) -> serde_json::Value {
         tx.send_to(&asnearest(), &dest).unwrap();
         std::thread::sleep(Duration::from_millis(100));
     }
-    let out = child.wait_with_output().unwrap();
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    serde_json::from_slice(&out.stdout).unwrap()
+    child.wait_with_output().unwrap()
 }
 
 #[test]
