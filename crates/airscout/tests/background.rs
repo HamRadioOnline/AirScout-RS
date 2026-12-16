@@ -103,6 +103,13 @@ fn start(s: &Settings) -> Started {
     start_with_store(s).0
 }
 
+/// A mock server of its own, outside mockito's pool. A pooled server goes on to the next test,
+/// and a request of an updater thread this test detached ([`BackgroundService::stop`] does not
+/// wait for it) would then land on that test's mocks.
+fn own_server() -> mockito::Server {
+    mockito::Server::new_with_opts(mockito::ServerOpts::default())
+}
+
 fn globe_zip() -> Vec<u8> {
     std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -173,7 +180,7 @@ fn strip_query_redacts_passwords_with_unescaped_delimiters() {
 
 #[test]
 fn startup_run_sets_uptodate_led() {
-    let mut server = mockito::Server::new();
+    let mut server = own_server();
     let _m = server
         .mock("GET", "/GLOBE/JO/JO50.zip")
         .with_body(globe_zip())
@@ -188,7 +195,7 @@ fn startup_run_sets_uptodate_led() {
 
 #[test]
 fn updater_error_sets_error_led() {
-    let mut server = mockito::Server::new();
+    let mut server = own_server();
     let _m = server
         .mock("GET", "/stations/locations.zip")
         .with_status(500)
@@ -202,7 +209,7 @@ fn updater_error_sets_error_led() {
 
 #[test]
 fn disabled_model_not_updated() {
-    let mut server = mockito::Server::new();
+    let mut server = own_server();
     let globe = server
         .mock("GET", "/GLOBE/JO/JO50.zip")
         .with_body(globe_zip())
@@ -253,7 +260,7 @@ fn cancel_stops_updaters_quickly() {
 #[test]
 fn cancel_during_slow_request_silences_service() {
     // A blocking request cannot be interrupted: the thread is detached and reports nothing.
-    let mut server = mockito::Server::new();
+    let mut server = own_server();
     let _m = server
         .mock("GET", "/stations/locations.zip")
         .with_chunked_body(|w| {
@@ -291,7 +298,7 @@ fn cancel_during_slow_request_silences_service() {
 
 #[test]
 fn events_carry_the_generation() {
-    let mut server = mockito::Server::new();
+    let mut server = own_server();
     let _m = server
         .mock("GET", "/GLOBE/JO/JO50.zip")
         .with_body(globe_zip())
@@ -314,7 +321,7 @@ fn events_carry_the_generation() {
 #[test]
 fn startup_and_periodic_together_run_once_and_maintainer_always_runs() {
     // upstream `if OnStartup {RUNONCE} else if Periodically {..}`: both set means once
-    let server = mockito::Server::new();
+    let server = own_server();
     let mut s = settings(&server.url());
     s.background.update_on_startup = true;
     s.background.update_periodically = true;
@@ -347,7 +354,7 @@ fn startup_and_periodic_together_run_once_and_maintainer_always_runs() {
 
 #[test]
 fn nothing_runs_without_startup_or_periodic_but_idle_is_reported() {
-    let server = mockito::Server::new();
+    let server = own_server();
     let mut s = settings(&server.url());
     s.background.update_on_startup = false;
     s.background.update_periodically = false;
@@ -367,7 +374,7 @@ fn nothing_runs_without_startup_or_periodic_but_idle_is_reported() {
 #[test]
 fn cancel_stops_elevation_download_after_current_square() {
     // area JO50..JO60: JO50 is slow; cancel during it, JO60 must never be requested
-    let mut server = mockito::Server::new();
+    let mut server = own_server();
     let slow = server
         .mock("GET", "/GLOBE/JO/JO50.zip")
         .with_chunked_body(|w| {
@@ -410,7 +417,7 @@ fn cancel_stops_elevation_download_after_current_square() {
 
 #[test]
 fn elevation_download_off_downloads_nothing() {
-    let mut server = mockito::Server::new();
+    let mut server = own_server();
     let globe = server
         .mock("GET", "/GLOBE/JO/JO50.zip")
         .with_body(globe_zip())
@@ -449,7 +456,7 @@ fn wait_preloader(rx: &Receiver<ServiceEvent>, done: impl Fn(&str) -> bool) -> V
 
 #[test]
 fn map_preloader_fills_store_from_mirror() {
-    let mut server = mockito::Server::new();
+    let mut server = own_server();
     let tiles = server
         .mock(
             "GET",
@@ -484,7 +491,7 @@ fn map_preloader_fills_store_from_mirror() {
 
 #[test]
 fn map_preloader_other_provider_gets_notice_only() {
-    let mut server = mockito::Server::new();
+    let mut server = own_server();
     let none = server
         .mock("GET", mockito::Matcher::Regex(r"\.png$".into()))
         .expect(0)
@@ -510,7 +517,7 @@ fn map_preloader_other_provider_gets_notice_only() {
 /// start: no station, aircraft or elevation update and no map preload (D-065).
 #[test]
 fn fresh_start_requests_nothing() {
-    let mut server = mockito::Server::new();
+    let mut server = own_server();
     let any = server
         .mock("GET", mockito::Matcher::Any)
         .with_status(404)
@@ -544,7 +551,7 @@ fn fresh_start_requests_nothing() {
 /// default, the elevation updater downloads the missing squares (D-065).
 #[test]
 fn elevation_download_is_on_by_default() {
-    let mut server = mockito::Server::new();
+    let mut server = own_server();
     let globe = server
         .mock("GET", "/GLOBE/JO/JO50.zip")
         .with_body(globe_zip())
