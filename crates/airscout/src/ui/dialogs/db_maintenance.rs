@@ -255,6 +255,7 @@ impl ViewState {
             .show(&mut child, |ui| {
                 let mut table = TableBuilder::new(ui)
                     .id_salt("dgv_Main")
+                    .edge_margin(false)
                     .striped(true)
                     .sense(Sense::click())
                     .auto_shrink([false, false])

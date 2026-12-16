@@ -59,13 +59,13 @@ clap = { version = "4", features = ["derive"] }
 assert_cmd = "2"
 # Ctrl-C and SIGTERM for the planeserver daemon
 ctrlc = { version = "3", features = ["termination"] }
-eframe = "0.37"
+eframe = "0.38"
 # The planeserver tray icon (macOS, Windows, Linux with GTK 3)
 tray-icon = "0.26"
-egui_plot = "0.38"
-egui_extras = "0.37"
-egui_kittest = "0.37"
-walkers = { version = "0.66", default-features = false }
+egui_plot = "0.39"
+egui_extras = "0.38"
+egui_kittest = "0.38"
+walkers = { version = "0.68", default-features = false }
 # The Options user-supplied map overlay (Decision 8; image 0.25.10 and these format crates are
 # already in the tree through eframe/walkers/arboard)
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "bmp", "tiff"] }

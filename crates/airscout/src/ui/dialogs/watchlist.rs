@@ -401,12 +401,14 @@ fn grid(ui: &mut egui::Ui, name: &str, rows: &[&Station], sel: &mut Selection, r
         child.shrink_clip_rect(inner);
         let spacing = child.spacing().item_spacing.x;
         let width = ((inner.width() - spacing) / 2.0 - spacing).max(0.0);
-        // The header, the spacing below it and the scroll body fill the grid.
-        let body = (inner.height() - HEADER_HEIGHT - child.spacing().item_spacing.y).max(0.0);
+        // The header and the scroll body fill the grid; the spacing below the header is the top
+        // cell margin of the body rows (`shell::TABLE_CELL_MARGIN`).
+        let body = (inner.height() - HEADER_HEIGHT).max(0.0);
         let mut clicked = None;
         let mut double = false;
         TableBuilder::new(&mut child)
             .id_salt(name)
+            .edge_margin(false)
             .sense(Sense::click())
             .auto_shrink([false, false])
             .min_scrolled_height(0.0)

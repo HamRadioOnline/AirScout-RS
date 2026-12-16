@@ -19,10 +19,10 @@ pub fn map_save_file_name(band: Band, my_call: &str, dx_call: &str, t: DateTime<
 
 /// Encode a nonempty image as RGBA8 PNG with filter None and stored DEFLATE blocks.
 pub fn encode_png(image: &ColorImage) -> Vec<u8> {
-    let [width, height] = image.size;
+    let [width, height] = image.resolution();
     let mut scanlines = Vec::with_capacity(height * (1 + 4 * width));
     if width != 0 {
-        for row in image.pixels.chunks_exact(width) {
+        for row in image.pixels().chunks_exact(width) {
             scanlines.push(0); // PNG filter None.
             for pixel in row {
                 scanlines.extend_from_slice(&pixel.to_srgba_unmultiplied());

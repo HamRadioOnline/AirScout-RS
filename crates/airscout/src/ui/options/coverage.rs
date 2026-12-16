@@ -300,7 +300,7 @@ mod tests {
         let mut t = Tessellator::new(
             1.0,
             TessellationOptions::default(),
-            atlas.size(),
+            atlas.resolution(),
             atlas.prepared_discs(),
         );
         let mut mesh = Mesh::default();
@@ -325,7 +325,7 @@ mod tests {
         let mut t = Tessellator::new(
             1.0,
             TessellationOptions::default(),
-            atlas.size(),
+            atlas.resolution(),
             atlas.prepared_discs(),
         );
         let mut mesh = Mesh::default();

@@ -7,8 +7,8 @@ use eframe::egui::{Color32, Pos2, TextureId};
 #[test]
 fn plane_icon_is_white_with_the_upstream_alpha() {
     let img = plane_icon_image();
-    assert_eq!(img.size, [128, 128]);
-    let px = |x: usize, y: usize| img.pixels[y * 128 + x];
+    assert_eq!(img.resolution(), [128, 128]);
+    let px = |x: usize, y: usize| img.pixels()[y * 128 + x];
     // transparent corner, opaque fuselage (nose up: column 62, rows 16..100)
     assert_eq!(px(0, 0).a(), 0);
     assert_eq!(px(127, 127).a(), 0);

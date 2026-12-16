@@ -648,7 +648,7 @@ fn overlay_load_and_draw() {
     let bounds = GRect::new(49.0, -14.5, 59.0, 6.0);
     let ctx = eframe::egui::Context::default();
     let img = OverlayImage::load(&path, bounds, &ctx).expect("loads");
-    assert_eq!(img.texture().size(), [4, 2]);
+    assert_eq!(img.texture().resolution(), [4, 2]);
     assert_eq!(img.bounds(), bounds);
 
     // The image spans the projected corners: north-west top left, south-east bottom right.
@@ -694,7 +694,7 @@ fn overlay_load_and_draw() {
     let mut h = overlay_map(overlay_settings(&path));
     let view = &h.state().1;
     let shown = view.user_overlay().expect("overlay committed");
-    assert_eq!(shown.texture().size(), [4, 2]);
+    assert_eq!(shown.texture().resolution(), [4, 2]);
     assert_eq!(shown.bounds(), bounds);
     assert!(view.drawn().user_overlay);
     assert!(h.state().0.status.is_empty(), "{}", h.state().0.status);
@@ -754,7 +754,7 @@ fn corrupt_overlay_keeps_committed() {
     h.state_mut().0.settings.gui.overlay_filename = Some(other);
     settle_overlay(&mut h);
     let shown = h.state().1.user_overlay().unwrap();
-    assert_eq!(shown.texture().size(), [3, 3]);
+    assert_eq!(shown.texture().resolution(), [3, 3]);
     assert_ne!(shown.texture().id(), id);
 }
 
