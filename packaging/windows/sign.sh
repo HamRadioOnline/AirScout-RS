@@ -115,7 +115,7 @@ sign_exes() {
     # cloud session and verify the full stage before replacing any of its EXEs.
     for stage in "$@"; do
         exes=()
-        for program in airscout airscout-planeserver airscout-cli catcheck elevation-tile-gen maptile-gen; do
+        for program in airscout airscout-planeserver airscout-cli catcheck elevation-tile-gen maptile-gen airscout-viewclient rainscout; do
             file="$stage/bin/$program.exe"
             [[ -f $file ]] || fail "Missing EXE: $file"
             exes+=("$file")

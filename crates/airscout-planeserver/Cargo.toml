@@ -18,6 +18,7 @@ as-settings.workspace = true
 as-web.workspace = true
 as-feeds.workspace = true
 as-aircraft.workspace = true
+as-glass.workspace = true
 chrono.workspace = true
 clap.workspace = true
 ctrlc.workspace = true

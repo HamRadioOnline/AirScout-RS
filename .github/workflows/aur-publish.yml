@@ -98,7 +98,7 @@ jobs:
                 exit 1
               fi
               bsdtar -tf "${assets[0]}" > members
-              for tool in airscout airscout-planeserver airscout-cli catcheck elevation-tile-gen maptile-gen; do
+              for tool in airscout airscout-planeserver airscout-cli catcheck elevation-tile-gen maptile-gen airscout-viewclient rainscout; do
                 grep -Fx "usr/bin/$tool" members
               done
               grep -Fx "usr/lib/systemd/system/airscout-planeserver.service" members

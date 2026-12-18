@@ -19,7 +19,7 @@ ARCH_SLUGS = {
     "i686": "linux-i686",
 }
 PROGRAMS = ("airscout", "airscout-planeserver", "airscout-cli", "catcheck",
-            "elevation-tile-gen", "maptile-gen")
+            "elevation-tile-gen", "maptile-gen", "airscout-viewclient", "rainscout")
 DEPENDS = ("glibc", "libgcc", "gtk3", "alsa-lib", "libayatana-appindicator", "xdotool",
            "libx11", "libxkbcommon", "libxkbcommon-x11", "wayland", "libglvnd", "mesa",
            "vulkan-icd-loader", "vulkan-swrast", "adwaita-icon-theme", "hicolor-icon-theme",
@@ -64,7 +64,12 @@ def _cargo_package(srcdir):
         "package() {",
         f'    cd "${{srcdir}}/{srcdir}"',
         "    mkdir -p stage/bin",
-        "    for program in " + " ".join(PROGRAMS) + "; do",
+        # Older release tarballs predate the two companion windows.
+        "    local programs=(" + " ".join(PROGRAMS[:-2]) + ")",
+        "    if [[ -f crates/airscout/src/bin/rainscout.rs ]]; then",
+        "        programs+=(" + " ".join(PROGRAMS[-2:]) + ")",
+        "    fi",
+        '    for program in "${programs[@]}"; do',
         '        cp "target/release/${program}" "stage/bin/${program}"',
         "    done",
         "    cp README.md LICENSE NOTICE stage/",

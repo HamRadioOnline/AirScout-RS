@@ -27,6 +27,17 @@ use eframe::egui;
 
 /// Show the open dialogs.
 pub fn show(ctx: &egui::Context, state: &mut AppState) {
+    let _ = show_with_glass(ctx, state, None);
+}
+
+/// Show the open dialogs, optionally embedding Liquid Glass controls in Options → General.
+/// Returns `Some(true)` if Options closed with OK, `Some(false)` if it closed with Cancel.
+pub fn show_with_glass(
+    ctx: &egui::Context,
+    state: &mut AppState,
+    glass: Option<&mut as_glass::backdrop::Background>,
+) -> Option<bool> {
+    let mut options_result = None;
     if let Some(mut dlg) = state.watchlist_dlg.take() {
         match watchlist::show(ctx, &mut dlg) {
             watchlist::DlgResult::Open => state.watchlist_dlg = Some(dlg),
@@ -38,7 +49,7 @@ pub fn show(ctx: &egui::Context, state: &mut AppState) {
         state.feed_options_dlg(&mut dlg);
         state.resolve_options_station_calls(&mut dlg);
         state.request_options_station_details(&mut dlg);
-        let outcome = dlg.show(ctx);
+        let outcome = dlg.show_with_glass(ctx, glass);
         // The Manage child of the Watchlist page edits the draft only (Decision 14).
         if let Some(area) = dlg.take_stations_request() {
             state.load_options_stations(area);
@@ -98,6 +109,7 @@ pub fn show(ctx: &egui::Context, state: &mut AppState) {
                     state.cancel_view_jobs();
                     state.apply_options(dlg.draft);
                     state.options_closed();
+                    options_result = Some(true);
                 }
                 Err(error) => {
                     dlg.retain_write_error(error);
@@ -108,6 +120,7 @@ pub fn show(ctx: &egui::Context, state: &mut AppState) {
             Some(OptionsOutcome::Cancel) => {
                 state.cancel_view_jobs();
                 state.options_closed();
+                options_result = Some(false);
             }
         }
     }
@@ -157,4 +170,5 @@ pub fn show(ctx: &egui::Context, state: &mut AppState) {
             horizon::HorizonAction::Close => state.horizon_close(),
         }
     }
+    options_result
 }

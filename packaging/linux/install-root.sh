@@ -10,7 +10,7 @@ stage=$1
 root=$2
 linux_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 app_id=io.github.hamradioonline.AirScoutRS
-programs=(airscout airscout-planeserver airscout-cli catcheck elevation-tile-gen maptile-gen)
+programs=(airscout airscout-planeserver airscout-cli catcheck elevation-tile-gen maptile-gen airscout-viewclient rainscout)
 legal=(README.md LICENSE NOTICE)
 
 for program in "${programs[@]}"; do

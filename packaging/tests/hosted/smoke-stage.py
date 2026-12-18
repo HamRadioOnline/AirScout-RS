@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the six packaged commands in a temporary profile without a display."""
+"""Exercise the eight packaged commands in a temporary profile without a display."""
 import argparse
 import http.client
 import json
@@ -14,7 +14,7 @@ import tempfile
 import time
 
 PROGRAMS = ("airscout", "airscout-planeserver", "airscout-cli", "catcheck",
-            "elevation-tile-gen", "maptile-gen")
+            "elevation-tile-gen", "maptile-gen", "airscout-viewclient", "rainscout")
 SERVING = re.compile(r"serving /planes\.json on http://127\.0\.0\.1:(\d+)/")
 
 
@@ -160,7 +160,7 @@ def main():
             check_command(command, "--version", version, root, env)
             check_command(command, "--help", r"(?i)usage:", root, env)
         smoke_daemon(daemon, root, env, flatpak=bool(args.flatpak_ref))
-    print("Verified six command-line tools and the headless PlaneServer")
+    print("Verified eight command-line tools and the headless PlaneServer")
 
 
 if __name__ == "__main__":

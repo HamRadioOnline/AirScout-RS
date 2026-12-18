@@ -26,7 +26,7 @@ CARGO_VERSION = collect_module.cargo_version(DISPLAY_VERSION)
 RELEASE = ROOT / "packaging/release"
 PROGRAMS = {
     "airscout", "airscout-planeserver", "airscout-cli", "catcheck",
-    "elevation-tile-gen", "maptile-gen",
+    "elevation-tile-gen", "maptile-gen", "airscout-viewclient", "rainscout",
 }
 MATRIX = {
     ("linux-x86_64", "x86_64-unknown-linux-gnu", "ubuntu-22.04"),

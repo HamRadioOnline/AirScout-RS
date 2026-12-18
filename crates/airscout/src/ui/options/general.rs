@@ -196,10 +196,22 @@ fn coverage_box(
     response.labelled_by(label.id);
 }
 
-pub fn show(ui: &mut Ui, s: &mut Settings, preview: &mut AreaPreview, source: &MapTiles) {
+pub fn show(
+    ui: &mut Ui,
+    s: &mut Settings,
+    preview: &mut AreaPreview,
+    source: &MapTiles,
+    glass: Option<&mut as_glass::backdrop::Background>,
+) {
     let body = ui.max_rect();
     let group = designer_rect(body, [6, 6], [659, 466]);
     widgets::group_box(ui, "groupBox25", "Covered Area", group, |ui| {
+        if let Some(bg) = glass {
+            let panel = designer_rect(group, [492, 22], [159, 308]);
+            widgets::scoped(ui, panel, |ui| {
+                bg.controls_compact(ui);
+            });
+        }
         let a = &mut s.area;
         let lat_range = -90.0..=90.0;
         let lon_range = -180.0..=180.0;

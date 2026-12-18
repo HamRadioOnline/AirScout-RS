@@ -314,6 +314,7 @@ impl MapView {
         }
         let out = map.show(ui, |ui, response, projector, memory| {
             let frame = Frame {
+                visible: projector.map_rect(),
                 painter: ui.painter().clone(),
                 projector,
                 state,
@@ -362,6 +363,12 @@ impl MapView {
 
     /// Draw the map into the remaining space of `ui`.
     pub fn show(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
+        self.show_in(ui, state, ui.available_rect_before_wrap());
+    }
+
+    /// Keep fit, attribution and tooltips inside the unobstructed part of a map
+    /// that also paints beneath floating controls. Both rectangles share a center.
+    pub fn show_in(&mut self, ui: &mut egui::Ui, state: &mut AppState, visible: Rect) {
         let dark_ui = ui.visuals().dark_mode;
         self.ensure_tiles(&ui.ctx().clone(), "gm_Main", state, dark_ui);
         self.update_overlays(state);
@@ -383,7 +390,7 @@ impl MapView {
             Some(e) => e.path.mid_point(),
             None => GPoint::new(state.settings.my_lat, state.settings.my_lon),
         };
-        let size = ui.available_size();
+        let size = visible.size();
         if !std::mem::replace(&mut self.initialized, true) {
             let a = &state.settings.area;
             let (_, zoom) = fit_view(
@@ -424,6 +431,7 @@ impl MapView {
                 image.draw(ui.painter(), projector, state.settings.gui.overlay_opacity);
             }
             let mut f = Frame {
+                visible,
                 painter: ui.painter().clone(),
                 projector,
                 state,
@@ -438,19 +446,16 @@ impl MapView {
                 user_overlay: overlay.is_some(),
                 ..f.drawn
             };
-            crate::ui::map_track::draw(&f.painter, projector.map_rect(), f.state);
+            crate::ui::map_track::draw(&f.painter, visible, f.state);
             let dx = GPoint::new(f.state.settings.dx_lat, f.state.settings.dx_lon);
             let dx_click = response.secondary_clicked()
                 && response
                     .interact_pointer_pos()
                     .is_some_and(|p| f.pos(dx).distance(p) <= 5.0 + HIT_SLACK_PX);
-            draw_attribution(&f.painter, projector.map_rect(), &basemap.credit());
+            draw_attribution(&f.painter, visible, &basemap.credit());
             let fit = ui
                 .put(
-                    Rect::from_min_size(
-                        projector.map_rect().min + Vec2::splat(8.0),
-                        Vec2::new(36.0, 22.0),
-                    ),
+                    Rect::from_min_size(visible.min + Vec2::splat(8.0), Vec2::new(36.0, 22.0)),
                     egui::Button::new("Fit"),
                 )
                 .on_hover_text("Zoom to the whole path")
@@ -667,8 +672,61 @@ pub fn fit_due(
     ready && entries > 0 && fitted_for != Some(path_gen)
 }
 
+pub(crate) fn paint_route(painter: &Painter, projector: &Projector<'_>, ov: &PathOverlay) {
+    let full = if ov.valid {
+        Color32::BLACK
+    } else {
+        Color32::RED
+    };
+    for (lines, color) in [
+        (&ov.full, full),
+        (&ov.visible, Color32::from_rgb(255, 0, 255)),
+    ] {
+        for line in lines {
+            let points = line
+                .iter()
+                .map(|pt| projector.project(lon_lat(pt.lon, pt.lat)).to_pos2())
+                .collect();
+            painter.add(Shape::line(points, Stroke::new(3., color)));
+        }
+    }
+}
+
+pub(crate) fn paint_path_markers(
+    painter: &Painter,
+    projector: &Projector<'_>,
+    ov: &PathOverlay,
+    small: bool,
+    mid_radius: f32,
+) -> usize {
+    let marker = |pt: GPoint, r, color| {
+        painter.circle(
+            projector.project(lon_lat(pt.lon, pt.lat)).to_pos2(),
+            r,
+            color,
+            Stroke::new(1., Color32::BLACK),
+        );
+    };
+    let mut count = 0;
+    if !small {
+        for (pt, color) in ov
+            .hot_markers
+            .iter()
+            .zip([Color32::RED, Color32::BLUE, Color32::YELLOW])
+        {
+            if let Some(pt) = pt {
+                marker(*pt, 3., color);
+                count += 1;
+            }
+        }
+    }
+    marker(ov.mid, mid_radius, Color32::BLUE);
+    count
+}
+
 /// Everything one frame needs to paint.
 struct Frame<'a> {
+    visible: Rect,
     painter: Painter,
     projector: &'a Projector<'a>,
     state: &'a AppState,
@@ -751,7 +809,7 @@ impl Frame<'_> {
         }
         if let Some((a, c)) = hover {
             let lines = [a.name.clone(), format!("{}/{}", a.iata, a.icao)];
-            draw_tooltip(&self.painter, rect, c, &lines);
+            draw_tooltip(&self.painter, self.visible, c, &lines);
         }
     }
 
@@ -783,7 +841,12 @@ impl Frame<'_> {
             }
         }
         if let Some((m, c)) = hover {
-            draw_tooltip(&self.painter, rect, c, std::slice::from_ref(&m.call));
+            draw_tooltip(
+                &self.painter,
+                self.visible,
+                c,
+                std::slice::from_ref(&m.call),
+            );
         }
     }
 
@@ -845,17 +908,7 @@ impl Frame<'_> {
     }
 
     fn draw_route(&self, ov: &PathOverlay) {
-        let full = if ov.valid {
-            Color32::BLACK
-        } else {
-            Color32::RED
-        };
-        for l in &ov.full {
-            self.line(l, Stroke::new(3.0, full));
-        }
-        for l in &ov.visible {
-            self.line(l, Stroke::new(3.0, Color32::from_rgb(255, 0, 255)));
-        }
+        paint_route(&self.painter, self.projector, ov);
     }
 
     /// Beams, routes and the station marks (`MapDlg.cs:4125-4180`, `:4375`): small marks in
@@ -875,16 +928,13 @@ impl Frame<'_> {
         let mut hot_count = 0;
         for ov in &self.overlays.paths {
             self.draw_route(ov);
-            if !self.flags.small_markers {
-                let hot = [Color32::RED, Color32::BLUE, Color32::YELLOW];
-                for (p, c) in ov.hot_markers.iter().zip(hot) {
-                    if let Some(p) = p {
-                        self.marker(*p, 3.0, c);
-                        hot_count += 1;
-                    }
-                }
-            }
-            self.marker(ov.mid, mid_r, Color32::BLUE);
+            hot_count += paint_path_markers(
+                &self.painter,
+                self.projector,
+                ov,
+                self.flags.small_markers,
+                mid_r,
+            );
         }
         self.drawn.hot_markers = hot_count;
         self.marker(GPoint::new(s.my_lat, s.my_lon), station_r, Color32::RED);
@@ -923,12 +973,12 @@ impl Frame<'_> {
                     .line_segment([c, self.pos(ip)], Stroke::new(1.0, Color32::BLACK));
             }
             let lines = tooltip_lines(p, &gui.info_win, my, now, track);
-            draw_tooltip(&self.painter, rect, c, &lines);
+            draw_tooltip(&self.painter, self.visible, c, &lines);
         }
         if let Some((p, c)) = hover {
             if st.selected.as_deref() != Some(p.hex.as_str()) {
                 let lines = tooltip_lines(p, &gui.info_win, my, now, track);
-                draw_tooltip(&self.painter, rect, c, &lines);
+                draw_tooltip(&self.painter, self.visible, c, &lines);
             }
             return Some(p.hex.clone());
         }
@@ -950,7 +1000,7 @@ impl Frame<'_> {
 impl MapView {
     /// Whether the ink over the map is for dark tiles: the drawn basemap's
     /// ([`tiles::Basemap::is_dark`]), or the theme's without a tile layer.
-    fn tiles_dark(&self, ui: &egui::Ui) -> bool {
+    pub fn tiles_dark(&self, ui: &egui::Ui) -> bool {
         if self.tiles.is_some() {
             self.basemap.is_dark()
         } else {
@@ -998,7 +1048,8 @@ fn label_box(painter: &Painter, at: Pos2, text: &str) {
     painter.galley(r.min, galley, ink);
 }
 
-fn draw_tooltip(painter: &Painter, bounds: Rect, anchor: Pos2, lines: &[String]) {
+/// Shared aircraft info box for the desktop and remote maps.
+pub fn draw_tooltip(painter: &Painter, bounds: Rect, anchor: Pos2, lines: &[String]) {
     let fill = palette::TOOLTIP_BG.get(dark_mode(painter));
     paint_tooltip(painter, bounds, anchor, lines, fill);
 }

@@ -14,7 +14,7 @@ from test_release import ROOT, WORKFLOWS, workflow_jobs
 
 HOSTED = ROOT / "packaging/tests/hosted"
 TOOLS = ("airscout", "airscout-planeserver", "airscout-cli", "catcheck",
-         "elevation-tile-gen", "maptile-gen")
+         "elevation-tile-gen", "maptile-gen", "airscout-viewclient", "rainscout")
 
 FAKE_TOOL = r"""
 from http.server import BaseHTTPRequestHandler, HTTPServer

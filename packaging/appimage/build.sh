@@ -217,7 +217,7 @@ cat > "$license_dir/AppImage.md" <<'DOC'
 
 Make the downloaded AppImage executable with `chmod +x` and run it to open
 AirScout. Pass `--tool airscout-planeserver`, `--tool airscout-cli`,
-`--tool catcheck`, `--tool elevation-tile-gen` or `--tool maptile-gen`
+`--tool catcheck`, `--tool elevation-tile-gen`, `--tool maptile-gen`, `--tool airscout-viewclient` or `--tool rainscout`
 before the tool's own arguments. On hosts without FUSE support, run it with
 `--appimage-extract-and-run` before `--tool`.
 

@@ -189,6 +189,15 @@ impl AirScoutApp {
     /// One frame of the window: the wizard or the main window.
     #[doc(hidden)]
     pub fn frame(&mut self, ui: &mut eframe::egui::Ui) {
+        self.frame_with_ui(ui, crate::ui::show);
+    }
+
+    /// Alternate layouts share the wizard, service events, map capture and tick loop.
+    pub fn frame_with_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        draw: impl FnOnce(&mut egui::Ui, &mut AppState, &mut crate::ui::Maps),
+    ) {
         let ctx = ui.ctx().clone();
         // The stored theme; a change shows from the next pass on.
         self.theme.apply(&ctx, self.state.settings.gui.theme);
@@ -259,7 +268,7 @@ impl AirScoutApp {
         }
         self.finish_map_capture();
         self.state.sync_tile_policy();
-        crate::ui::show(ui, &mut self.state, &mut self.maps);
+        draw(ui, &mut self.state, &mut self.maps);
         // after drawing: only a dark map drawn in this pass asks for a key check
         self.state.poll_dark_tiles(now);
         self.request_map_capture(&ctx);
@@ -313,6 +322,7 @@ impl eframe::App for AirScoutApp {
 pub struct RootApp {
     cleanup: Option<crate::cleanup::CleanupDlg>,
     app: Option<AirScoutApp>,
+    glass: Option<crate::ui::glass::GlassDesktop>,
     settings_path: PathBuf,
     data_dir: PathBuf,
     /// The stored theme, read for the cleanup dialog before the app exists.
@@ -325,6 +335,7 @@ impl RootApp {
         Self {
             cleanup: None,
             app: Some(app),
+            glass: None,
             settings_path: PathBuf::new(),
             data_dir: PathBuf::new(),
             cleanup_theme: Theme::System,
@@ -342,11 +353,18 @@ impl RootApp {
                 data_dir.clone(),
             )),
             app: None,
+            glass: None,
             settings_path,
             data_dir,
             cleanup_theme,
             theme: AppliedTheme::default(),
         }
+    }
+
+    /// Attach the Classic / Liquid Glass appearance controller (from `eframe`'s `CreationContext`).
+    pub fn with_glass(mut self, glass: crate::ui::glass::GlassDesktop) -> Self {
+        self.glass = Some(glass);
+        self
     }
 }
 
@@ -385,7 +403,11 @@ impl RootApp {
             }
         }
         if let Some(app) = self.app.as_mut() {
-            app.frame(ui);
+            if let Some(glass) = self.glass.as_mut() {
+                app.frame_with_ui(ui, |ui, state, maps| glass.show(ui, state, maps));
+            } else {
+                app.frame(ui);
+            }
         }
         None
     }
@@ -400,7 +422,20 @@ impl eframe::App for RootApp {
     }
 
     fn clear_color(&self, visuals: &eframe::egui::Visuals) -> [f32; 4] {
-        window_background(visuals)
+        if self
+            .glass
+            .as_ref()
+            .is_some_and(crate::ui::glass::GlassDesktop::is_glass)
+            && self.cleanup.is_none()
+            && self
+                .app
+                .as_ref()
+                .is_none_or(|app| app.state.wizard.is_none())
+        {
+            as_glass::style::CANVAS.to_normalized_gamma_f32()
+        } else {
+            window_background(visuals)
+        }
     }
 
     fn on_exit(&mut self) {

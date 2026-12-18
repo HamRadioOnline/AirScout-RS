@@ -42,3 +42,8 @@ Leaflet under the BSD-2-Clause license, and the CoreUI Icons Free under
 CC BY 4.0. The licence texts and the list of files are in
 crates/as-web/assets/LICENSES/ (THIRD-PARTY.txt); the web server serves
 them under LICENSES/.
+
+The optional Liquid Glass renderer (crates/egui-glass) is adapted from
+egui_glass 0.2.0 by heonny (https://github.com/heonny/egui-glass) for
+egui 0.38 and GL downlevel mip-format compatibility under the MIT license.
+The licence text is in crates/egui-glass/LICENSE.

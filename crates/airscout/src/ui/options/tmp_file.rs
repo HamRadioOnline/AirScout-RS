@@ -123,56 +123,60 @@ impl TmpFileDlg {
 
     pub fn show(&mut self, ctx: &egui::Context) -> TmpFileResult {
         let mut result = TmpFileResult::Open;
-        let modal = egui::Modal::new(egui::Id::unique(self.kind.id)).show(ctx, |ui| {
-            ui.set_width((ctx.content_rect().width() - 32.0).clamp(0.0, 520.0));
-            ui.heading(self.kind.heading);
-            let label = ui.label(self.kind.label);
-            ui.add(TextEdit::singleline(&mut self.path).desired_width(ui.available_width()))
-                .labelled_by(label.id);
-            if let Some(tmp) = &self.tmp {
-                ui.label("Relative paths are resolved in the data directory's Tmp folder.");
-                if ui.button("Refresh list").clicked() {
-                    self.files = list_files(tmp, self.kind.extensions);
-                    self.checked = None;
-                }
-                ScrollArea::vertical().max_height(160.0).show(ui, |ui| {
-                    for name in &self.files {
-                        if ui.selectable_label(self.path == *name, name).clicked() {
-                            self.path.clone_from(name);
+        let modal = as_glass::popup::show_modal(
+            ctx,
+            egui::Modal::new(egui::Id::unique(self.kind.id)),
+            |ui| {
+                ui.set_width((ctx.content_rect().width() - 32.0).clamp(0.0, 520.0));
+                ui.heading(self.kind.heading);
+                let label = ui.label(self.kind.label);
+                ui.add(TextEdit::singleline(&mut self.path).desired_width(ui.available_width()))
+                    .labelled_by(label.id);
+                if let Some(tmp) = &self.tmp {
+                    ui.label("Relative paths are resolved in the data directory's Tmp folder.");
+                    if ui.button("Refresh list").clicked() {
+                        self.files = list_files(tmp, self.kind.extensions);
+                        self.checked = None;
+                    }
+                    ScrollArea::vertical().max_height(160.0).show(ui, |ui| {
+                        for name in &self.files {
+                            if ui.selectable_label(self.path == *name, name).clicked() {
+                                self.path.clone_from(name);
+                            }
                         }
+                    });
+                }
+                let target = self.target();
+                // `OverwritePrompt`: an existing file is only replaced after it was named so.
+                let replace = self.target_exists(target.as_deref());
+                if replace {
+                    ui.label("The file already exists. Replace it?");
+                }
+                let accept = match (self.kind.save, replace) {
+                    (false, _) => "Use",
+                    (true, false) => "Save",
+                    (true, true) => "Replace",
+                };
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(target.is_some(), Button::new(accept))
+                        .clicked()
+                    {
+                        if let Some(target) = target {
+                            // The file may have appeared since the text was checked: ask first.
+                            if self.kind.save && !replace && target.exists() {
+                                self.checked = Some((self.path.clone(), true));
+                            } else {
+                                result = TmpFileResult::Use(target);
+                            }
+                        }
+                    }
+                    if ui.button("Cancel").clicked() {
+                        result = TmpFileResult::Cancel;
                     }
                 });
-            }
-            let target = self.target();
-            // `OverwritePrompt`: an existing file is only replaced after it was named so.
-            let replace = self.target_exists(target.as_deref());
-            if replace {
-                ui.label("The file already exists. Replace it?");
-            }
-            let accept = match (self.kind.save, replace) {
-                (false, _) => "Use",
-                (true, false) => "Save",
-                (true, true) => "Replace",
-            };
-            ui.horizontal(|ui| {
-                if ui
-                    .add_enabled(target.is_some(), Button::new(accept))
-                    .clicked()
-                {
-                    if let Some(target) = target {
-                        // The file may have appeared since the text was checked: ask first.
-                        if self.kind.save && !replace && target.exists() {
-                            self.checked = Some((self.path.clone(), true));
-                        } else {
-                            result = TmpFileResult::Use(target);
-                        }
-                    }
-                }
-                if ui.button("Cancel").clicked() {
-                    result = TmpFileResult::Cancel;
-                }
-            });
-        });
+            },
+        );
         if modal.should_close() {
             return TmpFileResult::Cancel;
         }

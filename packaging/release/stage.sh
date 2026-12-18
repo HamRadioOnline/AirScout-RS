@@ -86,7 +86,7 @@ inspect_elf() {
     printf '%s\n' "$required_versions"
 }
 
-programs=(airscout airscout-planeserver airscout-cli catcheck elevation-tile-gen maptile-gen)
+programs=(airscout airscout-planeserver airscout-cli catcheck elevation-tile-gen maptile-gen airscout-viewclient rainscout)
 binaries=()
 versions=()
 for program in "${programs[@]}"; do

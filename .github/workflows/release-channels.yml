@@ -170,7 +170,7 @@ jobs:
           brew install --cask "$tap/$cask"
           trap 'brew uninstall --cask "$tap/$cask"' EXIT
           bin="$(brew --prefix)/bin"
-          for tool in airscout airscout-planeserver airscout-cli catcheck elevation-tile-gen maptile-gen; do
+          for tool in airscout airscout-planeserver airscout-cli catcheck elevation-tile-gen maptile-gen airscout-viewclient rainscout; do
             [[ -L "$bin/$tool" && -x "$bin/$tool" ]]
             [[ "$(readlink "$bin/$tool")" == */AirScout-RS.app/Contents/MacOS/"$tool" ]]
           done

@@ -1,5 +1,6 @@
 [package]
 name = "airscout"
+default-run = "airscout"
 description = "AirScout-RS desktop application (live map)"
 version.workspace = true
 edition.workspace = true
@@ -32,6 +33,7 @@ as-signals.workspace = true
 as-stations.workspace = true
 as-wintest.workspace = true
 as-web.workspace = true
+as-glass.workspace = true
 reqwest.workspace = true
 serial2.workspace = true
 thiserror.workspace = true

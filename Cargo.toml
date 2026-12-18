@@ -30,6 +30,8 @@ as-cat = { path = "crates/as-cat" }
 as-dde = { path = "crates/as-dde" }
 as-web = { path = "crates/as-web" }
 as-maps = { path = "crates/as-maps" }
+egui-glass = { path = "crates/egui-glass" }
+as-glass = { path = "crates/as-glass" }
 thiserror = "2"
 serial2 = "0.2"
 windows = "0.101"

@@ -853,19 +853,23 @@ fn clear_dialog(ctx: &egui::Context, state: &mut AppState) {
         return;
     }
     let mut answer = None;
-    egui::Modal::new(egui::Id::unique("clear_positions_dlg")).show(ctx, |ui| {
-        ui.set_width(360.0);
-        ui.heading("Clear Positions");
-        ui.label("Delete all stored plane positions from the database?");
-        ui.horizontal(|ui| {
-            if ui.button("Yes").clicked() {
-                answer = Some(true);
-            }
-            if ui.button("No").clicked() {
-                answer = Some(false);
-            }
-        });
-    });
+    as_glass::popup::show_modal(
+        ctx,
+        egui::Modal::new(egui::Id::unique("clear_positions_dlg")),
+        |ui| {
+            ui.set_width(360.0);
+            ui.heading("Clear Positions");
+            ui.label("Delete all stored plane positions from the database?");
+            ui.horizontal(|ui| {
+                if ui.button("Yes").clicked() {
+                    answer = Some(true);
+                }
+                if ui.button("No").clicked() {
+                    answer = Some(false);
+                }
+            });
+        },
+    );
     if let Some(yes) = answer {
         state.analysis_ui.confirm_clear = false;
         if yes && analysis_enabled(state).clear {

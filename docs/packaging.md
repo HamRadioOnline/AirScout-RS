@@ -6,21 +6,23 @@ alongside a signed `SHA256SUMS` manifest. This document lists the install
 options, how to verify a release, and how a tagged release is built, signed
 and published.
 
-Every package contains the same six programs:
+Desktop packages built from this revision contain eight programs. Releases through 1.4.5.1.003 contain the first six.
 
-- `airscout` — the desktop application
-- `airscout-planeserver` — the aircraft-feed server
+- `airscout` — the desktop application (Classic and optional Liquid Glass layouts)
+- `airscout-planeserver` — the aircraft-feed server (headless daemon or Classic/Liquid Glass window)
 - `airscout-cli` — propagation, aircraft and feed queries
 - `catcheck` — rig control check
 - `elevation-tile-gen` — elevation tile generation
 - `maptile-gen` — map tile store import
+- `airscout-viewclient` — remote map and path profiles (Classic and optional Liquid Glass layouts)
+- `rainscout` — radar and rain scatter planning (Classic and optional Liquid Glass layouts)
 
 ## Install
 
 ### Linux (native packages)
 
 Debian/Ubuntu and RPM packages, plus Arch Linux packages, are attached to each
-release. They install the six programs, a systemd unit for the plane server and
+release. They install the eight programs, a systemd unit for the plane server and
 a default `planeserver.toml` that binds the HTTP listener to `127.0.0.1` on
 port `9872`.
 
@@ -120,7 +122,7 @@ Opt in for your user with:
 flatpak override --user --device=all io.github.hamradioonline.AirScoutRS
 ```
 
-The six binaries are all inside the Flatpak; run a non-GUI tool with
+The eight binaries are all inside the Flatpak; run a non-GUI tool with
 `flatpak run --command=airscout-planeserver io.github.hamradioonline.AirScoutRS`
 (and similarly for `airscout-cli`, `catcheck`, `elevation-tile-gen`, `maptile-gen`).
 
@@ -149,7 +151,7 @@ winget install HamRadioOnline.AirScout-RS
 ```
 
 The portable ZIP does not register itself: add the extracted directory to `PATH`
-to run the six `.exe` tools from any shell. Update an MSI install by running the
+to run the eight `.exe` tools from any shell. Update an MSI install by running the
 newer MSI — its `MajorUpgrade` rule replaces the previous version in place — or
 with `winget upgrade`.
 
@@ -162,7 +164,7 @@ Windows does not block a downgrade within the same upstream base.
 When the Apple signing secrets are configured, the release ships a signed,
 notarized and stapled DMG for Apple silicon and Intel; otherwise the DMGs are
 unsigned and unnotarized. Mount it and drag `AirScout-RS.app` to `/Applications`.
-The app bundle identifier is `io.github.hamradioonline.AirScoutRS`; the six
+The app bundle identifier is `io.github.hamradioonline.AirScoutRS`; the eight
 binaries are inside `AirScout-RS.app/Contents/MacOS/`. When the Apple signing
 secrets are configured, stable and beta releases are also published as Homebrew
 casks from the `HamRadioOnline/homebrew-tap` tap:
@@ -172,7 +174,7 @@ brew install --cask HamRadioOnline/homebrew-tap/airscout-rs        # stable
 brew install --cask HamRadioOnline/homebrew-tap/airscout-rs@beta   # beta
 ```
 
-The cask links the six binaries onto `PATH` (the `binary` stanzas in
+The cask links the eight binaries onto `PATH` (the `binary` stanzas in
 `packaging/homebrew/airscout-rs.rb.in`); DMG-only users reach the CLI at
 `AirScout-RS.app/Contents/MacOS/`. Update a DMG install by dragging the new app
 over the old, or with `brew upgrade --cask`.

@@ -96,99 +96,106 @@ impl DownloadAreaDlg {
     ) -> DownloadAreaResult {
         let mut result = DownloadAreaResult::Open;
         let running = self.running.is_some();
-        egui::Modal::new(egui::Id::unique("download_area_dlg")).show(ctx, |ui| {
-            ui.set_width(440.0);
-            ui.heading("Download data for the area");
-            ui.label("Preload everything AirScout needs for the configured area, for offline use.");
-            ui.separator();
-            ui.checkbox(&mut self.maps, "Maps");
-            ui.add_enabled_ui(self.maps, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label("up to zoom");
-                    ui.add(
-                        egui::DragValue::new(&mut self.zoom)
-                            .range(PRELOAD_MIN_ZOOM..=MAP_PRELOADER_MAX_ZOOM),
-                    );
+        as_glass::popup::show_modal(
+            ctx,
+            egui::Modal::new(egui::Id::unique("download_area_dlg")),
+            |ui| {
+                ui.set_width(440.0);
+                ui.heading("Download data for the area");
+                ui.label(
+                    "Preload everything AirScout needs for the configured area, for offline use.",
+                );
+                ui.separator();
+                ui.checkbox(&mut self.maps, "Maps");
+                ui.add_enabled_ui(self.maps, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("up to zoom");
+                        ui.add(
+                            egui::DragValue::new(&mut self.zoom)
+                                .range(PRELOAD_MIN_ZOOM..=MAP_PRELOADER_MAX_ZOOM),
+                        );
+                    });
                 });
-            });
-            ui.checkbox(&mut self.elevation, "Elevation");
-            ui.separator();
+                ui.checkbox(&mut self.elevation, "Elevation");
+                ui.separator();
 
-            if let Some(m) = &p.maps {
-                ui.label(format!(
-                    "Maps: {} tiles (about {})",
-                    m.tiles,
-                    human(m.bytes)
-                ));
-            }
-            for e in &p.elevation {
-                ui.label(format!(
-                    "{}: {} squares (about {})",
-                    e.model.dir_name(),
-                    e.squares,
-                    human(e.bytes)
-                ));
-            }
-            if p.total_bytes() == 0 {
-                ui.label("Nothing to download.");
-            } else {
-                ui.label(format!("Total: about {}", human(p.total_bytes())));
-            }
-            if let Some(n) = notice {
-                ui.colored_label(ui.visuals().warn_fg_color, n);
-            }
-            match free {
-                Some(f) if !p.enough(f) => {
-                    ui.colored_label(
-                        palette::ERROR_TEXT.of(ui),
-                        format!(
-                            "Not enough free disk space: {} free, about {} needed.",
-                            human(f),
-                            human(p.total_bytes())
-                        ),
-                    );
+                if let Some(m) = &p.maps {
+                    ui.label(format!(
+                        "Maps: {} tiles (about {})",
+                        m.tiles,
+                        human(m.bytes)
+                    ));
                 }
-                Some(f) => {
-                    ui.label(format!("Free disk space: {}", human(f)));
+                for e in &p.elevation {
+                    ui.label(format!(
+                        "{}: {} squares (about {})",
+                        e.model.dir_name(),
+                        e.squares,
+                        human(e.bytes)
+                    ));
                 }
-                None => {
-                    ui.label("Free disk space: unknown");
-                }
-            }
-
-            if let Some(e) = &self.error {
-                ui.colored_label(palette::ERROR_TEXT.of(ui), e);
-            }
-            if let Some(d) = &self.done {
-                ui.colored_label(ui.visuals().warn_fg_color, d);
-            }
-            if running && !self.progress.is_empty() {
-                ui.label(&self.progress);
-            }
-
-            ui.separator();
-            let can_start = !running && p.total_bytes() > 0 && free.is_some_and(|f| p.enough(f));
-            ui.horizontal(|ui| {
-                if running {
-                    if ui.button("Cancel").clicked() {
-                        result = DownloadAreaResult::Cancel;
-                    }
+                if p.total_bytes() == 0 {
+                    ui.label("Nothing to download.");
                 } else {
-                    if ui
-                        .add_enabled(can_start, egui::Button::new("Start"))
-                        .on_disabled_hover_text(
-                            "Select Maps or Elevation, and free enough disk space",
-                        )
-                        .clicked()
-                    {
-                        result = DownloadAreaResult::Start;
+                    ui.label(format!("Total: about {}", human(p.total_bytes())));
+                }
+                if let Some(n) = notice {
+                    ui.colored_label(ui.visuals().warn_fg_color, n);
+                }
+                match free {
+                    Some(f) if !p.enough(f) => {
+                        ui.colored_label(
+                            palette::ERROR_TEXT.of(ui),
+                            format!(
+                                "Not enough free disk space: {} free, about {} needed.",
+                                human(f),
+                                human(p.total_bytes())
+                            ),
+                        );
                     }
-                    if ui.button("Close").clicked() {
-                        result = DownloadAreaResult::Close;
+                    Some(f) => {
+                        ui.label(format!("Free disk space: {}", human(f)));
+                    }
+                    None => {
+                        ui.label("Free disk space: unknown");
                     }
                 }
-            });
-        });
+
+                if let Some(e) = &self.error {
+                    ui.colored_label(palette::ERROR_TEXT.of(ui), e);
+                }
+                if let Some(d) = &self.done {
+                    ui.colored_label(ui.visuals().warn_fg_color, d);
+                }
+                if running && !self.progress.is_empty() {
+                    ui.label(&self.progress);
+                }
+
+                ui.separator();
+                let can_start =
+                    !running && p.total_bytes() > 0 && free.is_some_and(|f| p.enough(f));
+                ui.horizontal(|ui| {
+                    if running {
+                        if ui.button("Cancel").clicked() {
+                            result = DownloadAreaResult::Cancel;
+                        }
+                    } else {
+                        if ui
+                            .add_enabled(can_start, egui::Button::new("Start"))
+                            .on_disabled_hover_text(
+                                "Select Maps or Elevation, and free enough disk space",
+                            )
+                            .clicked()
+                        {
+                            result = DownloadAreaResult::Start;
+                        }
+                        if ui.button("Close").clicked() {
+                            result = DownloadAreaResult::Close;
+                        }
+                    }
+                });
+            },
+        );
         result
     }
 }

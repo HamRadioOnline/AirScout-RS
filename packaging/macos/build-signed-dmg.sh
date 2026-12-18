@@ -45,7 +45,7 @@ RELEASE_DIR="$PACKAGING_DIR/release"
 ICON="$PACKAGING_DIR/icons/AirScout-RS.icns"
 ENTITLEMENTS="$PACKAGING_DIR/macos/AirScout-RS.entitlements"
 INFO_PLIST="$PACKAGING_DIR/macos/Info.plist"
-PROGRAMS=(airscout airscout-planeserver airscout-cli catcheck elevation-tile-gen maptile-gen)
+PROGRAMS=(airscout airscout-planeserver airscout-cli catcheck elevation-tile-gen maptile-gen airscout-viewclient rainscout)
 
 SECRET_NAMES=(MACOS_CERT_P12 MACOS_CERT_PASSWORD MACOS_NOTARY_KEY MACOS_NOTARY_KEY_ID MACOS_NOTARY_ISSUER)
 

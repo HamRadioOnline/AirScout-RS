@@ -57,6 +57,12 @@
         <Component Id="MapTileGen" Guid="*">
           <File Source="$(var.StageDir)\bin\maptile-gen.exe" KeyPath="yes" />
         </Component>
+        <Component Id="ViewClient" Guid="*">
+          <File Source="$(var.StageDir)\bin\airscout-viewclient.exe" KeyPath="yes" />
+        </Component>
+        <Component Id="RainScout" Guid="*">
+          <File Source="$(var.StageDir)\bin\rainscout.exe" KeyPath="yes" />
+        </Component>
         <Component Id="Readme" Guid="*">
           <File Source="$(var.StageDir)\README.md" KeyPath="yes" />
         </Component>
@@ -104,6 +110,8 @@
       <ComponentRef Id="CatCheck" />
       <ComponentRef Id="ElevationTileGen" />
       <ComponentRef Id="MapTileGen" />
+      <ComponentRef Id="ViewClient" />
+      <ComponentRef Id="RainScout" />
       <ComponentRef Id="Readme" />
       <ComponentRef Id="License" />
       <ComponentRef Id="Notice" />

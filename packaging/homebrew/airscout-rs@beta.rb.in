@@ -19,4 +19,6 @@ cask "airscout-rs@beta" do
   binary "#{appdir}/AirScout-RS.app/Contents/MacOS/catcheck"
   binary "#{appdir}/AirScout-RS.app/Contents/MacOS/elevation-tile-gen"
   binary "#{appdir}/AirScout-RS.app/Contents/MacOS/maptile-gen"
+  binary "#{appdir}/AirScout-RS.app/Contents/MacOS/airscout-viewclient"
+  binary "#{appdir}/AirScout-RS.app/Contents/MacOS/rainscout"
 end

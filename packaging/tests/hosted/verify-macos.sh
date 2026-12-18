@@ -35,7 +35,7 @@ case "${APPLE_SIGNING:-unsigned}" in
     unsigned) echo 'Apple signing credentials unavailable; checking unsigned DMG' ;;
     *) exit 2 ;;
 esac
-for tool in airscout airscout-planeserver airscout-cli catcheck elevation-tile-gen maptile-gen; do
+for tool in airscout airscout-planeserver airscout-cli catcheck elevation-tile-gen maptile-gen airscout-viewclient rainscout; do
     [[ $(lipo -archs "$bins/$tool") == "$arch" ]]
     if [[ ${APPLE_SIGNING:-} == signed ]]; then
         identity=$(codesign -dv --verbose=4 "$bins/$tool" 2>&1)

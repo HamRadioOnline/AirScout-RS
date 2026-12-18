@@ -4,11 +4,14 @@ pub mod analysis;
 pub mod control;
 pub mod dialogs;
 pub mod forms;
+pub mod glass;
+mod glass_controls;
 pub mod map;
 pub mod map_geom;
 pub mod map_track;
 pub mod multi;
 mod news;
+pub use news::show as show_news;
 pub mod options;
 pub mod palette;
 pub mod planes;
@@ -74,15 +77,26 @@ impl Default for Maps {
 
 /// The whole window: menu bar, status strip, right control panel, central map area.
 pub fn show(ui: &mut egui::Ui, state: &mut AppState, maps: &mut Maps) {
+    show_with_view(ui, state, maps, |_| {});
+}
+
+/// The classic window with extra items appended to the View menu.
+pub fn show_with_view(
+    ui: &mut egui::Ui,
+    state: &mut AppState,
+    maps: &mut Maps,
+    appearance: impl FnOnce(&mut egui::Ui),
+) {
     // The harness (and eframe) give the root `ui` an inner margin, so the frame
     // is derived from the margin-free viewport rect.
     let vp = ui.ctx().viewport_rect();
 
     // Rust-only menu bar (D-002): File → "Download data for the area…".
-    menu_bar(
+    menu_bar_with_view(
         ui,
         state,
         Rect::from_min_size(vp.min, vec2(vp.width(), MENU_HEIGHT)),
+        appearance,
     );
 
     // The client area below the menu bar maps 1:1 onto the upstream client size.
@@ -127,12 +141,38 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, maps: &mut Maps) {
             Some((sc_main.width() - split - SPLITTER_WIDTH).max(MIN_SIDE_PANEL_WIDTH));
     }
 
-    dialogs::show(ui.ctx(), state);
-    news::prompt(ui.ctx(), state);
+    show_dialogs(ui.ctx(), state);
+}
+
+/// Windows shared by the classic and Liquid Glass desktop layouts.
+pub fn show_dialogs(ctx: &egui::Context, state: &mut AppState) {
+    dialogs::show(ctx, state);
+    news::prompt(ctx, state);
+}
+
+/// Windows shared by the Liquid Glass desktop layout, exposing inline glass controls in Options.
+pub fn show_dialogs_with_glass(
+    ctx: &egui::Context,
+    state: &mut AppState,
+    glass: &mut as_glass::backdrop::Background,
+) -> Option<bool> {
+    let result = dialogs::show_with_glass(ctx, state, Some(glass));
+    news::prompt(ctx, state);
+    result
 }
 
 /// The Rust-only menu bar (D-002): File → "Download data for the area…".
-fn menu_bar(ui: &mut egui::Ui, state: &mut AppState, rect: Rect) {
+pub fn menu_bar(ui: &mut egui::Ui, state: &mut AppState, rect: Rect) {
+    menu_bar_with_view(ui, state, rect, |_| {});
+}
+
+/// Append appearance controls for an alternate renderer to the same View menu.
+pub fn menu_bar_with_view(
+    ui: &mut egui::Ui,
+    state: &mut AppState,
+    rect: Rect,
+    appearance: impl FnOnce(&mut egui::Ui),
+) {
     scoped(ui, rect, |ui| {
         ui.horizontal(|ui| {
             ui.menu_button("File", |ui| {
@@ -156,6 +196,7 @@ fn menu_bar(ui: &mut egui::Ui, state: &mut AppState, rect: Rect) {
                         ui.close();
                     }
                 });
+                appearance(ui);
             });
         });
     });

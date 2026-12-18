@@ -30,11 +30,21 @@ const TABS: [(ControlTab, (&str, &str)); 3] = [
 ];
 
 pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
+    show_column(ui, state, false);
+}
+
+/// Same controls as the Designer column, with resizable station fields
+/// and inline labels in short windows.
+pub fn show_adaptive(ui: &mut egui::Ui, state: &mut AppState) {
+    show_column(ui, state, true);
+}
+
+fn show_column(ui: &mut egui::Ui, state: &mut AppState, adaptive: bool) {
     let rect = ui.max_rect();
     let locators = ["cb_MyLoc", "cb_DXLoc"].map(|name| ui.make_persistent_id(name));
     let zoom_height = group_height(state.settings.gui.show_zoom_box, ZOOM_HEIGHT);
     let min_size = vec2(
-        152.0,
+        if adaptive { 166.0 } else { 152.0 },
         COMMON_HEIGHT + MIN_TABS_HEIGHT + zoom_height + BUTTONS_HEIGHT,
     );
     if rect.width() < min_size.x || rect.height() < min_size.y {
@@ -46,10 +56,10 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
                 let size = rect.size().max(min_size);
                 let layout = Rect::from_min_size(ui.cursor().min, size);
                 ui.set_min_size(size);
-                draw_column(ui, state, layout, zoom_height, locators);
+                draw_column(ui, state, layout, zoom_height, locators, adaptive);
             });
     } else {
-        draw_column(ui, state, rect, zoom_height, locators);
+        draw_column(ui, state, rect, zoom_height, locators, adaptive);
     }
 }
 
@@ -59,6 +69,7 @@ fn draw_column(
     rect: Rect,
     zoom_height: f32,
     locators: [egui::Id; 2],
+    adaptive: bool,
 ) {
     let docks = [
         (Dock::Fill, egui::Vec2::ZERO),
@@ -67,10 +78,22 @@ fn draw_column(
         (Dock::Bottom, vec2(0.0, BUTTONS_HEIGHT)),
     ];
     let rects = dock_layout(rect, &docks);
-    common_info(ui, state, rects[2]);
-    tabs(ui, state, rects[0], locators);
-    zoom(ui, state, rects[1]);
-    buttons(ui, state, rects[3]);
+    let fixed = |r: Rect| {
+        if adaptive {
+            Rect::from_center_size(r.center(), vec2(152., r.height()))
+        } else {
+            r
+        }
+    };
+    common_info(ui, state, fixed(rects[2]));
+    tabs(ui, state, rects[0], locators, adaptive);
+    zoom(ui, state, fixed(rects[1]));
+    buttons(ui, state, fixed(rects[3]));
+    validate_locators(ui, state, locators);
+}
+
+/// Retain invalid locator edits when navigation would otherwise discard them.
+pub fn validate_locators(ui: &egui::Ui, state: &AppState, locators: [egui::Id; 2]) {
     // Check focus after later controls have had a chance to claim it.
     if let Some((response, text)) =
         invalid_locators(ui, state, locators).find(|(response, _)| response.lost_focus())
@@ -130,7 +153,13 @@ fn common_info(ui: &mut egui::Ui, state: &mut AppState, rect: Rect) {
     });
 }
 
-fn tabs(ui: &mut egui::Ui, state: &mut AppState, rect: Rect, locators: [egui::Id; 2]) {
+fn tabs(
+    ui: &mut egui::Ui,
+    state: &mut AppState,
+    rect: Rect,
+    locators: [egui::Id; 2],
+    adaptive: bool,
+) {
     let current = state.control_tab as usize;
     let mut active = current;
     // A tab change would remove the locator before its lost focus can be handled.
@@ -149,9 +178,13 @@ fn tabs(ui: &mut egui::Ui, state: &mut AppState, rect: Rect, locators: [egui::Id
             }
             match tab {
                 ControlTab::Single => {
-                    let height = group_height(state.settings.gui.show_info_box, 275.0);
+                    let compact = adaptive && ui.max_rect().height() < 275.;
+                    let height = group_height(
+                        state.settings.gui.show_info_box,
+                        if compact { 172. } else { 275. },
+                    );
                     page_body(ui, "map_info_scroll", height, |ui| {
-                        single(ui, state, locators);
+                        single(ui, state, locators, adaptive);
                     });
                 }
                 ControlTab::Multi => super::multi::show(ui, state),
@@ -277,7 +310,7 @@ fn invalid_locators<'a>(
         .filter(|(response, _)| response.enabled())
 }
 
-fn locator_blocks_navigation(ui: &egui::Ui, state: &AppState, ids: [egui::Id; 2]) -> bool {
+pub fn locator_blocks_navigation(ui: &egui::Ui, state: &AppState, ids: [egui::Id; 2]) -> bool {
     invalid_locators(ui, state, ids)
         .any(|(response, _)| response.has_focus() || response.lost_focus())
 }
@@ -375,7 +408,48 @@ fn loc_fill(text: &str, lat: f64, lon: f64) -> (Pair, Pair) {
     }
 }
 
-fn single(ui: &mut egui::Ui, state: &mut AppState, locators: [egui::Id; 2]) {
+/// Label and input pairs in MY call, MY locator, DX call, DX locator, QRB, QTF order.
+fn info_fields(rect: Rect, adaptive: bool) -> [(Rect, Rect); 6] {
+    if !adaptive {
+        let station = |label_y, field_y| {
+            (
+                designer_rect(rect, [3, label_y], [50, 13]),
+                designer_rect(rect, [3, field_y], [133, 24]),
+            )
+        };
+        let value = |label_y, field_y| {
+            (
+                designer_rect(rect, [3, label_y], [32, 16]),
+                designer_rect(rect, [3, field_y], [133, 22]),
+            )
+        };
+        return [
+            station(18, 34),
+            station(58, 71),
+            station(97, 113),
+            station(139, 154),
+            value(181, 198),
+            value(226, 242),
+        ];
+    }
+    std::array::from_fn(|i| {
+        if rect.height() < 275. {
+            let top = rect.min + vec2(4., 18. + 25. * i as f32);
+            (
+                Rect::from_min_size(top + vec2(0., 3.), vec2(47., 16.)),
+                Rect::from_min_size(top + vec2(47., 0.), vec2(rect.width() - 55., 22.)),
+            )
+        } else {
+            let top = rect.min + vec2(5., 18. + 42. * i as f32);
+            (
+                Rect::from_min_size(top, vec2(50., 16.)),
+                Rect::from_min_size(top + vec2(0., 16.), vec2(rect.width() - 10., 23.)),
+            )
+        }
+    })
+}
+
+fn single(ui: &mut egui::Ui, state: &mut AppState, locators: [egui::Id; 2], adaptive: bool) {
     let page = ui.max_rect();
     let rect = page.shrink2(vec2(7.0, 0.0));
     let expanded = state.settings.gui.show_info_box;
@@ -383,96 +457,20 @@ fn single(ui: &mut egui::Ui, state: &mut AppState, locators: [egui::Id; 2]) {
         if !expanded {
             return;
         }
-        let enabled = !state.is_playing();
-        let rects = |label_y, field_y| {
-            (
-                designer_rect(rect, [3, label_y], [50, 13]),
-                designer_rect(rect, [3, field_y], [133, 24]),
-            )
-        };
-        let mut my_call = state.settings.my_call.clone();
-        let (changed, selected) = station_field(
-            ui,
-            ("label20", "My Call", "cb_MyCall"),
-            rects(18, 34),
-            &mut my_call,
-            enabled,
-            None,
-            || call_choices(state.my_call_items()),
-        );
-        if let Some(call) = selected {
-            state.my_call_selected(&call);
-        } else if changed {
-            state.my_call_changed(&my_call);
-        }
-
-        let s = &state.settings;
-        let fill = loc_fill(&state.my_loc_text, s.my_lat, s.my_lon);
-        let mut my_loc = state.my_loc_text.clone();
-        let (changed, selected) = station_field(
-            ui,
-            ("label19", "My Loc", "cb_MyLoc"),
-            rects(58, 71),
-            &mut my_loc,
-            enabled,
-            Some((locators[0], fill)),
-            || state.my_loc_items(),
-        );
-        if let Some(p) = selected {
-            state.my_loc_selected(p);
-        } else if changed {
-            state.set_my_loc_text(&my_loc);
-        }
-
-        let mut dx_call = state.settings.dx_call.clone();
-        let (changed, selected) = station_field(
-            ui,
-            ("label18", "DX Call", "cb_DXCall"),
-            rects(97, 113),
-            &mut dx_call,
-            enabled,
-            None,
-            || call_choices(state.dx_call_items()),
-        );
-        if let Some(call) = selected {
-            state.dx_call_selected(&call);
-        } else if changed {
-            state.dx_call_changed(&dx_call);
-        }
-
-        let s = &state.settings;
-        let fill = loc_fill(&state.dx_loc_text, s.dx_lat, s.dx_lon);
-        let mut dx_loc = state.dx_loc_text.clone();
-        let (changed, selected) = station_field(
-            ui,
-            ("label17", "DX Loc", "cb_DXLoc"),
-            rects(139, 154),
-            &mut dx_loc,
-            enabled,
-            Some((locators[1], fill)),
-            || state.dx_loc_items(),
-        );
-        if let Some(p) = selected {
-            state.dx_loc_selected(p);
-        } else if changed {
-            state.set_dx_loc_text(&dx_loc);
-        }
+        let fields = info_fields(rect, adaptive);
+        let [my_call, my_loc, dx_call, dx_loc, distance, bearing] = fields;
+        station_fields(ui, state, locators, [my_call, my_loc, dx_call, dx_loc]);
         let (qtf, qrb) = state.qtf_qrb();
-        for (name, caption, field, label_y, field_y, value) in [
-            ("label16", "QRB", "tb_QRB", 181, 198, qrb),
-            ("label6", "QTF", "tb_QTF", 226, 242, qtf),
+        for (name, caption, field, (title, input), value) in [
+            ("label16", "QRB", "tb_QRB", distance, qrb),
+            ("label6", "QTF", "tb_QTF", bearing, qtf),
         ] {
-            let l = label(
-                ui,
-                name,
-                caption,
-                designer_rect(rect, [3, label_y], [32, 16]),
-            );
+            let l = label(ui, name, caption, title);
             text_box(
                 ui,
                 field,
                 &mut value.to_string().as_str(),
-                designer_rect(rect, [3, field_y], [133, 22]),
+                input,
                 Some((palette::FIELD_BG, palette::FIELD_TEXT)),
             )
             .labelled_by(l.id);
@@ -482,6 +480,84 @@ fn single(ui: &mut egui::Ui, state: &mut AppState, locators: [egui::Id; 2]) {
         && !locator_blocks_navigation(ui, state, locators)
     {
         state.toggle_box(ControlBox::Info);
+    }
+}
+
+/// The same station lookups and validation for either column layout.
+/// Each pair contains the label and input bounds, ordered MY call, MY loc, DX call, DX loc.
+pub fn station_fields(
+    ui: &mut egui::Ui,
+    state: &mut AppState,
+    locators: [egui::Id; 2],
+    slots: [(Rect, Rect); 4],
+) {
+    let enabled = !state.is_playing();
+    let mut my_call = state.settings.my_call.clone();
+    let (changed, selected) = station_field(
+        ui,
+        ("label20", "My Call", "cb_MyCall"),
+        slots[0],
+        &mut my_call,
+        enabled,
+        None,
+        || call_choices(state.my_call_items()),
+    );
+    if let Some(call) = selected {
+        state.my_call_selected(&call);
+    } else if changed {
+        state.my_call_changed(&my_call);
+    }
+
+    let s = &state.settings;
+    let fill = loc_fill(&state.my_loc_text, s.my_lat, s.my_lon);
+    let mut my_loc = state.my_loc_text.clone();
+    let (changed, selected) = station_field(
+        ui,
+        ("label19", "My Loc", "cb_MyLoc"),
+        slots[1],
+        &mut my_loc,
+        enabled,
+        Some((locators[0], fill)),
+        || state.my_loc_items(),
+    );
+    if let Some(p) = selected {
+        state.my_loc_selected(p);
+    } else if changed {
+        state.set_my_loc_text(&my_loc);
+    }
+
+    let mut dx_call = state.settings.dx_call.clone();
+    let (changed, selected) = station_field(
+        ui,
+        ("label18", "DX Call", "cb_DXCall"),
+        slots[2],
+        &mut dx_call,
+        enabled,
+        None,
+        || call_choices(state.dx_call_items()),
+    );
+    if let Some(call) = selected {
+        state.dx_call_selected(&call);
+    } else if changed {
+        state.dx_call_changed(&dx_call);
+    }
+
+    let s = &state.settings;
+    let fill = loc_fill(&state.dx_loc_text, s.dx_lat, s.dx_lon);
+    let mut dx_loc = state.dx_loc_text.clone();
+    let (changed, selected) = station_field(
+        ui,
+        ("label17", "DX Loc", "cb_DXLoc"),
+        slots[3],
+        &mut dx_loc,
+        enabled,
+        Some((locators[1], fill)),
+        || state.dx_loc_items(),
+    );
+    if let Some(p) = selected {
+        state.dx_loc_selected(p);
+    } else if changed {
+        state.set_dx_loc_text(&dx_loc);
     }
 }
 

@@ -9,22 +9,22 @@ use eframe::egui;
 
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();
-    match args.get(1).map(String::as_str) {
-        Some("--version") => {
-            println!("airscout {}", env!("AIRSCOUT_VERSION"));
-            return Ok(());
-        }
-        Some("--help") => {
-            println!(concat!(
-                "Usage: airscout [OPTIONS]\n\n",
-                "  --clean    Open the data cleanup dialog\n",
-                "  --help     Print help\n",
-                "  --version  Print version"
-            ));
-            return Ok(());
-        }
-        _ => {}
+    if args.iter().skip(1).any(|a| a == "--version") {
+        println!("airscout {}", env!("AIRSCOUT_VERSION"));
+        return Ok(());
     }
+    if args.iter().skip(1).any(|a| a == "--help" || a == "-h") {
+        println!(concat!(
+            "Usage: airscout [OPTIONS]\n\n",
+            "  --clean    Open the data cleanup dialog\n",
+            "  --glass    Start with the Liquid Glass layout for this session\n",
+            "  --classic  Start with the classic layout for this session\n",
+            "  --help     Print help\n",
+            "  --version  Print version"
+        ));
+        return Ok(());
+    }
+    let appearance = as_glass::appearance_override(&args[1..]);
 
     // walkers is built without default features (aws-lc-rs breaks the Windows cross build),
     // so pick the ring provider here. Err means one is already installed: fine.
@@ -59,6 +59,9 @@ fn main() -> eframe::Result<()> {
             viewport,
             ..Default::default()
         },
-        Box::new(|_cc| Ok(Box::new(root))),
+        Box::new(move |cc| {
+            let glass = airscout::ui::glass::GlassDesktop::new(cc, appearance);
+            Ok(Box::new(root.with_glass(glass)))
+        }),
     )
 }

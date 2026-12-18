@@ -7,9 +7,16 @@
 use crate::config::{feed_needs_disclaimer, PlaneServerConfig, DEFAULT_PORT, MAX_FEEDS};
 use crate::service::{make_feeds, Service, Status};
 use crate::tray::{icon_rgba, Tray, TrayCommand, TrayHandle, ICON_SIZE};
+use as_glass::backdrop::Editor;
+use as_glass::live::{MapGlass, Material};
+use as_glass::style::{
+    background, brand_with_icon, child, classic_button, glass_button, pane, row, tab, ACCENT,
+    CANVAS, RULE,
+};
 use chrono::{DateTime, Utc};
 use eframe::egui::{
-    self, CentralPanel, ComboBox, DragValue, Grid, Panel, ScrollArea, TextEdit, ViewportCommand,
+    self, vec2, CentralPanel, ComboBox, DragValue, Grid, Panel, RichText, ScrollArea, TextEdit,
+    ViewportCommand,
 };
 use std::net::IpAddr;
 use std::path::PathBuf;
@@ -186,6 +193,9 @@ pub struct PlaneServerApp {
     start_hidden: bool,
     frames: u64,
     quitting: bool,
+    glass: bool,
+    material: Option<MapGlass>,
+    editor: Editor,
 }
 
 /// `cfg` with exactly [`MAX_FEEDS`] slots; empty slots read `[none]`.
@@ -254,9 +264,29 @@ impl PlaneServerApp {
             start_hidden: cfg.start_in_tray,
             frames: 0,
             quitting: false,
+            glass: false,
+            material: None,
+            editor: Editor::default(),
         };
         app.refresh();
         app
+    }
+
+    /// Attach the GPU backdrop and load the shared Classic / Liquid Glass preference.
+    pub fn attach_glass(&mut self, cc: &eframe::CreationContext<'_>, cli_override: Option<bool>) {
+        let editor = Editor::load();
+        self.glass = as_glass::initial_glass(editor.background.enabled, cli_override);
+        self.material = MapGlass::try_new(cc);
+        self.editor = editor;
+    }
+
+    pub fn is_glass(&self) -> bool {
+        self.glass
+    }
+
+    fn set_glass(&mut self, enabled: bool) {
+        self.glass = enabled;
+        self.editor.set_enabled(enabled);
     }
 
     pub fn set_tray(&mut self, tray: Box<dyn TrayHandle>) {
@@ -419,14 +449,142 @@ impl PlaneServerApp {
 
     /// Draws the window.
     pub fn draw(&mut self, ui: &mut egui::Ui) {
-        Panel::top("ps_tabs").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                for (t, name) in TABS {
-                    ui.selectable_value(&mut self.tab, t, name);
+        if !self.glass {
+            as_glass::popup::set_active(ui.ctx(), None);
+            let mut enable_glass = false;
+            Panel::top("ps_tabs").show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    for (t, name) in TABS {
+                        ui.selectable_value(&mut self.tab, t, name);
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if glass_button(ui) {
+                            enable_glass = true;
+                        }
+                    });
+                });
+            });
+            Panel::bottom("ps_buttons").show(ui, |ui| {
+                for m in &self.messages {
+                    ui.label(m);
+                }
+                ui.horizontal(|ui| {
+                    if ui.button("Apply").clicked() {
+                        self.apply();
+                    }
+                    if ui.button("Revert").clicked() {
+                        self.revert();
+                    }
+                });
+            });
+            CentralPanel::default().show(ui, |ui| {
+                ScrollArea::vertical()
+                    .auto_shrink(false)
+                    .show(ui, |ui| self.active_tab(ui));
+            });
+            self.disclaimer_dialog(ui.ctx());
+            if enable_glass {
+                self.set_glass(true);
+            }
+            return;
+        }
+        self.draw_glass(ui);
+    }
+
+    fn active_tab(&mut self, ui: &mut egui::Ui) {
+        match self.tab {
+            Tab::Status => self.status_tab(ui),
+            Tab::Feeds => self.feeds_tab(ui),
+            Tab::Area => self.area_tab(ui),
+            Tab::Server => self.server_tab(ui),
+            Tab::General => self.general_tab(ui),
+        }
+    }
+
+    fn draw_glass(&mut self, ui: &mut egui::Ui) {
+        let full = ui.max_rect();
+        background(ui, full);
+        let style = ui.style_mut();
+        style.spacing.button_padding = vec2(11., 5.);
+        style.spacing.item_spacing = vec2(7., 6.);
+        style.spacing.interact_size.y = 26.;
+        let glass = match self.material.as_mut() {
+            Some(material) => {
+                material.gradient_backdrop(ui, full, self.editor.background);
+                Material::for_gradient(true)
+            }
+            None => {
+                ui.painter().add(self.editor.background.full_layer(full));
+                Material::Solid
+            }
+        };
+        as_glass::popup::set_active(ui.ctx(), Some(glass));
+        let pad = if full.width() < 700. { 8. } else { 12. };
+        let outer = full.shrink(pad);
+        let (header, mut body) = outer.split_top_bottom_at_y(outer.top() + 44.);
+        body.set_top(header.bottom() + pad);
+        let footer_h = (46. + self.messages.len() as f32 * 18.).min(body.height() * 0.45);
+        let (mut card, footer) = body.split_top_bottom_at_y(body.bottom() - footer_h);
+        card.set_bottom((footer.top() - pad).max(card.top() + 64.));
+
+        glass.toolbar(ui, header);
+        let mut disable_glass = false;
+        {
+            let mut bar = row(ui, header.shrink2(vec2(12., 0.)));
+            bar.spacing_mut().item_spacing.x = 6.;
+            brand_with_icon(&mut bar, "planeserver-icon", "PlaneServer", &icon_rgba());
+            bar.add_space(6.);
+            bar.menu_button("View", |ui| {
+                self.editor.menu(ui);
+                if ui.button("Classic layout").clicked() {
+                    disable_glass = true;
+                    ui.close();
                 }
             });
+            bar.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if classic_button(ui) {
+                    disable_glass = true;
+                }
+                if let Some(s) = &self.status {
+                    ui.add_space(10.);
+                    ui.label(RichText::new(format!("{} planes", s.planes)).color(ACCENT));
+                }
+            });
+        }
+
+        glass.panel(ui, card);
+        pane(ui, card, 10., |ui| {
+            let area = ui.max_rect();
+            let (tabs_rect, mut content) = area.split_top_bottom_at_y(area.top() + 34.);
+            let mut tabs = row(ui, tabs_rect);
+            tabs.spacing_mut().item_spacing.x = 4.;
+            for (t, name) in TABS {
+                let w = match t {
+                    Tab::Status => 66.,
+                    Tab::Feeds => 62.,
+                    Tab::Area => 54.,
+                    Tab::Server => 66.,
+                    Tab::General => 72.,
+                };
+                let (r, _) =
+                    tabs.allocate_exact_size(vec2(w, tabs_rect.height()), egui::Sense::hover());
+                if tab(ui, r, name, self.tab == t, true) {
+                    self.tab = t;
+                }
+            }
+            ui.painter()
+                .hline(tabs_rect.x_range(), tabs_rect.bottom(), (1., RULE));
+            content.set_top(tabs_rect.bottom() + 8.);
+            if content.height() > 8. {
+                let mut inner = child(ui, content);
+                ScrollArea::vertical()
+                    .auto_shrink(false)
+                    .show(&mut inner, |ui| self.active_tab(ui));
+            }
         });
-        Panel::bottom("ps_buttons").show(ui, |ui| {
+
+        glass.panel(ui, footer);
+        pane(ui, footer, 10., |ui| {
             for m in &self.messages {
                 ui.label(m);
             }
@@ -439,18 +597,12 @@ impl PlaneServerApp {
                 }
             });
         });
-        CentralPanel::default().show(ui, |ui| {
-            ScrollArea::vertical()
-                .auto_shrink(false)
-                .show(ui, |ui| match self.tab {
-                    Tab::Status => self.status_tab(ui),
-                    Tab::Feeds => self.feeds_tab(ui),
-                    Tab::Area => self.area_tab(ui),
-                    Tab::Server => self.server_tab(ui),
-                    Tab::General => self.general_tab(ui),
-                });
-        });
+
+        self.editor.show_gradient_only(ui.ctx());
         self.disclaimer_dialog(ui.ctx());
+        if disable_glass {
+            self.set_glass(false);
+        }
     }
 
     fn status_tab(&self, ui: &mut egui::Ui) {
@@ -648,24 +800,33 @@ impl PlaneServerApp {
             );
         }
         ui.label(format!("Config file: {}", self.path.display()));
+        if self.glass {
+            ui.separator();
+            ui.strong("Liquid Glass");
+            self.editor.controls_inline(ui, false);
+        }
     }
 
     fn disclaimer_dialog(&mut self, ctx: &egui::Context) {
         let Some(d) = &self.disclaimer else { return };
         let mut answer = None;
-        egui::Modal::new(egui::Id::unique("ps_feed_disclaimer")).show(ctx, |ui| {
-            ui.set_width(460.0);
-            ui.heading(format!("Disclaimer: {}", d.feed));
-            ui.label(&d.text);
-            ui.horizontal(|ui| {
-                if ui.button("Accept").clicked() {
-                    answer = Some(true);
-                }
-                if ui.button("Cancel").clicked() {
-                    answer = Some(false);
-                }
-            });
-        });
+        as_glass::popup::show_modal(
+            ctx,
+            egui::Modal::new(egui::Id::unique("ps_feed_disclaimer")),
+            |ui| {
+                ui.set_width(460.0);
+                ui.heading(format!("Disclaimer: {}", d.feed));
+                ui.label(&d.text);
+                ui.horizontal(|ui| {
+                    if ui.button("Accept").clicked() {
+                        answer = Some(true);
+                    }
+                    if ui.button("Cancel").clicked() {
+                        answer = Some(false);
+                    }
+                });
+            },
+        );
         match answer {
             Some(true) => {
                 if !self.draft.feeds_disclaimer_accepted.contains(&d.feed) {
@@ -715,6 +876,14 @@ impl eframe::App for PlaneServerApp {
         self.draw(ui);
     }
 
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        if self.glass {
+            CANVAS.to_normalized_gamma_f32()
+        } else {
+            visuals.panel_fill.to_normalized_gamma_f32()
+        }
+    }
+
     fn on_exit(&mut self) {
         self.shutdown();
     }
@@ -722,12 +891,22 @@ impl eframe::App for PlaneServerApp {
 
 /// Opens the window; returns when it is closed (or Quit in the tray).
 pub fn run(cfg: PlaneServerConfig, path: PathBuf) -> Result<(), String> {
+    run_with_appearance(cfg, path, None)
+}
+
+/// Opens the window with an optional `--glass` / `--classic` session override.
+pub fn run_with_appearance(
+    cfg: PlaneServerConfig,
+    path: PathBuf,
+    cli_override: Option<bool>,
+) -> Result<(), String> {
     // eframe picks Wayland when it is there; winit cannot hide a window on Wayland.
     let wayland = cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(TITLE)
             .with_inner_size(SIZE)
+            .with_min_inner_size([560.0, 420.0])
             .with_icon(egui::IconData {
                 rgba: icon_rgba(),
                 width: ICON_SIZE,
@@ -741,6 +920,7 @@ pub fn run(cfg: PlaneServerConfig, path: PathBuf) -> Result<(), String> {
         Box::new(move |cc| {
             let mut app = PlaneServerApp::new(cfg, path, Box::new(real_service));
             app.set_wayland(wayland);
+            app.attach_glass(cc, cli_override);
             // Here: on the main thread, after the event loop is set up (macOS, Windows).
             match Tray::new(&cc.egui_ctx) {
                 Ok(t) => app.set_tray(Box::new(t)),

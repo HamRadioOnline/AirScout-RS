@@ -38,6 +38,24 @@ pub fn show(ui: &mut egui::Ui, state: &AppState) {
         &entry.terrain,
         f64::from(state.settings.planes_max_alt_m),
     );
+    show_series(
+        ui,
+        &s,
+        [&state.settings.my_call, &state.settings.dx_call],
+        f64::from(state.settings.planes_max_alt_m),
+        &state.tick.chart_lo,
+        &state.tick.chart_hi,
+    );
+}
+
+pub(crate) fn show_series(
+    ui: &mut egui::Ui,
+    s: &ProfileSeries,
+    [my, dx]: [&str; 2],
+    max_alt: f64,
+    low: &[ChartPlane],
+    high: &[ChartPlane],
+) {
     if s.elevation.is_empty() {
         ui.label("Path profile not available yet");
         return;
@@ -46,11 +64,7 @@ pub fn show(ui: &mut egui::Ui, state: &AppState) {
     let min_h_lower: Vec<[f64; 2]> = s.min_h_area.iter().map(|(u, l)| [u[0], *l]).collect();
     let max_h_upper: Vec<[f64; 2]> = s.min_h_area.iter().map(|(u, _)| *u).collect();
     let end_x = s.elevation.last().map_or(0.0, |p| p[0]);
-    let my = state.settings.my_call.clone();
-    let dx = state.settings.dx_call.clone();
-    let top = s
-        .elevation_y_max
-        .max(state.settings.planes_max_alt_m as f64);
+    let top = s.elevation_y_max.max(max_alt);
     let dark = ui.visuals().dark_mode;
     let terrain = palette::CHART_TERRAIN.get(dark);
     let min_h = palette::CHART_MIN_H.get(dark);
@@ -98,9 +112,9 @@ pub fn show(ui: &mut egui::Ui, state: &AppState) {
             );
             let lo = palette::CHART_PLANE_LO.get(dark);
             let hi = palette::CHART_PLANE_HI.get(dark);
-            for p in plane_points(&state.tick.chart_lo, lo)
+            for p in plane_points(low, lo)
                 .into_iter()
-                .chain(plane_points(&state.tick.chart_hi, hi))
+                .chain(plane_points(high, hi))
             {
                 pu.points(p);
             }

@@ -14,7 +14,7 @@ $slug = $Matches.slug
 $tag = $Matches.tag
 $format = $Matches.format
 $machine = @{ 'windows-x86_64' = 0x8664; 'windows-arm64' = 0xaa64; 'windows-i686' = 0x14c }[$slug]
-$tools = 'airscout', 'airscout-planeserver', 'airscout-cli', 'catcheck', 'elevation-tile-gen', 'maptile-gen'
+$tools = 'airscout', 'airscout-planeserver', 'airscout-cli', 'catcheck', 'elevation-tile-gen', 'maptile-gen', 'airscout-viewclient', 'rainscout'
 if ([string]$env:WINDOWS_SIGNING -cnotin 'verified', 'missing', '') {
     throw 'Unexpected WINDOWS_SIGNING value'
 }

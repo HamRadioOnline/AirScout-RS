@@ -19,6 +19,12 @@ struct Cli {
     /// Run as a daemon without a window.
     #[arg(long)]
     headless: bool,
+    /// Start the window with the Liquid Glass layout for this session.
+    #[arg(long, conflicts_with = "classic")]
+    glass: bool,
+    /// Start the window with the classic layout for this session.
+    #[arg(long, conflicts_with = "glass")]
+    classic: bool,
     /// Config file (default: the config dir of the OS).
     #[arg(long, value_name = "PATH")]
     config: Option<PathBuf>,
@@ -67,7 +73,14 @@ fn main() -> ExitCode {
         cfg.data_dir = Some(d);
     }
     if !cli.headless {
-        return match airscout_planeserver::gui::run(cfg, path) {
+        let appearance = if cli.glass {
+            Some(true)
+        } else if cli.classic {
+            Some(false)
+        } else {
+            None
+        };
+        return match airscout_planeserver::gui::run_with_appearance(cfg, path, appearance) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("airscout-planeserver: {e}");

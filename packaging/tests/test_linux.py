@@ -22,7 +22,7 @@ SERVICE = "airscout-planeserver.service"
 CONFIG = "etc/airscout-planeserver/planeserver.toml"
 PROGRAMS = {
     "airscout", "airscout-planeserver", "airscout-cli", "catcheck",
-    "elevation-tile-gen", "maptile-gen",
+    "elevation-tile-gen", "maptile-gen", "airscout-viewclient", "rainscout",
 }
 ARCHES = {"x86_64", "arm64", "armhf", "i686"}
 MATRIX = {"deb": ARCHES, "archlinux": ARCHES, "rpm": {"x86_64", "arm64"}}

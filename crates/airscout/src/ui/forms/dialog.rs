@@ -187,88 +187,91 @@ impl<'a> DesignerDialog<'a> {
 
         // Never `ModalResponse::should_close`: its backdrop branch always closes, and its
         // Escape test reads the previous pass's top layer (egui `containers/modal.rs:151-162`).
-        let response = egui::Modal::new(area_id).area(area).show(ctx, |ui| {
-            // The room right of and below the settled top-left corner (the whole viewport while
-            // the dialog is being centred on its real size), less the frame's margin and its
-            // stroke on both sides; never a negative size. Bounded by that room, a frame grown
-            // by its Resize handle stops at the window edge, so `constrain` never moves its
-            // corner. `Area` keeps the previous pass's size, so the bound is set every pass (as
-            // the Options frame does).
-            let viewport = ctx.content_rect();
-            let room = if placed.settled {
-                viewport.max - pos
-            } else {
-                viewport.size()
-            };
-            let margin = ui.spacing().menu_margin;
-            let stroke = 2.0 * ui.visuals().window_stroke.width;
-            ui.set_max_size(vec2(
-                (room.x - f32::from(margin.left) - f32::from(margin.right) - stroke).max(0.0),
-                (room.y - f32::from(margin.top) - f32::from(margin.bottom) - stroke).max(0.0),
-            ));
+        let response =
+            as_glass::popup::show_modal(ctx, egui::Modal::new(area_id).area(area), |ui| {
+                // The room right of and below the settled top-left corner (the whole viewport while
+                // the dialog is being centred on its real size), less the frame's margin and its
+                // stroke on both sides; never a negative size. Bounded by that room, a frame grown
+                // by its Resize handle stops at the window edge, so `constrain` never moves its
+                // corner. `Area` keeps the previous pass's size, so the bound is set every pass (as
+                // the Options frame does).
+                let viewport = ctx.content_rect();
+                let room = if placed.settled {
+                    viewport.max - pos
+                } else {
+                    viewport.size()
+                };
+                let margin = ui.spacing().menu_margin;
+                let stroke = 2.0 * ui.visuals().window_stroke.width;
+                ui.set_max_size(vec2(
+                    (room.x - f32::from(margin.left) - f32::from(margin.right) - stroke).max(0.0),
+                    (room.y - f32::from(margin.top) - f32::from(margin.bottom) - stroke).max(0.0),
+                ));
 
-            // The caption row stays fixed while the client below it scrolls. Its width is the
-            // caption and the ×; the × moves to the right edge once the client is drawn.
-            let font = TextStyle::Heading.resolve(ui.style());
-            let title =
-                ui.painter()
-                    .layout_no_wrap(caption.to_owned(), font, ui.visuals().text_color());
-            let cross = ui.painter().layout_no_wrap(
-                "×".to_owned(),
-                TextStyle::Button.resolve(ui.style()),
-                ui.visuals().text_color(),
-            );
-            let height = ui.spacing().interact_size.y;
-            let close_size = vec2(
-                (cross.size().x + 2.0 * ui.spacing().button_padding.x).max(height),
-                height,
-            );
-            let row_size = vec2(
-                title.size().x + ui.spacing().item_spacing.x + close_size.x,
-                title.size().y.max(close_size.y),
-            );
-            let (row, _) = ui.allocate_exact_size(row_size, Sense::hover());
+                // The caption row stays fixed while the client below it scrolls. Its width is the
+                // caption and the ×; the × moves to the right edge once the client is drawn.
+                let font = TextStyle::Heading.resolve(ui.style());
+                let title = ui.painter().layout_no_wrap(
+                    caption.to_owned(),
+                    font,
+                    ui.visuals().text_color(),
+                );
+                let cross = ui.painter().layout_no_wrap(
+                    "×".to_owned(),
+                    TextStyle::Button.resolve(ui.style()),
+                    ui.visuals().text_color(),
+                );
+                let height = ui.spacing().interact_size.y;
+                let close_size = vec2(
+                    (cross.size().x + 2.0 * ui.spacing().button_padding.x).max(height),
+                    height,
+                );
+                let row_size = vec2(
+                    title.size().x + ui.spacing().item_spacing.x + close_size.x,
+                    title.size().y.max(close_size.y),
+                );
+                let (row, _) = ui.allocate_exact_size(row_size, Sense::hover());
 
-            let scroll = ScrollArea::both().id_salt((id, "scroll")).show(ui, |ui| {
-                egui::Resize::default()
-                    .id_salt((id, "resize"))
-                    .default_size(designer)
-                    .min_size(designer)
-                    .show(ui, |ui| {
-                        let size = if live {
-                            ui.available_size().max(designer)
-                        } else {
-                            designer
-                        };
-                        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-                        trace::record_window(ui, rect);
-                        let client = DialogClient { rect, designer };
-                        (body(ui, &client), rect)
-                    })
+                let scroll = ScrollArea::both().id_salt((id, "scroll")).show(ui, |ui| {
+                    egui::Resize::default()
+                        .id_salt((id, "resize"))
+                        .default_size(designer)
+                        .min_size(designer)
+                        .show(ui, |ui| {
+                            let size = if live {
+                                ui.available_size().max(designer)
+                            } else {
+                                designer
+                            };
+                            let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                            trace::record_window(ui, rect);
+                            let client = DialogClient { rect, designer };
+                            (body(ui, &client), rect)
+                        })
+                });
+
+                // Untraced chrome, like the wizard title.
+                let right = ui.min_rect().max.x;
+                ui.scope_builder(
+                    UiBuilder::new()
+                        .max_rect(Rect::from_min_size(
+                            row.min,
+                            vec2(title.size().x, row.height()),
+                        ))
+                        .layout(Layout::left_to_right(Align::Center)),
+                    |ui| ui.label(RichText::new(caption).heading()),
+                );
+                let close_rect = Rect::from_min_size(
+                    pos2((right - close_size.x).max(row.min.x), row.min.y),
+                    vec2(close_size.x, row.height()),
+                );
+                let close = ui
+                    .put(close_rect, egui::Button::new("×"))
+                    .on_hover_text("Close")
+                    .clicked();
+                let (inner, client) = scroll.inner;
+                (inner, client, scroll.inner_rect, close)
             });
-
-            // Untraced chrome, like the wizard title.
-            let right = ui.min_rect().max.x;
-            ui.scope_builder(
-                UiBuilder::new()
-                    .max_rect(Rect::from_min_size(
-                        row.min,
-                        vec2(title.size().x, row.height()),
-                    ))
-                    .layout(Layout::left_to_right(Align::Center)),
-                |ui| ui.label(RichText::new(caption).heading()),
-            );
-            let close_rect = Rect::from_min_size(
-                pos2((right - close_size.x).max(row.min.x), row.min.y),
-                vec2(close_size.x, row.height()),
-            );
-            let close = ui
-                .put(close_rect, egui::Button::new("×"))
-                .on_hover_text("Close")
-                .clicked();
-            let (inner, client) = scroll.inner;
-            (inner, client, scroll.inner_rect, close)
-        });
         let (inner, client, scroll_viewport, close) = response.inner;
 
         // The router delivers a key only to a dialog that registered its button around the
@@ -404,7 +407,7 @@ pub fn message_box(
         MsgButtons::Ok => &[("OK", MsgAnswer::Ok)],
         MsgButtons::YesNo => &[("Yes", MsgAnswer::Yes), ("No", MsgAnswer::No)],
     };
-    modal.show(ctx, |ui| {
+    as_glass::popup::show_modal(ctx, modal, |ui| {
         ui.set_width(MESSAGE_WIDTH);
         ui.heading(title);
         ui.add(egui::Label::new(text).wrap());

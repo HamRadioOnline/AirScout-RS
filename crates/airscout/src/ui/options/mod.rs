@@ -848,6 +848,15 @@ impl OptionsDlg {
 
     /// Draw the dialog; `Some` once the user pressed OK (and the draft is valid) or Cancel.
     pub fn show(&mut self, ctx: &egui::Context) -> Option<OptionsOutcome> {
+        self.show_with_glass(ctx, None)
+    }
+
+    /// Draw the dialog, exposing inline Liquid Glass controls in General when Liquid Glass is active.
+    pub fn show_with_glass(
+        &mut self,
+        ctx: &egui::Context,
+        mut glass: Option<&mut as_glass::backdrop::Background>,
+    ) -> Option<OptionsOutcome> {
         let mut outcome = None;
         let mut open_map = None;
         let mut request = None;
@@ -866,237 +875,254 @@ impl OptionsDlg {
         // and scrolls when the window shrinks below the 784×561 Designer client, and
         // grows back to that client when the window enlarges.
         let mut clicked_tab = None;
-        egui::Modal::new(egui::Id::unique("options_dlg")).show(ctx, |ui| {
-            // The frame's margin and its stroke on both sides; never a negative size.
-            let viewport = ctx.content_rect().size();
-            let margin = ui.spacing().menu_margin;
-            let stroke = 2.0 * ui.visuals().window_stroke.width;
-            ui.set_max_size(vec2(
-                (viewport.x - f32::from(margin.left) - f32::from(margin.right) - stroke).max(0.0),
-                (viewport.y - f32::from(margin.top) - f32::from(margin.bottom) - stroke).max(0.0),
-            ));
+        as_glass::popup::show_modal(
+            ctx,
+            egui::Modal::new(egui::Id::unique("options_dlg")),
+            |ui| {
+                // The frame's margin and its stroke on both sides; never a negative size.
+                let viewport = ctx.content_rect().size();
+                let margin = ui.spacing().menu_margin;
+                let stroke = 2.0 * ui.visuals().window_stroke.width;
+                ui.set_max_size(vec2(
+                    (viewport.x - f32::from(margin.left) - f32::from(margin.right) - stroke)
+                        .max(0.0),
+                    (viewport.y - f32::from(margin.top) - f32::from(margin.bottom) - stroke)
+                        .max(0.0),
+                ));
 
-            // The dialog title stays fixed while the client below it scrolls.
-            ui.heading("Air Scout Options");
+                // The dialog title stays fixed while the client below it scrolls.
+                ui.heading("Air Scout Options");
 
-            // An outer scroll area constrains the dialog to the available space, so on a
-            // viewport smaller than the 784×561 Designer client the footer and status
-            // strip stay reachable instead of clipping. Inside it, a resizable client at
-            // the Designer size can grow with its handle (the trace stays in Designer
-            // points regardless).
-            ScrollArea::both().id_salt("options_scroll").show(ui, |ui| {
-                egui::Resize::default()
-                    .id_salt("options_resize")
-                    .default_size(vec2(784.0, 561.0))
-                    .min_size(vec2(784.0, 561.0))
-                    .show(ui, |ui| {
-                        let client_size = vec2(784.0, 561.0);
-                        let (client, _) = ui.allocate_exact_size(client_size, Sense::hover());
-                        trace::record_window(ui, client);
+                // An outer scroll area constrains the dialog to the available space, so on a
+                // viewport smaller than the 784×561 Designer client the footer and status
+                // strip stay reachable instead of clipping. Inside it, a resizable client at
+                // the Designer size can grow with its handle (the trace stays in Designer
+                // points regardless).
+                ScrollArea::both().id_salt("options_scroll").show(ui, |ui| {
+                    egui::Resize::default()
+                        .id_salt("options_resize")
+                        .default_size(vec2(784.0, 561.0))
+                        .min_size(vec2(784.0, 561.0))
+                        .show(ui, |ui| {
+                            let client_size = vec2(784.0, 561.0);
+                            let (client, _) = ui.allocate_exact_size(client_size, Sense::hover());
+                            trace::record_window(ui, client);
 
-                        // `ss_Options`: the status strip, docked Bottom at 22 pt.
-                        let status_rect = Rect::from_min_max(
-                            pos2(client.min.x, client.max.y - OPTIONS_STATUS_HEIGHT),
-                            client.max,
-                        );
-                        // `tc_Options`, OK and Cancel at their Designer rects.
-                        let tc_rect = designer_rect(client, [12, 12], [679, 524]);
-                        let ok_rect = designer_rect(client, [697, 471], [75, 23]);
-                        let cancel_rect = designer_rect(client, [697, 501], [75, 23]);
-
-                        // A refused switch's errors stay while the page is still invalid;
-                        // fixing the input clears them on the next frame. Idle frames with
-                        // no refused switch validate nothing.
-                        if !self.tab_errors.is_empty() && self.departing_errors().is_empty() {
-                            self.tab_errors.clear();
-                        }
-                        let OptionsDlg {
-                            draft,
-                            tab,
-                            errors,
-                            tab_errors,
-                            key,
-                            map_provider_combo,
-                            stations,
-                            sizes,
-                            maint_enabled,
-                            maint_waiting,
-                            maint_running,
-                            web_state,
-                            preview,
-                            map_tiles,
-                            feed_file_status,
-                            coverage,
-                            coverage_status,
-                            page_status,
-                            import_pending,
-                            path_step_width,
-                            export_pending,
-                            cat_ports,
-                            tmp_dir,
-                            ..
-                        } = self;
-
-                        // Tab control: Designer order, with the tab body scrolling
-                        // independently of the header and footer. A click is only reported
-                        // here; `try_select_tab` runs after the draw, so a refused switch
-                        // keeps the departing tab and the destination draws next frame.
-                        let pages: Vec<(&str, &str)> = OptionsTab::ALL
-                            .iter()
-                            .map(|&(_, name, caption)| (name, caption))
-                            .collect();
-                        let selected = OptionsTab::ALL
-                            .iter()
-                            .position(|&(t, _, _)| t == *tab)
-                            .expect("current tab is in ALL");
-                        clicked_tab = tab_control_deferred(
-                            ui,
-                            "tc_Options",
-                            tc_rect,
-                            &pages,
-                            selected,
-                            |ui, idx| {
-                                ScrollArea::both().auto_shrink(false).show(ui, |ui| {
-                                    let d = &mut *draft;
-                                    let page = OptionsTab::ALL[idx].0;
-                                    match page {
-                                        OptionsTab::General => {
-                                            general::show(ui, d, preview, map_tiles)
-                                        }
-                                        OptionsTab::Database => {
-                                            database_action = database::show(
-                                                ui,
-                                                d,
-                                                sizes,
-                                                *maint_enabled,
-                                                import_pending.is_some(),
-                                            )
-                                        }
-                                        OptionsTab::Stations => {
-                                            match stations::show(ui, d, &mut *stations) {
-                                                Some(StationAction::Map(who)) => {
-                                                    open_map = Some(who)
-                                                }
-                                                other => request = other,
-                                            }
-                                        }
-                                        OptionsTab::Map => {
-                                            map_action =
-                                                map::show(ui, d, &mut *key, map_provider_combo)
-                                        }
-                                        OptionsTab::Globe
-                                        | OptionsTab::Srtm3
-                                        | OptionsTab::Srtm1
-                                        | OptionsTab::Aster3
-                                        | OptionsTab::Aster1 => {
-                                            let model = page.model().expect("a model page");
-                                            elevation_action = elevation::show(
-                                                ui,
-                                                d,
-                                                model,
-                                                &mut *coverage,
-                                                map_tiles,
-                                            )
-                                        }
-                                        OptionsTab::Path => {
-                                            path_export = path::show(
-                                                ui,
-                                                d,
-                                                path_step_width,
-                                                export_pending.is_some(),
-                                            )
-                                        }
-                                        OptionsTab::Planes => feed_action = planes::show(ui, d),
-                                        OptionsTab::Alarm => alarm::show(ui, d),
-                                        OptionsTab::Network => network::show(ui, d, &*web_state),
-                                        OptionsTab::Track => track::show(ui, d),
-                                        OptionsTab::Cat => {
-                                            // Opened on this page: read the ports once.
-                                            let ports =
-                                                cat_ports.get_or_insert_with(cat::port_names);
-                                            cat::show(ui, d, ports)
-                                        }
-                                        OptionsTab::SpecLab => speclab::show(ui, d),
-                                        OptionsTab::Watchlist => manage = watchlist::show(ui, d),
-                                        OptionsTab::Misc => {
-                                            misc_action = misc::show(ui, d, tmp_dir.is_some())
-                                        }
-                                        OptionsTab::Info => match info::show(ui) {
-                                            Some(info::InfoAction::License) => license = true,
-                                            // The same path as `pb_Donate` (D-064).
-                                            Some(info::InfoAction::Donate) => {
-                                                misc_action = Some(misc::MiscAction::Donate)
-                                            }
-                                            Some(info::InfoAction::DonatePort) => {
-                                                donate_port = true
-                                            }
-                                            None => {}
-                                        },
-                                    }
-                                });
-                            },
-                        );
-
-                        // Status strip: one line, truncated to the strip. A refused switch's
-                        // errors appear on the next frame (the click requests a repaint).
-                        let waiting = waiting_text(*tab, *maint_waiting);
-                        let (status_summary, hover) = status_text(
-                            tab_errors.as_slice(),
-                            errors.as_slice(),
-                            [
-                                stations.message(),
-                                feed_file_status.as_deref(),
-                                coverage_status.as_deref(),
-                                page_status.as_deref(),
-                                waiting.as_deref(),
-                            ],
-                            draft,
-                        );
-                        trace::scope(ui, "ss_Options", status_rect, |ui| {
-                            let label_rect = Rect::from_min_size(
-                                status_rect.min,
-                                vec2(status_rect.width(), 17.0),
+                            // `ss_Options`: the status strip, docked Bottom at 22 pt.
+                            let status_rect = Rect::from_min_max(
+                                pos2(client.min.x, client.max.y - OPTIONS_STATUS_HEIGHT),
+                                client.max,
                             );
-                            let response = widgets::label_truncated(
+                            // `tc_Options`, OK and Cancel at their Designer rects.
+                            let tc_rect = designer_rect(client, [12, 12], [679, 524]);
+                            let ok_rect = designer_rect(client, [697, 471], [75, 23]);
+                            let cancel_rect = designer_rect(client, [697, 501], [75, 23]);
+
+                            // A refused switch's errors stay while the page is still invalid;
+                            // fixing the input clears them on the next frame. Idle frames with
+                            // no refused switch validate nothing.
+                            if !self.tab_errors.is_empty() && self.departing_errors().is_empty() {
+                                self.tab_errors.clear();
+                            }
+                            let OptionsDlg {
+                                draft,
+                                tab,
+                                errors,
+                                tab_errors,
+                                key,
+                                map_provider_combo,
+                                stations,
+                                sizes,
+                                maint_enabled,
+                                maint_waiting,
+                                maint_running,
+                                web_state,
+                                preview,
+                                map_tiles,
+                                feed_file_status,
+                                coverage,
+                                coverage_status,
+                                page_status,
+                                import_pending,
+                                path_step_width,
+                                export_pending,
+                                cat_ports,
+                                tmp_dir,
+                                ..
+                            } = self;
+
+                            // Tab control: Designer order, with the tab body scrolling
+                            // independently of the header and footer. A click is only reported
+                            // here; `try_select_tab` runs after the draw, so a refused switch
+                            // keeps the departing tab and the destination draws next frame.
+                            let pages: Vec<(&str, &str)> = OptionsTab::ALL
+                                .iter()
+                                .map(|&(_, name, caption)| (name, caption))
+                                .collect();
+                            let selected = OptionsTab::ALL
+                                .iter()
+                                .position(|&(t, _, _)| t == *tab)
+                                .expect("current tab is in ALL");
+                            clicked_tab = tab_control_deferred(
                                 ui,
-                                "tsl_Options_Status",
-                                &status_summary,
-                                label_rect,
+                                "tc_Options",
+                                tc_rect,
+                                &pages,
+                                selected,
+                                |ui, idx| {
+                                    ScrollArea::both().auto_shrink(false).show(ui, |ui| {
+                                        let d = &mut *draft;
+                                        let page = OptionsTab::ALL[idx].0;
+                                        match page {
+                                            OptionsTab::General => general::show(
+                                                ui,
+                                                d,
+                                                preview,
+                                                map_tiles,
+                                                glass.take(),
+                                            ),
+                                            OptionsTab::Database => {
+                                                database_action = database::show(
+                                                    ui,
+                                                    d,
+                                                    sizes,
+                                                    *maint_enabled,
+                                                    import_pending.is_some(),
+                                                )
+                                            }
+                                            OptionsTab::Stations => {
+                                                match stations::show(ui, d, &mut *stations) {
+                                                    Some(StationAction::Map(who)) => {
+                                                        open_map = Some(who)
+                                                    }
+                                                    other => request = other,
+                                                }
+                                            }
+                                            OptionsTab::Map => {
+                                                map_action =
+                                                    map::show(ui, d, &mut *key, map_provider_combo)
+                                            }
+                                            OptionsTab::Globe
+                                            | OptionsTab::Srtm3
+                                            | OptionsTab::Srtm1
+                                            | OptionsTab::Aster3
+                                            | OptionsTab::Aster1 => {
+                                                let model = page.model().expect("a model page");
+                                                elevation_action = elevation::show(
+                                                    ui,
+                                                    d,
+                                                    model,
+                                                    &mut *coverage,
+                                                    map_tiles,
+                                                )
+                                            }
+                                            OptionsTab::Path => {
+                                                path_export = path::show(
+                                                    ui,
+                                                    d,
+                                                    path_step_width,
+                                                    export_pending.is_some(),
+                                                )
+                                            }
+                                            OptionsTab::Planes => feed_action = planes::show(ui, d),
+                                            OptionsTab::Alarm => alarm::show(ui, d),
+                                            OptionsTab::Network => {
+                                                network::show(ui, d, &*web_state)
+                                            }
+                                            OptionsTab::Track => track::show(ui, d),
+                                            OptionsTab::Cat => {
+                                                // Opened on this page: read the ports once.
+                                                let ports =
+                                                    cat_ports.get_or_insert_with(cat::port_names);
+                                                cat::show(ui, d, ports)
+                                            }
+                                            OptionsTab::SpecLab => speclab::show(ui, d),
+                                            OptionsTab::Watchlist => {
+                                                manage = watchlist::show(ui, d)
+                                            }
+                                            OptionsTab::Misc => {
+                                                misc_action = misc::show(ui, d, tmp_dir.is_some())
+                                            }
+                                            OptionsTab::Info => match info::show(ui) {
+                                                Some(info::InfoAction::License) => license = true,
+                                                // The same path as `pb_Donate` (D-064).
+                                                Some(info::InfoAction::Donate) => {
+                                                    misc_action = Some(misc::MiscAction::Donate)
+                                                }
+                                                Some(info::InfoAction::DonatePort) => {
+                                                    donate_port = true
+                                                }
+                                                None => {}
+                                            },
+                                        }
+                                    });
+                                },
                             );
-                            if !hover.is_empty() {
-                                response.on_hover_text(hover);
-                            }
-                        });
 
-                        // OK / Cancel, disabled while a destructive maintenance job runs (#155).
-                        let mut footer = egui::UiBuilder::new().max_rect(client);
-                        if *maint_running {
-                            footer = footer.disabled();
-                        }
-                        ui.scope_builder(footer, |ui| {
-                            if widgets::button(ui, "btn_Options_OK", "OK", ok_rect).clicked() {
-                                // OK reports its own errors; a refused switch's copy of
-                                // the same page errors would only repeat them.
-                                tab_errors.clear();
-                                *errors = validate(draft);
-                                errors.extend(
-                                    stations
-                                        .validate_station_edits(draft, *tab == OptionsTab::Stations)
-                                        .err(),
+                            // Status strip: one line, truncated to the strip. A refused switch's
+                            // errors appear on the next frame (the click requests a repaint).
+                            let waiting = waiting_text(*tab, *maint_waiting);
+                            let (status_summary, hover) = status_text(
+                                tab_errors.as_slice(),
+                                errors.as_slice(),
+                                [
+                                    stations.message(),
+                                    feed_file_status.as_deref(),
+                                    coverage_status.as_deref(),
+                                    page_status.as_deref(),
+                                    waiting.as_deref(),
+                                ],
+                                draft,
+                            );
+                            trace::scope(ui, "ss_Options", status_rect, |ui| {
+                                let label_rect = Rect::from_min_size(
+                                    status_rect.min,
+                                    vec2(status_rect.width(), 17.0),
                                 );
-                                if errors.is_empty() {
-                                    outcome = Some(OptionsOutcome::Ok((*draft).clone()));
+                                let response = widgets::label_truncated(
+                                    ui,
+                                    "tsl_Options_Status",
+                                    &status_summary,
+                                    label_rect,
+                                );
+                                if !hover.is_empty() {
+                                    response.on_hover_text(hover);
                                 }
+                            });
+
+                            // OK / Cancel, disabled while a destructive maintenance job runs (#155).
+                            let mut footer = egui::UiBuilder::new().max_rect(client);
+                            if *maint_running {
+                                footer = footer.disabled();
                             }
-                            if widgets::button(ui, "btn_Options_Cancel", "Cancel", cancel_rect)
-                                .clicked()
-                            {
-                                outcome = Some(OptionsOutcome::Cancel);
-                            }
+                            ui.scope_builder(footer, |ui| {
+                                if widgets::button(ui, "btn_Options_OK", "OK", ok_rect).clicked() {
+                                    // OK reports its own errors; a refused switch's copy of
+                                    // the same page errors would only repeat them.
+                                    tab_errors.clear();
+                                    *errors = validate(draft);
+                                    errors.extend(
+                                        stations
+                                            .validate_station_edits(
+                                                draft,
+                                                *tab == OptionsTab::Stations,
+                                            )
+                                            .err(),
+                                    );
+                                    if errors.is_empty() {
+                                        outcome = Some(OptionsOutcome::Ok((*draft).clone()));
+                                    }
+                                }
+                                if widgets::button(ui, "btn_Options_Cancel", "Cancel", cancel_rect)
+                                    .clicked()
+                                {
+                                    outcome = Some(OptionsOutcome::Cancel);
+                                }
+                            });
                         });
-                    });
-            });
-        });
+                });
+            },
+        );
         if let Some(i) = clicked_tab {
             self.try_select_tab(OptionsTab::ALL[i].0);
             ctx.request_repaint();

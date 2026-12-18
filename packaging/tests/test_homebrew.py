@@ -16,7 +16,7 @@ HOMEBREW = ROOT / "packaging/homebrew"
 RENDER = HOMEBREW / "render.py"
 REPOSITORY = "https://github.com/HamRadioOnline/AirScout-RS"
 PROGRAMS = ("airscout", "airscout-planeserver", "airscout-cli", "catcheck",
-            "elevation-tile-gen", "maptile-gen")
+            "elevation-tile-gen", "maptile-gen", "airscout-viewclient", "rainscout")
 HEAD = "1" * 40
 NEXT = "2" * 40
 SIGNATURE = {"isValid": True, "state": "VALID", "wasSignedByGitHub": True}

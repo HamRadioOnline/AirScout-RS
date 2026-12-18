@@ -3,7 +3,7 @@
 # Build one architecture's Flatpak from a staged release.
 #
 #   stage.sh <stage-dir> <ostree-branch> <output-dir>
-#     Assembles the /app tree (six binaries, desktop entry, hicolor icons,
+#     Assembles the /app tree (eight binaries, desktop entry, hicolor icons,
 #     AppStream metadata and license files) next to a copy of the manifest so
 #     its `type: dir` source path `stage` resolves to this build, then runs
 #     flatpak-builder for the stage's architecture. Writes <output-dir>/build
@@ -26,7 +26,7 @@ PACKAGING_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FLATPAK_DIR="$PACKAGING_DIR/flatpak"
 MANIFEST="$FLATPAK_DIR/io.github.hamradioonline.AirScoutRS.yml"
 APP_ID="io.github.hamradioonline.AirScoutRS"
-PROGRAMS=(airscout airscout-planeserver airscout-cli catcheck elevation-tile-gen maptile-gen)
+PROGRAMS=(airscout airscout-planeserver airscout-cli catcheck elevation-tile-gen maptile-gen airscout-viewclient rainscout)
 ICON_SIZES=(16 32 48 64 128 256)
 
 TOOL_LOG_TAIL_LINES=60

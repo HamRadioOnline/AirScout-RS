@@ -165,6 +165,7 @@ dependencies = [
  "as-elevation",
  "as-feeds",
  "as-geo",
+ "as-glass",
  "as-maps",
  "as-net",
  "as-propagation",
@@ -204,6 +205,7 @@ version = "1.4.5001003"
 dependencies = [
  "as-aircraft",
  "as-feeds",
+ "as-glass",
  "as-settings",
  "as-web",
  "assert_cmd",
@@ -524,6 +526,19 @@ dependencies = [
  "as-golden",
  "serde",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "as-glass"
+version = "1.4.5001003"
+dependencies = [
+ "as-settings",
+ "eframe",
+ "egui-glass",
+ "egui_kittest",
+ "serde",
+ "tempfile",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]
@@ -1786,6 +1801,16 @@ dependencies = [
  "smallvec",
  "unicode-segmentation",
  "web-sys",
+]
+
+[[package]]
+name = "egui-glass"
+version = "0.2.0"
+dependencies = [
+ "bytemuck",
+ "egui",
+ "egui-wgpu",
+ "wgpu",
 ]
 
 [[package]]

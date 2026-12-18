@@ -4,7 +4,7 @@ set -eu
 tool=airscout
 if [ "${1:-}" = --tool ]; then
     case "${2:-}" in
-        airscout|airscout-planeserver|airscout-cli|catcheck|elevation-tile-gen|maptile-gen)
+        airscout|airscout-planeserver|airscout-cli|catcheck|elevation-tile-gen|maptile-gen|airscout-viewclient|rainscout)
             tool=$2
             shift 2
             ;;

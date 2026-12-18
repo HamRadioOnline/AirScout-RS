@@ -43,6 +43,14 @@ Start the desktop app and follow the first-run wizard.
 cargo run -p airscout --release
 ```
 
+Start a [companion window](docs/tools.md#companion-windows) for remote aircraft
+display or rain scatter planning.
+
+```sh
+cargo run -p airscout --release --bin airscout-viewclient
+cargo run -p airscout --release --bin rainscout
+```
+
 Use `airscout-cli` for propagation and aircraft queries or to list plane feeds.
 
 ```sh
@@ -106,7 +114,9 @@ the release notes, then continue with
   plane feed and KST websocket URLs it serves. A credential placed in a URL path
   is served as configured, so do not put tokens in URL paths.
 - AirScout-RS identifies itself with the User-Agent `AirScout-RS/<version>`.
-  The planned RainScout port has a browser-like User-Agent and Referer exception for radar sources.
+  RainScout uses RainViewer by default. Optional radar, cloud and lightning
+  layers request regional maps from DWD and EUMETSAT. Both companion windows
+  load OpenStreetMap tiles.
 - Restricted feeds are off by default and require disclaimer acceptance in the plane server.
 - Bulk history and map downloads require explicit user action.
 - Tile browsing uses caching and attribution under the
@@ -164,4 +174,5 @@ repository.
 
 The embedded web UI keeps its MIT, BSD-2-Clause and CC BY 4.0 licences. The
 licence texts and component list are in [crates/as-web/assets/LICENSES/](crates/as-web/assets/LICENSES/).
-The server also serves them under `LICENSES/`.
+The server also serves them under `LICENSES/`. The bundled `egui_glass`
+renderer (`crates/egui-glass`) is MIT-licensed ([crates/egui-glass/LICENSE](crates/egui-glass/LICENSE)).

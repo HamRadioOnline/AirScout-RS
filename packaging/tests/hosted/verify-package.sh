@@ -253,7 +253,7 @@ else
     ldd_path=
 fi
 
-for command in airscout airscout-planeserver airscout-cli catcheck elevation-tile-gen maptile-gen; do
+for command in airscout airscout-planeserver airscout-cli catcheck elevation-tile-gen maptile-gen airscout-viewclient rainscout; do
     binary="$root/bin/$command"
     check_elf_header "$binary"
     # Tracing via the target loader checks the resolved transitive DT_NEEDED

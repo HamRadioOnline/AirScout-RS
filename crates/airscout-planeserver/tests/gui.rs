@@ -375,3 +375,36 @@ fn general_tab_shows_wayland_note() {
     tab(&mut h, "General");
     h.get_by_label_contains("Wayland");
 }
+
+#[test]
+fn glass_mode_renders_tabs_and_gradient_editor() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = default_harness(dir.path());
+    h.run();
+    assert!(!h.state().is_glass());
+    tab(&mut h, "General");
+    assert!(!has(&h, "Backdrop behind the glass panels"));
+    tab(&mut h, "Status");
+    h.get_by_label("Liquid Glass").click();
+    h.run();
+    assert!(h.state().is_glass());
+    for (name, label) in [
+        ("Feeds", "Feed 1"),
+        ("Area", "Covered Area"),
+        ("Server", "Activate Server"),
+        ("General", "Backdrop behind the glass panels"),
+        ("Status", "Uptime:"),
+    ] {
+        tab(&mut h, name);
+        assert!(has(&h, label), "glass tab {name} shows {label}");
+    }
+    h.get_by_label("View").click();
+    h.run();
+    h.get_by_label("Glass background…").click();
+    h.run();
+    assert!(has(&h, "Backdrop behind the glass panels"));
+    assert!(!has(&h, "Map visibility"));
+    h.get_by_label("Classic").click();
+    h.run();
+    assert!(!h.state().is_glass());
+}

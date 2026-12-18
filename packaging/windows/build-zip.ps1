@@ -25,7 +25,7 @@ try {
     $payload = New-Item -ItemType Directory -Path (Join-Path $temp.FullName $name)
     $files = @(
         'bin/airscout.exe', 'bin/airscout-planeserver.exe', 'bin/airscout-cli.exe',
-        'bin/catcheck.exe', 'bin/elevation-tile-gen.exe', 'bin/maptile-gen.exe',
+        'bin/catcheck.exe', 'bin/elevation-tile-gen.exe', 'bin/maptile-gen.exe', 'bin/airscout-viewclient.exe', 'bin/rainscout.exe',
         'README.md', 'LICENSE', 'NOTICE'
     )
     foreach ($file in $files) {

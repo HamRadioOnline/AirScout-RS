@@ -45,7 +45,7 @@ modules:
         path: stage
     build-commands:
       - install -d /app/bin /app/share/licenses/airscout-rs
-      - install -m 0755 bin/airscout bin/airscout-planeserver bin/airscout-cli bin/catcheck bin/elevation-tile-gen bin/maptile-gen /app/bin/
+      - install -m 0755 bin/airscout bin/airscout-planeserver bin/airscout-cli bin/catcheck bin/elevation-tile-gen bin/maptile-gen bin/airscout-viewclient bin/rainscout /app/bin/
       - cp -a share/applications share/metainfo share/icons /app/share/
       - install -m 0644 README.md LICENSE NOTICE third-party-notices.txt /app/share/licenses/airscout-rs/
 
