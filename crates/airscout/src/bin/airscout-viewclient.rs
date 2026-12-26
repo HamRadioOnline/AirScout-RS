@@ -152,6 +152,9 @@ mod tests {
         let mut h = Harness::builder()
             .with_size(vec2(1024., 760.))
             .build_ui_state(|ui, app: &mut ViewClientApp| app.draw(ui), app);
+        // The view connects on its first frame, and its spinner repaints until the request
+        // ends (a refused connection takes seconds on Windows). Pause drops the request.
+        h.get_by_label("Pause").click();
         h.run();
         assert!(!h.state().glass);
         h.get_by_label("Liquid Glass").click();

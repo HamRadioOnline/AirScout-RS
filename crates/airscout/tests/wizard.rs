@@ -157,7 +157,7 @@ fn terms_page_text_appends_the_port_addendum() {
 
 /// Every server AirScout-RS contacts on its own or by a preset address (the plane feeds' preset
 /// URLs included); user-configured servers are described, not named.
-const CONTACTED_HOSTS: [&str; 11] = [
+const CONTACTED_HOSTS: [&str; 15] = [
     "tile.openstreetmap.org",
     "tile.opentopomap.org",
     "tile.thunderforest.com",
@@ -169,11 +169,15 @@ const CONTACTED_HOSTS: [&str; 11] = [
     "airscout.hamradio4.me",
     "44.149.131.185",
     "www.qrz.com",
+    "api.rainviewer.com",
+    "tilecache.rainviewer.com",
+    "maps.dwd.de",
+    "view.eumetsat.int",
 ];
 
 /// Hosts in the code that AirScout-RS never contacts itself: attribution and information links
 /// that open in the browser on a click, and texts naming a source.
-const NOT_CONTACTED: [(&str, &str); 11] = [
+const NOT_CONTACTED: [(&str, &str); 13] = [
     ("www.openstreetmap.org", "map attribution link"),
     ("www.opentopomap.org", "web page map attribution text"),
     ("www.thunderforest.com", "map attribution link"),
@@ -188,6 +192,8 @@ const NOT_CONTACTED: [(&str, &str); 11] = [
     ("greatmaps.codeplex.com", "map provider dialog text"),
     ("lpdaac.usgs.gov", "elevation-tile-gen header text"),
     ("www.adsbsupport.com", "ADSBSupport feed info text"),
+    ("www.rainviewer.com", "RainScout radar attribution link"),
+    ("www.dwd.de", "RainScout weather attribution link"),
 ];
 
 /// Hosts that stay on this machine, are test placeholders or a runtime `format!` argument
@@ -212,7 +218,7 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 /// The hosts of the `http://` and `https://` addresses in the non-test, non-comment source of
 /// every workspace crate, with the first file naming each. A leading `{s}.` subdomain
-/// placeholder is dropped.
+/// placeholder and a trailing `{}` path placeholder are dropped.
 fn source_hosts() -> Vec<(String, PathBuf)> {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut files = Vec::new();
@@ -236,7 +242,10 @@ fn source_hosts() -> Vec<(String, PathBuf)> {
                 let end = rest
                     .find(|c: char| !(c.is_ascii_alphanumeric() || ".-{}".contains(c)))
                     .unwrap_or(rest.len());
-                let host = rest[..end].trim_start_matches("{s}.").to_ascii_lowercase();
+                let host = rest[..end]
+                    .trim_start_matches("{s}.")
+                    .trim_end_matches("{}")
+                    .to_ascii_lowercase();
                 if !is_local(&host) && !hosts.iter().any(|(h, _)| *h == host) {
                     hosts.push((host, file.clone()));
                 }
