@@ -134,7 +134,7 @@ pub fn diff_stats(diff: &[u8]) -> (DiffStats, BTreeMap<i16, u64>) {
         voids,
         min: hist.keys().next().copied(),
         max: hist.keys().next_back().copied(),
-        mean: (valid > 0).then(|| sum as f64 / valid as f64),
+        mean: (valid > 0).then_some(sum as f64 / valid as f64),
     };
     (stats, hist)
 }
