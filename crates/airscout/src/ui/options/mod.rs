@@ -875,7 +875,8 @@ impl OptionsDlg {
         // and scrolls when the window shrinks below the 784×561 Designer client, and
         // grows back to that client when the window enlarges.
         let mut clicked_tab = None;
-        as_glass::popup::show_modal(
+        let popup_was_open = egui::Popup::is_any_open(ctx);
+        let modal_resp = as_glass::popup::show_modal(
             ctx,
             egui::Modal::new(egui::Id::unique("options_dlg")),
             |ui| {
@@ -1181,6 +1182,17 @@ impl OptionsDlg {
         self.show_file_dlgs(ctx);
         // Last: the child modal sits above every other window of the dialog.
         self.show_watchlist_dlg(ctx);
+        let is_top_modal =
+            ctx.memory(|m| m.top_modal_layer()) == Some(modal_resp.response.layer_id);
+        if outcome.is_none()
+            && !self.maint_running
+            && !popup_was_open
+            && !egui::Popup::is_any_open(ctx)
+            && is_top_modal
+            && ctx.input(|i| i.key_pressed(egui::Key::Escape))
+        {
+            outcome = Some(OptionsOutcome::Cancel);
+        }
         outcome
     }
 

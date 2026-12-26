@@ -15,7 +15,8 @@ use as_geo::{
 use as_glass::backdrop::Editor;
 use as_glass::live::{map_shapes, MapGlass, Material};
 use as_glass::style::{
-    background, brand_with_icon, classic_button, glass_button, pane, ACCENT, CANVAS, MUTED,
+    background, brand_with_icon, classic_button, glass_button, pane, toolbar_row, ACCENT, CANVAS,
+    MUTED,
 };
 use as_settings::Settings;
 use eframe::egui::{self, vec2, Color32, RichText, Ui};
@@ -709,6 +710,7 @@ impl Rain {
         }
     }
     fn draw(&mut self, ui: &mut Ui) {
+        as_glass::style::sync_context_style(ui.ctx(), self.glass);
         if !self.glass {
             as_glass::popup::set_active(ui.ctx(), None);
             let mut enable_glass = false;
@@ -729,7 +731,7 @@ impl Rain {
         background(ui, full);
         let style = ui.style_mut();
         style.spacing.button_padding = vec2(11., 5.);
-        style.spacing.item_spacing = vec2(7., 6.);
+        style.spacing.item_spacing = vec2(7., 5.);
         style.spacing.interact_size.y = 26.;
         let pad = if full.width() < 860. { 6. } else { 12. };
         let outer = full.shrink(pad);
@@ -750,13 +752,9 @@ impl Rain {
         };
         as_glass::popup::set_active(ui.ctx(), Some(glass));
         glass.toolbar(ui, header);
-        let mut bar = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(header.shrink2(vec2(12., 0.)))
-                .layout(egui::Layout::left_to_right(egui::Align::Center)),
-        );
+        let mut bar = toolbar_row(ui, header);
         brand_with_icon(&mut bar, "airscout-icon", "RainScout", APP_ICON);
-        bar.add_space(8.);
+        bar.add_space(6.);
         let mut disable_glass = false;
         bar.menu_button("View", |ui| {
             self.editor.menu(ui);
@@ -778,11 +776,14 @@ impl Rain {
         });
         glass.panel(ui, side);
         pane(ui, side, 14., |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                let _ = self.controls(ui, false);
-            });
+            egui::ScrollArea::vertical()
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
+                .show(ui, |ui| {
+                    let _ = self.controls(ui, false);
+                });
         });
         self.editor.show(ui.ctx());
+        as_glass::popup::glassify_popups(ui, glass);
         if disable_glass {
             self.set_glass(false);
         }

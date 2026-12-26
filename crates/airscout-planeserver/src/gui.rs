@@ -10,8 +10,8 @@ use crate::tray::{icon_rgba, Tray, TrayCommand, TrayHandle, ICON_SIZE};
 use as_glass::backdrop::Editor;
 use as_glass::live::{MapGlass, Material};
 use as_glass::style::{
-    background, brand_with_icon, child, classic_button, glass_button, pane, row, tab, ACCENT,
-    CANVAS, RULE,
+    background, brand_with_icon, child, classic_button, glass_button, pane, primary_button, row,
+    tab, toolbar_row, ACCENT, CANVAS, RULE,
 };
 use chrono::{DateTime, Utc};
 use eframe::egui::{
@@ -449,6 +449,7 @@ impl PlaneServerApp {
 
     /// Draws the window.
     pub fn draw(&mut self, ui: &mut egui::Ui) {
+        as_glass::style::sync_context_style(ui.ctx(), self.glass);
         if !self.glass {
             as_glass::popup::set_active(ui.ctx(), None);
             let mut enable_glass = false;
@@ -530,8 +531,7 @@ impl PlaneServerApp {
         glass.toolbar(ui, header);
         let mut disable_glass = false;
         {
-            let mut bar = row(ui, header.shrink2(vec2(12., 0.)));
-            bar.spacing_mut().item_spacing.x = 6.;
+            let mut bar = toolbar_row(ui, header);
             brand_with_icon(&mut bar, "planeserver-icon", "PlaneServer", &icon_rgba());
             bar.add_space(6.);
             bar.menu_button("View", |ui| {
@@ -589,7 +589,7 @@ impl PlaneServerApp {
                 ui.label(m);
             }
             ui.horizontal(|ui| {
-                if ui.button("Apply").clicked() {
+                if ui.add(primary_button("Apply")).clicked() {
                     self.apply();
                 }
                 if ui.button("Revert").clicked() {
@@ -600,6 +600,7 @@ impl PlaneServerApp {
 
         self.editor.show_gradient_only(ui.ctx());
         self.disclaimer_dialog(ui.ctx());
+        as_glass::popup::glassify_popups(ui, glass);
         if disable_glass {
             self.set_glass(false);
         }
@@ -624,6 +625,7 @@ impl PlaneServerApp {
         ui.separator();
         Grid::new("ps_status_feeds")
             .num_columns(4)
+            .spacing([18.0, 6.0])
             .striped(true)
             .show(ui, |ui| {
                 for h in ["Feed", "State", "Last ok", "Last error"] {

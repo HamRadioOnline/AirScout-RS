@@ -590,7 +590,12 @@ impl View {
             self.live = false;
         }
         ui.horizontal(|ui| {
-            if ui.button("Connect").clicked() {
+            let connect = if as_glass::popup::active_material(ui.ctx()).is_some() {
+                ui.add(as_glass::style::primary_button("Connect"))
+            } else {
+                ui.button("Connect")
+            };
+            if connect.clicked() {
                 self.connect(ui, self.custom.clone());
             }
             if ui
@@ -606,7 +611,18 @@ impl View {
                 ui.weak("Paused");
             }
         });
-        ui.label(&self.status);
+        if !self.status.is_empty() {
+            if self.data.is_none() && !self.job.busy() {
+                let msg = if self.status.contains("error sending request") {
+                    "Could not reach server. Enable AirScout's web server and try Connect."
+                } else {
+                    self.status.as_str()
+                };
+                ui.colored_label(ui.visuals().error_fg_color, msg);
+            } else {
+                ui.label(&self.status);
+            }
+        }
         ui.horizontal(|ui| {
             if ui.button("−").clicked() {
                 let _ = self.chart.memory.zoom_out();
@@ -693,6 +709,12 @@ impl View {
                     .request_repaint_after(self.next.saturating_duration_since(Instant::now()));
             }
         }
+    }
+    pub fn has_data(&self) -> bool {
+        self.data.is_some()
+    }
+    pub fn is_busy(&self) -> bool {
+        self.job.busy()
     }
     pub fn has_profile(&self) -> bool {
         self.data.as_ref().is_some_and(|s| s.profile.is_ok())

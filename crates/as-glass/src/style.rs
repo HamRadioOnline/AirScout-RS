@@ -3,10 +3,10 @@ use eframe::egui::{self, vec2, Color32, Rect, RichText, Ui};
 
 pub const PANEL: Color32 = Color32::from_rgb(34, 37, 41);
 pub const CANVAS: Color32 = Color32::from_rgb(24, 27, 31);
-pub const RULE: Color32 = Color32::from_rgb(63, 67, 73);
-pub const ACCENT: Color32 = Color32::from_rgb(140, 202, 255);
-pub const MUTED: Color32 = Color32::from_rgb(172, 180, 190);
-pub const INK: Color32 = Color32::from_rgb(239, 242, 245);
+pub const RULE: Color32 = Color32::from_rgb(76, 84, 94);
+pub const ACCENT: Color32 = Color32::from_rgb(156, 214, 255);
+pub const MUTED: Color32 = Color32::from_rgb(206, 214, 224);
+pub const INK: Color32 = Color32::from_rgb(242, 245, 248);
 
 pub fn background(ui: &mut Ui, full: Rect) {
     ui.set_clip_rect(full);
@@ -16,23 +16,91 @@ pub fn background(ui: &mut Ui, full: Rect) {
 
 /// Apply crisp dark-glass visuals to a root UI or floating popup/modal.
 pub fn apply_glass_visuals(ui: &mut Ui) {
-    let style = ui.style_mut();
+    apply_glass_visuals_to_style(ui.style_mut());
+}
+
+/// Apply crisp dark-glass visuals directly to an `egui::Style`.
+pub fn apply_glass_visuals_to_style(style: &mut egui::Style) {
+    let table = style.visuals.table;
     style.visuals = egui::Visuals::dark();
+    style.visuals.table = table;
     style.visuals.override_text_color = Some(INK);
     style.visuals.hyperlink_color = ACCENT;
     style.visuals.weak_text_color = Some(MUTED);
-    style.visuals.extreme_bg_color = Color32::from_rgb(19, 22, 25);
+    style.visuals.error_fg_color = Color32::from_rgb(255, 168, 158);
+    style.visuals.warn_fg_color = Color32::from_rgb(255, 210, 128);
+    style.visuals.extreme_bg_color = Color32::from_rgba_unmultiplied(15, 21, 29, 175);
+    style.visuals.faint_bg_color = Color32::from_white_alpha(10);
     style.visuals.selection.bg_fill = Color32::from_rgb(42, 88, 125);
+    style.visuals.window_fill = Color32::from_rgba_unmultiplied(20, 31, 44, 215);
+    style.visuals.panel_fill = Color32::from_rgba_unmultiplied(20, 31, 44, 215);
+    style.visuals.window_stroke = egui::Stroke::new(1., Color32::from_white_alpha(52));
+    style.visuals.menu_corner_radius = egui::CornerRadius::same(12);
+    style.visuals.popup_shadow = egui::Shadow::NONE;
     let w = &mut style.visuals.widgets;
-    w.noninteractive.bg_stroke.color = RULE;
-    for (state, alpha) in [
-        (&mut w.inactive, 17),
-        (&mut w.hovered, 36),
-        (&mut w.active, 58),
+    w.noninteractive.bg_stroke.color = Color32::from_white_alpha(62);
+    for (state, weak_alpha, fill_alpha, stroke_alpha) in [
+        (&mut w.inactive, 24, 150, 64),
+        (&mut w.hovered, 44, 185, 96),
+        (&mut w.active, 68, 210, 128),
     ] {
         state.corner_radius = egui::CornerRadius::same(5);
-        state.weak_bg_fill = Color32::from_white_alpha(alpha);
-        state.bg_stroke = egui::Stroke::new(1., Color32::from_white_alpha(30));
+        state.weak_bg_fill = Color32::from_white_alpha(weak_alpha);
+        state.bg_fill = Color32::from_rgba_unmultiplied(24, 34, 46, fill_alpha);
+        state.bg_stroke = egui::Stroke::new(1., Color32::from_white_alpha(stroke_alpha));
+    }
+}
+
+#[derive(Clone, Default)]
+struct SavedClassicStyles {
+    light: Option<std::sync::Arc<egui::Style>>,
+    dark: Option<std::sync::Arc<egui::Style>>,
+}
+
+fn saved_classic_style_id() -> egui::Id {
+    egui::Id::unique("as_glass::saved_classic_styles")
+}
+
+/// Returns `true` while the global context style is synchronized for Liquid Glass.
+pub fn is_glass_active(ctx: &egui::Context) -> bool {
+    ctx.data(|d| {
+        d.get_temp::<SavedClassicStyles>(saved_classic_style_id())
+            .is_some()
+    })
+}
+
+/// Synchronize the global `egui::Context` style so every dropdown menu, ComboBox,
+/// color picker, and tooltip uses dark-glass typography and frameless shadows while
+/// Liquid Glass is active, restoring the exact Classic style when switched off.
+pub fn sync_context_style(ctx: &egui::Context, glass: bool) {
+    let id = saved_classic_style_id();
+    if glass {
+        let theme = ctx.theme();
+        let mut saved = ctx
+            .data(|d| d.get_temp::<SavedClassicStyles>(id))
+            .unwrap_or_default();
+        let slot = match theme {
+            egui::Theme::Light => &mut saved.light,
+            egui::Theme::Dark => &mut saved.dark,
+        };
+        if slot.is_none() {
+            *slot = Some(ctx.style_of(theme));
+        }
+        ctx.data_mut(|d| d.insert_temp(id, saved));
+        ctx.style_mut_of(theme, apply_glass_visuals_to_style);
+    } else if let Some(saved) = ctx.data_mut(|d| {
+        let prev = d.get_temp::<SavedClassicStyles>(id);
+        if prev.is_some() {
+            d.remove::<SavedClassicStyles>(id);
+        }
+        prev
+    }) {
+        if let Some(light) = saved.light {
+            ctx.set_style_of(egui::Theme::Light, light);
+        }
+        if let Some(dark) = saved.dark {
+            ctx.set_style_of(egui::Theme::Dark, dark);
+        }
     }
 }
 
@@ -101,6 +169,27 @@ pub fn row(ui: &mut Ui, area: Rect) -> Ui {
     );
     row.shrink_clip_rect(area);
     row
+}
+
+/// Shared toolbar row with frameless idle menu/action buttons for consistent
+/// Liquid Glass headers across all four GUI applications.
+pub fn toolbar_row(ui: &mut Ui, area: Rect) -> Ui {
+    let mut bar = row(ui, area.shrink2(vec2(12., 0.)));
+    bar.spacing_mut().item_spacing.x = 6.;
+    let inactive = &mut bar.visuals_mut().widgets.inactive;
+    inactive.weak_bg_fill = Color32::TRANSPARENT;
+    inactive.bg_stroke = egui::Stroke::NONE;
+    bar
+}
+
+/// Primary action button with subtle accent fill and crisp border for glass surfaces.
+pub fn primary_button(label: impl Into<egui::WidgetText>) -> egui::Button<'static> {
+    egui::Button::new(label)
+        .fill(Color32::from_rgba_unmultiplied(46, 118, 176, 215))
+        .stroke(egui::Stroke::new(
+            1.,
+            Color32::from_rgba_unmultiplied(156, 214, 255, 165),
+        ))
 }
 
 pub fn tab(ui: &mut Ui, rect: Rect, label: &str, selected: bool, enabled: bool) -> bool {

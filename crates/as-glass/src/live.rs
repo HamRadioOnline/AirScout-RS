@@ -239,6 +239,72 @@ impl Material {
         self.paint(ui, rect, false);
     }
 
+    /// Slim frosted Liquid Glass strip (e.g. AirScout's bottom status bar).
+    pub fn strip(self, ui: &Ui, rect: Rect) {
+        let tint = match self {
+            Self::Solid => {
+                ui.painter().rect_filled(rect, 11., PANEL);
+                return;
+            }
+            Self::LightMap => 212,
+            Self::DarkMap => 168,
+            Self::Gradient => 164,
+        };
+        egui_glass::paint_glass(
+            ui,
+            rect,
+            &GlassStyle {
+                corner_radius: 11.,
+                refraction: 18.,
+                edge_width: 8.,
+                blur: 9.,
+                saturation: 1.30,
+                brightness: 1.15,
+                chromatic: 0.,
+                tint: Color32::from_rgba_unmultiplied(20, 31, 44, tint),
+                border: 0.50,
+                specular: 0.78,
+                shadow: 0.30,
+                shadow_radius: 10.,
+                ..GlassStyle::dark()
+            },
+        );
+    }
+
+    /// Build a Liquid Glass shape for dropdown menus, ComboBoxes, color pickers, and tooltips.
+    pub fn menu_shape(self, ui: &Ui, rect: Rect, opacity: f32) -> Shape {
+        let tint = match self {
+            Self::Solid => {
+                return Shape::Rect(egui::epaint::RectShape::new(
+                    rect,
+                    egui::CornerRadius::same(12),
+                    PANEL.gamma_multiply(opacity),
+                    egui::Stroke::new(1., RULE.gamma_multiply(opacity)),
+                    egui::StrokeKind::Inside,
+                ));
+            }
+            Self::LightMap => 218,
+            Self::DarkMap => 192,
+            Self::Gradient => 186,
+        };
+        let style = GlassStyle {
+            corner_radius: 12.,
+            refraction: 22.,
+            edge_width: 11.,
+            blur: 13.,
+            saturation: 1.32,
+            brightness: 1.18,
+            chromatic: 0.,
+            tint: Color32::from_rgba_unmultiplied(19, 30, 43, tint),
+            border: 0.56,
+            specular: 0.88,
+            shadow: 0.45,
+            shadow_radius: 14.,
+            ..GlassStyle::dark()
+        };
+        egui_glass::glass_shape_with_opacity(ui, rect, &style, opacity)
+    }
+
     /// Build a Liquid Glass shape sized for a floating popup or modal dialog.
     /// Placed into a `Shape::Noop` slot behind the dialog's controls.
     pub fn popup_shape(self, ui: &Ui, rect: Rect) -> Shape {
@@ -280,11 +346,11 @@ impl Material {
                 ui.painter().rect_filled(rect, 18., PANEL);
                 return;
             }
-            Self::LightMap => 188,
-            Self::DarkMap if toolbar => 97,
-            Self::DarkMap => 124,
-            Self::Gradient if toolbar => 92,
-            Self::Gradient => 132,
+            Self::LightMap => 204,
+            Self::DarkMap if toolbar => 128,
+            Self::DarkMap => 142,
+            Self::Gradient if toolbar => 116,
+            Self::Gradient => 148,
         };
         egui_glass::paint_glass(
             ui,

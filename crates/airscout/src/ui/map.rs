@@ -453,10 +453,18 @@ impl MapView {
                     .interact_pointer_pos()
                     .is_some_and(|p| f.pos(dx).distance(p) <= 5.0 + HIT_SLACK_PX);
             draw_attribution(&f.painter, visible, &basemap.credit());
+            let fit_btn = if as_glass::style::is_glass_active(ui.ctx()) {
+                egui::Button::new(egui::RichText::new("Fit").color(as_glass::style::INK))
+                    .corner_radius(egui::CornerRadius::same(11))
+                    .fill(Color32::from_rgba_unmultiplied(20, 31, 44, 192))
+                    .stroke(Stroke::new(1.0, Color32::from_white_alpha(86)))
+            } else {
+                egui::Button::new("Fit")
+            };
             let fit = ui
                 .put(
                     Rect::from_min_size(visible.min + Vec2::splat(8.0), Vec2::new(36.0, 22.0)),
-                    egui::Button::new("Fit"),
+                    fit_btn,
                 )
                 .on_hover_text("Zoom to the whole path")
                 .clicked();

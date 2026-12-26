@@ -124,11 +124,13 @@ impl Background {
     /// Compact Liquid Glass controls sized to fit inside AirScout's Options → General column.
     pub fn controls_compact(&mut self, ui: &mut Ui) -> bool {
         let before = *self;
+        let inner_w = (ui.available_width() - 4.).max(120.);
+        ui.set_max_width(inner_w);
         ui.spacing_mut().item_spacing = vec2(4., 5.);
-        ui.spacing_mut().slider_width = 78.;
+        ui.spacing_mut().slider_width = (inner_w - 98.).max(44.);
         ui.strong("Liquid Glass");
-        self.swatch_height(ui, 30.);
-        let w = ((ui.available_width() - 8.) / 3.).max(44.);
+        self.swatch_height(ui, 28.);
+        let w = ((inner_w - 8.) / 3.).max(42.);
         ui.horizontal(|ui| {
             for (title, value) in [("Grad", 0), ("Blend", 45), ("Map", 100)] {
                 if ui

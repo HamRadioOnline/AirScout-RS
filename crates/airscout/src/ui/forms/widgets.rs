@@ -440,10 +440,16 @@ pub fn group_box<R>(
 ) -> R {
     let display = strip_mnemonic(title);
 
-    // Draw a visible frame around the group.
+    // Draw a visible frame around the group. Soften corners in Liquid Glass mode
+    // while keeping exact 0 px Designer corners in Classic mode.
+    let radius = if as_glass::popup::active_material(ui.ctx()).is_some() {
+        6.0
+    } else {
+        0.0
+    };
     ui.painter().rect_stroke(
         rect,
-        0.0,
+        radius,
         ui.visuals().widgets.noninteractive.bg_stroke,
         egui::StrokeKind::Inside,
     );

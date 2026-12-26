@@ -88,7 +88,7 @@ fn draw_column(
     common_info(ui, state, fixed(rects[2]));
     tabs(ui, state, rects[0], locators, adaptive);
     zoom(ui, state, fixed(rects[1]));
-    buttons(ui, state, fixed(rects[3]));
+    buttons(ui, state, fixed(rects[3]), adaptive);
     validate_locators(ui, state, locators);
 }
 
@@ -164,6 +164,49 @@ fn tabs(
     let mut active = current;
     // A tab change would remove the locator before its lost focus can be handled.
     let allow_change = !state.is_playing() && !locator_blocks_navigation(ui, state, locators);
+    if adaptive {
+        let (strip, mut content) = rect.split_top_bottom_at_y(rect.top() + 28.0);
+        content.set_top(strip.bottom() + 4.0);
+        let third = strip.width() / 3.0;
+        for (idx, (tab_kind, (_, label))) in TABS.iter().enumerate() {
+            let r = Rect::from_min_size(
+                pos2(strip.left() + third * idx as f32, strip.top()),
+                vec2(third, strip.height()),
+            );
+            if as_glass::style::tab(ui, r, label, idx == current, allow_change) && idx != current {
+                state.set_control_tab(*tab_kind);
+                active = idx;
+            }
+        }
+        ui.painter().hline(
+            strip.x_range(),
+            strip.bottom(),
+            (1.0, as_glass::style::RULE),
+        );
+        let tab = TABS[active].0;
+        scoped(ui, content, |ui| match tab {
+            ControlTab::Single => {
+                let compact = ui.max_rect().height() < 275.;
+                let height = group_height(
+                    state.settings.gui.show_info_box,
+                    if compact { 172. } else { 275. },
+                );
+                page_body(ui, "map_info_scroll", height, |ui| {
+                    single(ui, state, locators, adaptive);
+                });
+            }
+            ControlTab::Multi => super::multi::show(ui, state),
+            ControlTab::Opt => {
+                let gui = &state.settings.gui;
+                let filter = group_height(gui.show_filter_box, 110.0);
+                let alarm = group_height(gui.show_alarm_box, 47.0);
+                page_body(ui, "map_opt_scroll", filter + alarm, |ui| {
+                    opt(ui, state, filter, alarm)
+                });
+            }
+        });
+        return;
+    }
     tab_control_with_selection(
         ui,
         "tc_Control",
@@ -611,7 +654,7 @@ fn zoom(ui: &mut egui::Ui, state: &mut AppState, rect: Rect) {
     }
 }
 
-fn buttons(ui: &mut egui::Ui, state: &mut AppState, rect: Rect) {
+fn buttons(ui: &mut egui::Ui, state: &mut AppState, rect: Rect, adaptive: bool) {
     group_box(ui, "gb_Map_Buttons", "Control", rect, |ui| {
         let options = ui.add_enabled_ui(!state.is_playing(), |ui| {
             button(
@@ -637,13 +680,24 @@ fn buttons(ui: &mut egui::Ui, state: &mut AppState, rect: Rect) {
 
         // HISTORY has its own player (Analysis tab); the feed cannot run there.
         let caption = if state.is_playing() { "Pause" } else { "Play" };
+        let play_rect = designer_rect(rect, [20, 88], [114, 29]);
         let play = ui.add_enabled_ui(state.life_mode != LifeMode::History, |ui| {
-            button(
-                ui,
-                "btn_Map_PlayPause",
-                caption,
-                designer_rect(rect, [20, 88], [114, 29]),
-            )
+            if adaptive {
+                trace::record(ui, "btn_Map_PlayPause", Kind::Text, caption, play_rect);
+                let btn = if state.is_playing() {
+                    egui::Button::new(caption)
+                        .fill(Color32::from_rgba_unmultiplied(150, 96, 36, 210))
+                        .stroke(egui::Stroke::new(
+                            1.0,
+                            Color32::from_rgba_unmultiplied(245, 196, 120, 170),
+                        ))
+                } else {
+                    as_glass::style::primary_button(caption)
+                };
+                ui.put(play_rect, btn.min_size(play_rect.size()))
+            } else {
+                button(ui, "btn_Map_PlayPause", caption, play_rect)
+            }
         });
         if play.inner.clicked() {
             if state.is_playing() {

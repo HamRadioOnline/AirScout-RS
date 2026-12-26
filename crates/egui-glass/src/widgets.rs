@@ -12,6 +12,11 @@ pub fn paint_glass(ui: &Ui, rect: Rect, style: &GlassStyle) {
 /// Builds a glass surface [`Shape`] filling `rect`, suitable for placing into a
 /// pre-allocated `Shape::Noop` slot behind custom content.
 pub fn glass_shape(ui: &Ui, rect: Rect, style: &GlassStyle) -> Shape {
+    glass_shape_with_opacity(ui, rect, style, ui.painter().opacity())
+}
+
+/// Like [`glass_shape`], with an explicit painter opacity in `0.0..=1.0`.
+pub fn glass_shape_with_opacity(ui: &Ui, rect: Rect, style: &GlassStyle, opacity: f32) -> Shape {
     let (backdrop_rect, fill) = match crate::live::live_state(ui.ctx()) {
         Some(live) => (live.screen_rect, Color32::TRANSPARENT),
         None => backdrop_state(ui.ctx())
@@ -24,7 +29,7 @@ pub fn glass_shape(ui: &Ui, rect: Rect, style: &GlassStyle) -> Shape {
         backdrop_rect,
         fill,
         *style,
-        ui.painter().opacity(),
+        opacity,
         ui.ctx().cumulative_pass_nr(),
     );
     Shape::Callback(egui_wgpu::Callback::new_paint_callback(

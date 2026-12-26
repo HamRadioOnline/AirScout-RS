@@ -4,7 +4,7 @@ use crate::ui::{self, glass_controls, Maps};
 use as_glass::backdrop::Editor;
 use as_glass::live::{map_shapes, MapGlass, Material};
 use as_glass::style::{
-    background, brand_with_icon, child, classic_button, row, tab, ACCENT, INK, PANEL, RULE,
+    background, brand_with_icon, child, classic_button, row, tab, toolbar_row, ACCENT, INK,
 };
 use eframe::egui::{self, vec2, Color32, Rect, RichText, Ui};
 
@@ -46,6 +46,7 @@ impl GlassDesktop {
 
     pub fn show(&mut self, ui: &mut Ui, state: &mut AppState, maps: &mut Maps) {
         let full = ui.ctx().viewport_rect();
+        as_glass::style::sync_context_style(ui.ctx(), self.glass);
         if !self.glass {
             as_glass::popup::set_active(ui.ctx(), None);
             let mut enable_glass = false;
@@ -61,15 +62,16 @@ impl GlassDesktop {
             }
             return;
         }
-        let dark_map = ui.visuals().dark_mode;
+        let dark_map = ui.ctx().theme() == egui::Theme::Dark;
         background(ui, full);
         let pad = if full.width() < 860. || full.height() < 680. {
             6.
         } else {
             12.
         };
-        let (surface, footer) = full.split_top_bottom_at_y(full.bottom() - 28.);
-        let outer = surface.shrink(pad);
+        let (above_footer, footer) = full.split_top_bottom_at_y(full.bottom() - 28.);
+        let surface = full;
+        let outer = above_footer.shrink(pad);
         // Inline station labels need room for the complete locator and dropdown.
         let width = if outer.height() < 617. { 214. } else { 182. };
         let mut side_width = self.side_width.unwrap_or(width);
@@ -125,8 +127,22 @@ impl GlassDesktop {
             });
             Material::for_map(dark)
         } else {
-            ui::show_news(&mut child(ui, map), &state.settings.gui.news_url);
-            Material::Solid
+            let glass = match self.material.as_mut() {
+                Some(material) => {
+                    material.gradient_backdrop(ui, surface, self.editor.background);
+                    Material::for_gradient(true)
+                }
+                None => {
+                    ui.painter().add(self.editor.background.full_layer(surface));
+                    Material::Solid
+                }
+            };
+            glass.panel(ui, map);
+            ui::show_news(
+                &mut child(ui, map.shrink(14.)),
+                &state.settings.gui.news_url,
+            );
+            glass
         };
         as_glass::popup::set_active(ui.ctx(), Some(glass));
         glass.toolbar(ui, header);
@@ -141,10 +157,9 @@ impl GlassDesktop {
             glass.panel(ui, bottom);
             bottom_panel(&mut child(ui, bottom.shrink2(vec2(7., 2.))), state, maps);
         }
-        ui.painter().rect_filled(footer, 0., PANEL);
-        ui.painter()
-            .hline(footer.x_range(), footer.top(), (1., RULE));
-        let strip = footer.shrink2(vec2(8., 0.));
+        let footer_bar = footer.shrink2(vec2(pad, 2.));
+        glass.strip(ui, footer_bar);
+        let strip = footer_bar.shrink2(vec2(10., 0.));
         let mut status = child(ui, strip);
         status.spacing_mut().item_spacing.x = 5.;
         if strip.width() < 920. {
@@ -171,18 +186,17 @@ impl GlassDesktop {
             }
             None => {}
         }
+        as_glass::popup::glassify_popups(ui, glass);
     }
 
     fn header(&mut self, ui: &mut Ui, rect: Rect, state: &mut AppState) {
-        let mut bar = row(ui, rect.shrink2(vec2(12., 0.)));
+        let mut bar = toolbar_row(ui, rect);
         bar.spacing_mut().item_spacing.x = 5.;
         if rect.width() > 655. {
             brand_with_icon(&mut bar, "airscout-icon", "AirScout", APP_ICON);
             bar.add_space(8.);
         }
         let (menu, _) = bar.allocate_exact_size(vec2(89., 24.), egui::Sense::hover());
-        bar.visuals_mut().widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
-        bar.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::NONE;
         let mut disable_glass = false;
         ui::menu_bar_with_view(&mut bar, state, menu, |ui| {
             ui.separator();
@@ -241,6 +255,9 @@ fn bottom_panel(ui: &mut Ui, state: &mut AppState, maps: &mut Maps) {
     }
     content = content.shrink2(vec2(9., 7.));
     let ui = &mut child(ui, content);
+    if matches!(state.bottom_tab, BottomTab::Profile | BottomTab::Spectrum) {
+        ui.visuals_mut().extreme_bg_color = Color32::from_rgba_unmultiplied(12, 18, 26, 130);
+    }
     match state.bottom_tab {
         BottomTab::Profile => ui::profile::show(ui, state),
         BottomTab::Spectrum => ui::spectrum::show(ui, state, &mut maps.nearest),
@@ -616,6 +633,16 @@ mod tests {
         assert_ne!(glass.state().0.editor.background, initial);
         glass.get_by_label("Cancel").click();
         glass.run();
+        assert_eq!(glass.state().0.editor.background, initial);
+
+        glass.get_by_label("Options").click();
+        glass.run();
+        glass.get_by_label("Grad").click();
+        glass.run();
+        assert_ne!(glass.state().0.editor.background, initial);
+        glass.key_press(egui::Key::Escape);
+        glass.run();
+        assert!(glass.state().1.options_dlg.is_none());
         assert_eq!(glass.state().0.editor.background, initial);
 
         glass.get_by_label("Options").click();

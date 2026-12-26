@@ -207,10 +207,16 @@ pub fn show(
     let group = designer_rect(body, [6, 6], [659, 466]);
     widgets::group_box(ui, "groupBox25", "Covered Area", group, |ui| {
         if let Some(bg) = glass {
-            let panel = designer_rect(group, [492, 22], [159, 308]);
+            let panel = designer_rect(group, [490, 22], [163, 304]);
             widgets::scoped(ui, panel, |ui| {
                 bg.controls_compact(ui);
             });
+            let sep_y = designer_rect(group, [490, 330], [161, 1]).top();
+            ui.painter().hline(
+                panel.left()..=panel.right() - 4.,
+                sep_y,
+                ui.visuals().widgets.noninteractive.bg_stroke,
+            );
         }
         let a = &mut s.area;
         let lat_range = -90.0..=90.0;
