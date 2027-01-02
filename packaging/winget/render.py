@@ -23,7 +23,7 @@ REPOSITORY = f"https://github.com/{PUBLISHER}/{APP}"
 ARCHES = {"x64": "windows-x86_64", "arm64": "windows-arm64", "x86": "windows-i686"}
 FORK = "HamRadioOnline/winget-pkgs"
 UPSTREAM = "microsoft/winget-pkgs"
-SCHEMA = "1.6.0"
+SCHEMA = "1.28.0"
 NAMES = (f"{PACKAGE}.yaml", f"{PACKAGE}.installer.yaml", f"{PACKAGE}.locale.en-US.yaml")
 MSI_PROPERTIES = ("ProductName", "Manufacturer", "ProductVersion", "ProductCode", "UpgradeCode")
 

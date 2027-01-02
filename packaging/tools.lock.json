@@ -1,16 +1,16 @@
 {
   "winget-cli": {
     "windows-x86_64": {
-      "version": "1.11.510",
-      "url": "https://github.com/microsoft/winget-cli/releases/download/v1.11.510/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle",
-      "sha256": "e63eaad9016c69f6fa7d84ffb73d0e7cefdbff0e4117309df5fed56cdcc8fd54",
-      "source": "https://api.github.com/repos/microsoft/winget-cli/releases/assets/297668477"
+      "version": "1.30.320",
+      "url": "https://github.com/microsoft/winget-cli/releases/download/v1.30.320/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle",
+      "sha256": "b2e5161a4e767b18965712a709ddb1b9c01e277a315deb0e125637fa2e627a3c",
+      "source": "https://api.github.com/repos/microsoft/winget-cli/releases/assets/848018914"
     },
     "windows-x86_64-dependencies": {
-      "version": "1.11.510",
-      "url": "https://github.com/microsoft/winget-cli/releases/download/v1.11.510/DesktopAppInstaller_Dependencies.zip",
-      "sha256": "3eb453eee8c88e3f5498803e3946568200799699dbfff57ab57fc5aa53f85333",
-      "source": "https://api.github.com/repos/microsoft/winget-cli/releases/assets/297668473"
+      "version": "1.30.320",
+      "url": "https://github.com/microsoft/winget-cli/releases/download/v1.30.320/DesktopAppInstaller_Dependencies.zip",
+      "sha256": "30201a7a84d2204ec2f22729794f86f726cde5c6f33437d1e54a2bc113b500a0",
+      "source": "https://api.github.com/repos/microsoft/winget-cli/releases/assets/848018849"
     }
   },
   "cross": {
