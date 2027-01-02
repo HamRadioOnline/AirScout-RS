@@ -195,8 +195,12 @@ fn chart_ticks_are_readable_in_dark_mode_at_every_size() {
     for step in 0..24u16 {
         let size = MAPDLG_TEST_SIZE + egui::vec2(f32::from(step) * 9.0, f32::from(step) * 7.0);
         sh.harness.set_size(size);
-        // A full decade of heights, so the profile's label spacing crosses the fade band.
-        sh.state().settings.planes_max_alt_m = (1_500.0 * 1.1f64.powi(i32::from(step))) as i32;
+        // A full decade of heights, so the label spacing of both profile charts crosses the
+        // fade band.
+        let scale = 1.1f64.powi(i32::from(step));
+        let st = sh.state();
+        st.settings.planes_max_alt_m = (15_000.0 * scale) as i32;
+        st.paths[0].terrain.fill(300.0 * scale);
         for bottom in [BottomTab::Profile, BottomTab::Spectrum] {
             let tabs = (MapTab::Map, bottom, ControlTab::Single);
             low.extend(

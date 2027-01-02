@@ -497,3 +497,10 @@ Window: OptionsDlg, FirstRunWizard, PlaneFeedSettingsDlg
 Differs: Wherever the application shows its version (Info page, first-run wizard, feed settings, User-Agent, `--version`), AirScout-RS shows `1.4.5.1.001`: the upstream version `1.4.5.1` plus a three-digit port counter (`.001`, then `.002` and so on). The original shows `1.4.5.1`. Release tags, file names and package versions carry the same display version.
 Why: Owner decision 2026-12-01: the port keeps the upstream base version visible and counts its own releases without claiming a plain upstream number.
 Approved: owner 2026-12-01
+
+## D-071 Path chart height axis ends at 15 km
+
+Window: MapDlg
+Differs: The height axis of the upper Path Profile chart ends at 15000 m, or at `Planes_MaxAlt` if that is higher. The C# uses a fixed 20000 m (`MapDlg.cs:2768`).
+Why: A user asked for it. Aircraft fly below 15 km, so the lower limit shows the planes and the terrain larger.
+Approved: 2027-01-02
